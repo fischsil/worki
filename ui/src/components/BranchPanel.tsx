@@ -18,7 +18,7 @@ import {
   MessageSquare,
   RefreshCw,
 } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { create } from "zustand";
 
 import {
@@ -109,6 +109,7 @@ function useRefreshGit(worktreePath: string) {
 
 interface CommitState {
   message: string;
+  since?: string;
   drafts: CommitDraft[] | null;
   writing: boolean;
 }
@@ -127,15 +128,25 @@ const useCommits = create<{
 
 /** Message box and Commit button under the uncommitted files. */
 export function CommitBox({ worktreePath, files, total }: { worktreePath: string; files: string[]; total: number }) {
-  const { message, drafts, writing } = useCommits((s) => s.byWorktree[worktreePath] ?? NO_COMMIT);
+  const { message, since, drafts, writing } = useCommits((s) => s.byWorktree[worktreePath] ?? NO_COMMIT);
   const update = useCommits((s) => s.update);
-  const setMessage = (message: string) => update(worktreePath, { message });
+  const { data: log } = useBranchLog(worktreePath, null);
+  const setMessage = (message: string) => update(worktreePath, { message, since: log?.[0]?.sha });
   const setDrafts = (drafts: CommitDraft[] | null) => update(worktreePath, { drafts });
   const setWriting = (writing: boolean) => update(worktreePath, { writing });
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const refresh = useRefreshGit(worktreePath);
   const { writer, writerName } = useAgentTarget(worktreePath);
+  useEffect(() => {
+    const subject = message.trim().split("\n")[0].trim();
+    if (!log || !subject) return;
+    if (since === undefined) return update(worktreePath, { since: log[0]?.sha ?? "" });
+    const known = since ? log.findIndex((c) => c.sha === since) : log.length;
+    if (known >= 0 && log.slice(0, known).some((c) => c.subject.trim() === subject))
+      update(worktreePath, { message: "", since: undefined });
+  }, [log, message, since, update, worktreePath]);
+
   const blocked =
     files.length === 0 ? "Check at least one file to commit." : !message.trim() ? "Write a commit message to commit." : null;
 
@@ -177,7 +188,7 @@ export function CommitBox({ worktreePath, files, total }: { worktreePath: string
         await api.commitChanges(worktreePath, c.files, c.message);
         left = left.slice(1);
       }
-      setDrafts(null);
+      update(worktreePath, { drafts: null, message: "", since: undefined });
     } catch (e) {
       setDrafts(left);
       setError(errorMessage(e));
