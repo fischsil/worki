@@ -433,13 +433,16 @@ function PullRequestSection({
   if (prs.length === 0) return null;
   return (
     <>
-      <button
-        onClick={() => toggle(key)}
-        className="mt-3 flex items-center gap-1 pb-1 pl-3.5 text-left fs-sidebar-xs font-semibold tracking-wide text-faint uppercase hover:text-muted"
-      >
-        <ChevronRight size={11} className={clsx("shrink-0 transition-transform", !collapsed && "rotate-90")} />
-        {title} ({prs.length})
-      </button>
+      <div className="group/prs mt-3 flex items-center pr-1 pb-1">
+        <button
+          onClick={() => toggle(key)}
+          className="flex flex-1 items-center gap-1 pl-3.5 text-left fs-sidebar-xs font-semibold tracking-wide text-faint uppercase hover:text-muted"
+        >
+          <ChevronRight size={11} className={clsx("shrink-0 transition-transform", !collapsed && "rotate-90")} />
+          {title} ({prs.length})
+        </button>
+        <RefreshPullRequests projectId={project.id} />
+      </div>
       {!collapsed &&
         prs.map((pr) => {
           const worktree = worktrees.find((w) => !w.isMain && w.branch === pr.branch);
@@ -450,6 +453,23 @@ function PullRequestSection({
           );
         })}
     </>
+  );
+}
+
+function RefreshPullRequests({ projectId }: { projectId: string }) {
+  const onlyRequestedReviews = useUi((s) => s.onlyRequestedReviews);
+  const { refetch, isFetching } = useOpenPullRequests(projectId, onlyRequestedReviews, true);
+  const refresh = () =>
+    refetch().then(({ error }) => error && toast(`Couldn't load pull requests: ${errorMessage(error)}`));
+  return (
+    <IconButton
+      label="Refresh pull requests"
+      onClick={refresh}
+      disabled={isFetching}
+      className={clsx("size-5", !isFetching && "opacity-0 group-hover/prs:opacity-100")}
+    >
+      <RefreshCw size={11} className={clsx(isFetching && "animate-spin")} />
+    </IconButton>
   );
 }
 
