@@ -568,6 +568,12 @@ function handle(cmd: string, args: Record<string, any>): unknown {
       agentSettings = { ...agentSettings, projectSignIn };
       return null;
     }
+    case "built_in_agents":
+      return [
+        { executable: "claude", title: "Claude Code", canChat: true, skipPermissions: "--dangerously-skip-permissions", provider: null },
+        { executable: "codex", title: "Codex", canChat: true, skipPermissions: "--dangerously-bypass-approvals-and-sandbox", provider: "ChatGPT" },
+        { executable: "agy", title: "Antigravity", canChat: true, skipPermissions: "--dangerously-skip-permissions", provider: "Google" },
+      ];
     case "project_agent_dir":
       return `/Users/dev/Library/Application Support/worki/projects/${args.projectId}/${args.agent}`;
     case "project_environment":

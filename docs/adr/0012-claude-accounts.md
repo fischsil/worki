@@ -14,8 +14,8 @@ Users want a work and a personal Claude subscription at the same time, real subs
   folder (`projects/<slug>/claude`, or per worktree if chosen) — never shared across projects. Only
   the login is shared, via `CLAUDE_SECURESTORAGE_CONFIG_DIR` = the account's login folder, mounted
   into containers.
-- **Every agent gets the same in containers** (`AGENT_LOGINS`): Codex's folder via `CODEX_HOME`,
-  agy's via `WORKI_AGY_DIR`, which `link_agent_dirs_script` links to
+- **Every agent gets the same in containers** (`BUILT_IN_AGENTS`): Codex's folder via `CODEX_HOME`,
+  agy's via `WORKI_AGY_DIR`, which `link_agent_dir_script` links to
   `~/.gemini/antigravity-cli` before each session (agy has no variable for it). Both live at
   `projects/<slug>/<agent>` (or per worktree, following the same `claude_files` setting; always
   per worktree without an account). Their login file is a host symlink into the account's login
@@ -36,6 +36,10 @@ Users want a work and a personal Claude subscription at the same time, real subs
 - The account a session is really signed in as is read with `claude auth status` where it runs.
 - Project/worktree Claude folders are seeded once from the account/project (marked
   `.worki-started`).
+
+- Everything worki knows per agent (folders, login, installer, trust file, token, skip-permissions
+  flag, title) is one table, `worki_isolation::BUILT_IN_AGENTS`; core matches on its enums
+  (`TrustFormat`, `LoginEmail`) and the UI loads it once through `built_in_agents`.
 
 ## Don't break
 

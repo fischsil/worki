@@ -252,18 +252,36 @@ export interface AgentProfile {
   install: string | null;
 }
 
+/** An agent worki knows and offers from the start, with accounts of worki's own. */
+export interface BuiltInAgent {
+  executable: string;
+  title: string;
+  canChat: boolean;
+  skipPermissions: string;
+  /** Whose account signing in asks for, when it isn't the agent's maker's. */
+  provider: string | null;
+}
+
+let builtIns: BuiltInAgent[] = [];
+
+/** Loads the built-in agents once, before anything renders. */
+export async function loadBuiltInAgents() {
+  builtIns = await invoke<BuiltInAgent[]>("built_in_agents");
+}
+
+/** The built-in agents, in the order worki shows them. */
+export const builtInAgents = (): readonly BuiltInAgent[] => builtIns;
+
+const builtInOf = (command: string) => builtIns.find((a) => a.executable === command.trim().split(/\s+/)[0]);
+
 /** Agents worki can run as a chat instead of in a terminal. */
 export function canChat(profile: AgentProfile): boolean {
-  return ["claude", "codex", "agy"].includes(profile.command.trim().split(/\s+/)[0]);
+  return builtInOf(profile.command)?.canChat ?? false;
 }
 
 /** The flag an agent takes to run without permission prompts, for agents that have one. */
 export function skipPermissionsFlag(command: string): string | null {
-  const exe = command.trim().split(/\s+/)[0];
-  if (exe === "claude") return "--dangerously-skip-permissions";
-  if (exe === "codex") return "--dangerously-bypass-approvals-and-sandbox";
-  if (exe === "agy") return "--dangerously-skip-permissions";
-  return null;
+  return builtInOf(command)?.skipPermissions ?? null;
 }
 
 /** `command` with the agent's skip-permissions flag added or removed. */
@@ -321,8 +339,8 @@ export interface AgentSettings {
   projectSignIn: Record<string, AccountSignIn>;
 }
 
-/** Agents worki keeps logins of its own for. */
-export type AccountAgent = "claude" | "codex" | "agy";
+/** The executable of a built-in agent, which worki keeps logins of its own for. */
+export type AccountAgent = string;
 
 /** An agent's login of worki's own that projects can pick; its email is read after signing in. */
 export interface AgentAccount {

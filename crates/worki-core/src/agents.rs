@@ -6,83 +6,30 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use serde_json::Value;
-use worki_isolation::{host_which, Backend};
+use worki_isolation::{
+    host_which, Backend, BuiltInAgent, LoginEmail, TrustFormat, BUILT_IN_AGENTS,
+};
 
 use crate::model::JsonObject;
 
-pub struct Kit {
-    pub executable: &'static str,
-    /// How agents sign in without the human's own login, if worki can set that up.
-    pub sign_in: Option<SignIn>,
-    /// Where the agent records that it trusts a folder, so worki can answer its question.
-    pub trust: Option<Trust>,
-}
-
-pub struct Trust {
-    /// Config file, relative to the home directory.
-    pub file: &'static str,
-    /// The same file in the agent's folder when it's given one elsewhere
-    /// ([`worki_isolation::AgentLogin::dir_env`]).
-    pub in_dir: &'static str,
-    /// The file's new content with the folder trusted, or `None` when it already is.
-    pub apply: fn(&str, &Path) -> Result<Option<String>>,
-}
-
-/// A token worki creates with `claude setup-token` (approved in the browser, bound to the
-/// subscription) and passes to the agent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct SignIn {
-    /// Env var the token is stored and passed as.
-    pub secret: &'static str,
-}
-
-const KITS: &[Kit] = &[
-    Kit {
-        executable: "claude",
-        sign_in: Some(SignIn {
-            secret: "CLAUDE_CODE_OAUTH_TOKEN",
-        }),
-        trust: Some(Trust {
-            file: ".claude.json",
-            in_dir: ".claude.json",
-            apply: trusted_claude_json,
-        }),
-    },
-    Kit {
-        executable: "codex",
-        sign_in: None,
-        trust: Some(Trust {
-            file: ".codex/config.toml",
-            in_dir: "config.toml",
-            apply: trusted_codex_config,
-        }),
-    },
-    Kit {
-        executable: "agy",
-        sign_in: None,
-        trust: Some(Trust {
-            file: ".gemini/antigravity-cli/settings.json",
-            in_dir: "settings.json",
-            apply: trusted_antigravity_workspaces,
-        }),
-    },
-];
-
-pub fn kit(executable: &str) -> Option<&'static Kit> {
-    KITS.iter().find(|k| k.executable == executable)
-}
-
 /// The variable Claude Code signs in with a token from.
 pub fn claude_sign_in_secret() -> Option<&'static str> {
-    kit("claude").and_then(|k| k.sign_in).map(|s| s.secret)
+    BuiltInAgent::of("claude").and_then(|a| a.token_secret)
 }
 
 /// Whether `name` is the variable an agent signs in with, which belongs to the isolation it was
 /// signed in for, not to the secrets you manage.
 pub fn is_sign_in_secret(name: &str) -> bool {
-    KITS.iter()
-        .filter_map(|k| k.sign_in.as_ref())
-        .any(|s| s.secret == name)
+    BUILT_IN_AGENTS.iter().any(|a| a.token_secret == Some(name))
+}
+
+/// The config file `format` with `worktree` trusted, or `None` when it already is.
+fn trusted(format: &TrustFormat, current: &str, worktree: &Path) -> Result<Option<String>> {
+    match format {
+        TrustFormat::ClaudeJson => trusted_claude_json(current, worktree),
+        TrustFormat::CodexToml => trusted_codex_config(current, worktree),
+        TrustFormat::AntigravityJson => trusted_antigravity_workspaces(current, worktree),
+    }
 }
 
 fn home() -> Result<PathBuf> {
@@ -160,7 +107,7 @@ fn remove_path(settings: &mut JsonObject, path: &str) {
 /// nobody can answer the agent's trust question in a chat and the isolation already limits what
 /// it reaches.
 pub fn trust_worktree(backend: &dyn Backend, executable: &str, worktree: &Path) -> Result<()> {
-    let Some(trust) = kit(executable).and_then(|k| k.trust.as_ref()) else {
+    let Some(trust) = BuiltInAgent::of(executable).map(|a| &a.trust) else {
         return Ok(());
     };
     let file = Path::new(trust.file);
@@ -168,17 +115,17 @@ pub fn trust_worktree(backend: &dyn Backend, executable: &str, worktree: &Path) 
         .read_home_file(file)?
         .map(|b| String::from_utf8_lossy(&b).into_owned())
         .unwrap_or_default();
-    match (trust.apply)(&current, worktree)? {
+    match trusted(&trust.format, &current, worktree)? {
         Some(updated) => backend.write_home_file(file, updated.as_bytes()),
         None => Ok(()),
     }
 }
 
-/// Who an agent's login file signs in as: Codex's from its ID token, Antigravity's as noted.
-pub fn login_email(agent: &str, file: &Path) -> Option<String> {
+/// Who the login file `file` of `agent` signs in as, for agents that note it there.
+pub fn login_email(agent: &BuiltInAgent, file: &Path) -> Option<String> {
     let login: Value = serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()?;
-    let email = match agent {
-        "codex" => {
+    let email = match agent.login_email {
+        LoginEmail::IdToken => {
             use base64::Engine as _;
             let token = login["tokens"]["id_token"].as_str()?;
             let payload = token.split('.').nth(1)?;
@@ -187,8 +134,8 @@ pub fn login_email(agent: &str, file: &Path) -> Option<String> {
                 .ok()?;
             serde_json::from_slice::<Value>(&claims).ok()?["email"].clone()
         }
-        "agy" => login["id_token_email"].clone(),
-        _ => return None,
+        LoginEmail::Field(field) => login[field].clone(),
+        LoginEmail::Asked => return None,
     };
     email.as_str().filter(|e| !e.is_empty()).map(str::to_owned)
 }
@@ -474,12 +421,12 @@ fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
 /// Answers the trust question of the agent `executable` for `worktree` in `dir`, the folder it's
 /// given in place of the one in its home folder.
 pub fn trust_in_agent_dir(executable: &str, dir: &Path, worktree: &Path) -> Result<()> {
-    let Some(trust) = kit(executable).and_then(|k| k.trust.as_ref()) else {
+    let Some(trust) = BuiltInAgent::of(executable).map(|a| &a.trust) else {
         return Ok(());
     };
     let file = dir.join(trust.in_dir);
     let current = std::fs::read_to_string(&file).unwrap_or_default();
-    if let Some(trusted) = (trust.apply)(&current, worktree)? {
+    if let Some(trusted) = trusted(&trust.format, &current, worktree)? {
         std::fs::create_dir_all(dir)?;
         std::fs::write(&file, trusted)?;
     }
@@ -896,11 +843,9 @@ mod tests {
     }
 
     #[test]
-    fn known_kits() {
-        let sign_in = |exe| kit(exe).unwrap().sign_in;
-        assert_eq!(sign_in("claude").unwrap().secret, "CLAUDE_CODE_OAUTH_TOKEN");
-        assert!(sign_in("codex").is_none());
-        assert!(sign_in("agy").is_none());
-        assert!(kit("aider").is_none());
+    fn only_claude_code_signs_in_with_a_token_worki_creates() {
+        assert_eq!(claude_sign_in_secret(), Some("CLAUDE_CODE_OAUTH_TOKEN"));
+        assert!(is_sign_in_secret("CLAUDE_CODE_OAUTH_TOKEN"));
+        assert!(!is_sign_in_secret("OPENAI_API_KEY"));
     }
 }

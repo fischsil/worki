@@ -217,6 +217,7 @@ pub fn run() {
             accounts::set_project_account,
             accounts::set_project_sign_in,
             accounts::project_agent_dir,
+            agents::built_in_agents,
             accounts::project_environment,
             accounts::set_project_environment,
             accounts::project_shared_dir,

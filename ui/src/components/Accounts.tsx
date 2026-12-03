@@ -9,6 +9,7 @@ import {
   type AccountAgent,
   accountOf,
   accountsOf,
+  builtInAgents,
   type AgentAccount,
   api,
   errorMessage,
@@ -30,30 +31,17 @@ import {
   SharedBadge,
 } from "./ui";
 
-/** Agents with accounts of worki's own, in the order their lists show. */
-export const ACCOUNT_AGENTS: { agent: AccountAgent; title: string; empty: string; signIn: string }[] = [
-  {
-    agent: "claude",
-    title: "Claude Code",
-    empty: "No accounts yet. Sign in once per account.",
-    signIn: "Sign in",
-  },
-  {
-    agent: "codex",
-    title: "Codex",
-    empty: "No accounts yet. Sign one in with ChatGPT once, and its projects' containers share the login.",
-    signIn: "Sign in with ChatGPT",
-  },
-  {
-    agent: "agy",
-    title: "Antigravity",
-    empty:
-      "No accounts yet. Sign one in with Google once, and its projects' containers share the login. Without one, Antigravity in containers signs in with a GEMINI_API_KEY secret.",
-    signIn: "Sign in with Google",
-  },
-];
-
-const agentMeta = (agent: AccountAgent) => ACCOUNT_AGENTS.find((a) => a.agent === agent)!;
+/** What an agent's account lists and pickers say. */
+function agentMeta(agent: AccountAgent) {
+  const { title, provider } = builtInAgents().find((a) => a.executable === agent) ?? { title: agent, provider: null };
+  return {
+    title,
+    empty: provider
+      ? `No accounts yet. Sign one in with ${provider} once, and its projects' containers share the login.`
+      : "No accounts yet. Sign in once per account.",
+    signIn: provider ? `Sign in with ${provider}` : "Sign in",
+  };
+}
 
 /** An account's email, or its place in its agent's list until it's signed in. */
 export const accountName = (accounts: AgentAccount[], account: AgentAccount) =>

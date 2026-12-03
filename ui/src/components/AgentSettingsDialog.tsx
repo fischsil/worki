@@ -8,6 +8,7 @@ import {
   type AgentSettings,
   api,
   errorMessage,
+  builtInAgents,
   skipPermissionsFlag,
   withSkipPermissions,
 } from "../lib/api";
@@ -15,8 +16,6 @@ import { keys } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { ClaudeSettingsDialog } from "./ClaudeSettingsDialog";
 import { Button, Checkbox, DefaultMark, Dialog, ErrorText, Field, Group, IconButton, Input, NestedDialog } from "./ui";
-
-const BUILT_IN = ["claude", "codex", "agy"];
 
 /** Claude Code, Codex and Antigravity are always there; other agents are added below them. Saved as you change it. */
 export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSettings; onClose: () => void }) {
@@ -28,7 +27,8 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
   const claude = profiles.find((p) => p.id === "claude");
   const codex = profiles.find((p) => p.id === "codex");
   const antigravity = profiles.find((p) => p.id === "agy");
-  const others = profiles.filter((p) => !BUILT_IN.includes(p.id));
+  const others = profiles.filter((p) => !builtInAgents().some((a) => a.executable === p.id));
+  const title = (agent: AgentProfile) => builtInAgents().find((a) => a.executable === agent.id)?.title ?? agent.name;
 
   const update = (agent: AgentProfile) =>
     setProfiles((ps) =>
@@ -57,7 +57,7 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
 
       <Group title="Built in">
         {claude && (
-          <AgentBox title="Claude Code" isDefault={claude.id === defaultId} aside={defaultMark(claude)}>
+          <AgentBox title={title(claude)} isDefault={claude.id === defaultId} aside={defaultMark(claude)}>
             <CommandField agent={claude} placeholder="claude --model opus" onChange={setCommand(claude)} />
             <Yolo agent={claude} onChange={setCommand(claude)} />
             <Checkbox
@@ -79,13 +79,13 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
           </AgentBox>
         )}
         {codex && (
-          <AgentBox title="Codex" isDefault={codex.id === defaultId} aside={defaultMark(codex)}>
+          <AgentBox title={title(codex)} isDefault={codex.id === defaultId} aside={defaultMark(codex)}>
             <CommandField agent={codex} placeholder="codex --model o3" onChange={setCommand(codex)} />
             <Yolo agent={codex} onChange={setCommand(codex)} />
           </AgentBox>
         )}
         {antigravity && (
-          <AgentBox title="Antigravity" isDefault={antigravity.id === defaultId} aside={defaultMark(antigravity)}>
+          <AgentBox title={title(antigravity)} isDefault={antigravity.id === defaultId} aside={defaultMark(antigravity)}>
             <CommandField agent={antigravity} placeholder="agy --sandbox" onChange={setCommand(antigravity)} />
             <Yolo agent={antigravity} onChange={setCommand(antigravity)} />
             <span className="text-[13px] leading-relaxed text-faint">

@@ -5,6 +5,7 @@ import ReactDOM from "react-dom/client";
 import "@fontsource-variable/jetbrains-mono/wght.css";
 
 import { App } from "./App";
+import { loadBuiltInAgents } from "./lib/api";
 import "./styles.css";
 
 const queryClient = new QueryClient({
@@ -15,6 +16,8 @@ document.addEventListener("contextmenu", (e) => {
   const editable = e.target instanceof Element && e.target.closest("input, textarea, [contenteditable]");
   if (!editable && !window.getSelection()?.toString()) e.preventDefault();
 });
+
+await loadBuiltInAgents();
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

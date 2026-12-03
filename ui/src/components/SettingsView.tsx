@@ -3,7 +3,8 @@ import { AppWindow, Bot, Camera, GitBranch, KeyRound, Palette, Server, Settings,
 import { useAgentSettings, useIsolationSettings } from "../lib/queries";
 import { type SettingsTab, useUi } from "../lib/store";
 import { AgentSettingsDialog } from "./AgentSettingsDialog";
-import { ACCOUNT_AGENTS, AccountList } from "./Accounts";
+import { builtInAgents } from "../lib/api";
+import { AccountList } from "./Accounts";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { GeneralSettings } from "./GeneralSettings";
 import { GitSettings } from "./GitSettings";
@@ -55,7 +56,7 @@ export function SettingsView({ tab }: { tab: SettingsTab }) {
             info="Logins of worki's own for agents in containers and sandboxes, and for Claude Code also on this Mac for projects that pick one. Projects use the default account unless they pick another in their settings, where they also choose how they sign in."
             onClose={closeDialog}
           >
-            {ACCOUNT_AGENTS.map(({ agent }) => (
+            {builtInAgents().map(({ executable: agent }) => (
               <AccountList key={agent} agent={agent} />
             ))}
           </Dialog>

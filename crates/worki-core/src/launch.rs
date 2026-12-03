@@ -67,7 +67,11 @@ pub enum ChatAgent {
 
 impl ChatAgent {
     pub fn of(profile: &AgentProfile) -> Option<Self> {
-        match profile.executable()? {
+        Self::of_executable(profile.executable()?)
+    }
+
+    pub fn of_executable(executable: &str) -> Option<Self> {
+        match executable {
             "claude" => Some(Self::Claude),
             "codex" => Some(Self::Codex),
             "agy" => Some(Self::Antigravity),

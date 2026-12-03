@@ -320,11 +320,16 @@ pub struct Template {
     pub size: Option<u64>,
 }
 
-/// An agent whose folder (settings, history, memory) and login worki keeps on the host for a
-/// project's environments: the folder is the project's or a worktree's own, the login is in an
-/// account's login folder, which environments on the account share.
-pub struct AgentLogin {
+/// An agent worki knows and offers from the start. In containers worki keeps its folder
+/// (settings, history, memory) on the host, the project's or a worktree's own, and its login in
+/// an account's login folder, which environments on the account share.
+pub struct BuiltInAgent {
     pub executable: &'static str,
+    pub title: &'static str,
+    /// Installs it where it isn't yet.
+    pub installer: &'static str,
+    /// The flag that runs it without permission prompts.
+    pub skip_permissions: &'static str,
     /// The agent's folder, from the home folder.
     pub dir: &'static str,
     /// Tells environments the agent's folder, and what they were made with.
@@ -339,6 +344,15 @@ pub struct AgentLogin {
     /// Signs in in a terminal, leaving the login file where the agent keeps it in the home
     /// folder.
     pub sign_in: &'static str,
+    /// Whose account the sign-in asks for, when it isn't the agent's maker's.
+    pub provider: Option<&'static str>,
+    /// Where who the login is can be read.
+    pub login_email: LoginEmail,
+    /// The variable it takes a sign-in token from, which worki can create for it
+    /// (`claude setup-token`).
+    pub token_secret: Option<&'static str>,
+    /// Where the agent records that it trusts a folder, so worki can answer its question.
+    pub trust: Trust,
 }
 
 /// The variable an agent's folder is given in.
@@ -357,9 +371,34 @@ impl DirEnv {
     }
 }
 
-impl AgentLogin {
-    pub fn of(executable: &str) -> Option<&'static AgentLogin> {
-        AGENT_LOGINS.iter().find(|l| l.executable == executable)
+/// Where who an agent's login signs in as is.
+pub enum LoginEmail {
+    /// Asked of the agent (`claude auth status`).
+    Asked,
+    /// In the ID token of the login file.
+    IdToken,
+    /// In a field of the login file.
+    Field(&'static str),
+}
+
+pub struct Trust {
+    /// Config file, relative to the home directory.
+    pub file: &'static str,
+    /// The same file in the agent's folder when it's given one elsewhere ([`DirEnv`]).
+    pub in_dir: &'static str,
+    pub format: TrustFormat,
+}
+
+/// How a config file records the folders the agent trusts.
+pub enum TrustFormat {
+    ClaudeJson,
+    CodexToml,
+    AntigravityJson,
+}
+
+impl BuiltInAgent {
+    pub fn of(executable: &str) -> Option<&'static BuiltInAgent> {
+        BUILT_IN_AGENTS.iter().find(|l| l.executable == executable)
     }
 
     /// Where the agent keeps its login file from the home folder.
@@ -372,40 +411,75 @@ impl AgentLogin {
 pub const CLAUDE_LOGIN_ENV: &str = "CLAUDE_SECURESTORAGE_CONFIG_DIR";
 pub(crate) const CLAUDE_CONFIG_ENV: &str = "CLAUDE_CONFIG_DIR";
 
-pub const AGENT_LOGINS: &[AgentLogin] = &[
-    AgentLogin {
+/// Claude Code first: environments record what they were made with in this order
+/// (`Container::made_with`).
+pub const BUILT_IN_AGENTS: &[BuiltInAgent] = &[
+    BuiltInAgent {
         executable: "claude",
+        title: "Claude Code",
+        installer: CLAUDE_INSTALLER,
+        skip_permissions: "--dangerously-skip-permissions",
         dir: ".claude",
         dir_env: DirEnv::Agent(CLAUDE_CONFIG_ENV),
         file: ".credentials.json",
         env: CLAUDE_LOGIN_ENV,
         links_login: false,
         sign_in: "claude auth login --claudeai",
+        provider: None,
+        login_email: LoginEmail::Asked,
+        token_secret: Some("CLAUDE_CODE_OAUTH_TOKEN"),
+        trust: Trust {
+            file: ".claude.json",
+            in_dir: ".claude.json",
+            format: TrustFormat::ClaudeJson,
+        },
     },
-    AgentLogin {
+    BuiltInAgent {
         executable: "codex",
+        title: "Codex",
+        installer: "curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh",
+        skip_permissions: "--dangerously-bypass-approvals-and-sandbox",
         dir: ".codex",
         dir_env: DirEnv::Agent("CODEX_HOME"),
         file: "auth.json",
         env: "WORKI_CODEX_LOGIN",
         links_login: true,
         sign_in: "codex login --device-auth -c cli_auth_credentials_store=file",
+        provider: Some("ChatGPT"),
+        login_email: LoginEmail::IdToken,
+        token_secret: None,
+        trust: Trust {
+            file: ".codex/config.toml",
+            in_dir: "config.toml",
+            format: TrustFormat::CodexToml,
+        },
     },
-    AgentLogin {
+    BuiltInAgent {
         executable: "agy",
+        title: "Antigravity",
+        installer: include_str!("agy-install.sh"),
+        skip_permissions: "--dangerously-skip-permissions",
         dir: ".gemini/antigravity-cli",
         dir_env: DirEnv::Linked("WORKI_AGY_DIR"),
         file: "antigravity-oauth-token",
         env: "WORKI_AGY_LOGIN",
         links_login: true,
         sign_in: "agy acp --login",
+        provider: Some("Google"),
+        login_email: LoginEmail::Field("id_token_email"),
+        token_secret: None,
+        trust: Trust {
+            file: ".gemini/antigravity-cli/settings.json",
+            in_dir: "settings.json",
+            format: TrustFormat::AntigravityJson,
+        },
     },
 ];
 
 /// Links the folder of `executable`, an agent that can't be told its folder, to the one the
 /// environment has for it, replacing a folder of the environment's own; `None` for other agents.
 pub fn link_agent_dir_script(executable: &str) -> Option<String> {
-    let login = AgentLogin::of(executable)?;
+    let login = BuiltInAgent::of(executable)?;
     let DirEnv::Linked(env) = login.dir_env else {
         return None;
     };
@@ -426,10 +500,10 @@ pub struct Workspace {
     pub repo: PathBuf,
     pub worktree_root: PathBuf,
     pub worktree: Option<PathBuf>,
-    /// Folders of agents in [`AGENT_LOGINS`], by executable: the project's or the worktree's
+    /// Folders of agents in [`BUILT_IN_AGENTS`], by executable: the project's or the worktree's
     /// own, never ones other projects use (containers and sandboxes only).
     pub agent_dirs: BTreeMap<String, PathBuf>,
-    /// Login folders of agents in [`AGENT_LOGINS`], by executable: those of the accounts the
+    /// Login folders of agents in [`BUILT_IN_AGENTS`], by executable: those of the accounts the
     /// project uses, so its environments share their logins and nothing else.
     pub logins: BTreeMap<String, PathBuf>,
     /// A folder all the project's environments share, at [`PROJECT_FOLDER`] inside.
@@ -825,6 +899,11 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn claude_code_comes_first_where_environments_recorded_it_first() {
+        assert_eq!(BUILT_IN_AGENTS[0].executable, "claude");
+    }
 
     #[test]
     fn links_agent_folders_the_agent_cant_be_told_in_place_of_its_own() {

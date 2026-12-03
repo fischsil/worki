@@ -7,7 +7,7 @@ use tauri::ipc::Channel;
 use tauri::{Emitter, Manager, State};
 use worki_core::agents;
 use worki_core::{secrets, Isolation, LogLine};
-use worki_isolation::{host_which, Backend, LaunchRequest};
+use worki_isolation::{host_which, Backend, BuiltInAgent, LaunchRequest};
 use worki_pty::{Captured, Exit};
 
 use crate::accounts::Logins;
@@ -70,15 +70,17 @@ pub async fn agent_statuses(
             .into_iter()
             .filter_map(|p| {
                 let executable = p.executable()?.to_owned();
-                let kit = agents::kit(&executable);
+                let built_in = BuiltInAgent::of(&executable);
                 Some(AgentStatus {
                     env_path: env_path(&executable),
                     host_path: host_which(&executable),
                     can_share: caps.share_host_install,
-                    auth: kit.and_then(|k| k.sign_in).map(|sign_in| AuthStatus {
-                        set: secrets::is_set(&scope, sign_in.secret),
-                        secret: sign_in.secret.to_owned(),
-                    }),
+                    auth: built_in
+                        .and_then(|a| a.token_secret)
+                        .map(|secret| AuthStatus {
+                            set: secrets::is_set(&scope, secret),
+                            secret: secret.to_owned(),
+                        }),
                     profile_id: p.id,
                     name: p.name,
                     executable,
@@ -87,6 +89,32 @@ pub async fn agent_statuses(
             .collect())
     })
     .await
+}
+
+/// What the UI shows of an agent worki knows.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BuiltInAgentInfo {
+    executable: &'static str,
+    title: &'static str,
+    can_chat: bool,
+    skip_permissions: &'static str,
+    provider: Option<&'static str>,
+}
+
+/// The agents worki knows, in the order it shows them.
+#[tauri::command]
+pub fn built_in_agents() -> Vec<BuiltInAgentInfo> {
+    worki_isolation::BUILT_IN_AGENTS
+        .iter()
+        .map(|a| BuiltInAgentInfo {
+            executable: a.executable,
+            title: a.title,
+            can_chat: worki_core::launch::ChatAgent::of_executable(a.executable).is_some(),
+            skip_permissions: a.skip_permissions,
+            provider: a.provider,
+        })
+        .collect()
 }
 
 /// Reuses the human's installation of `executable` inside `isolation`.
@@ -124,9 +152,8 @@ pub async fn sign_in_agent(
     on_log: Channel<LogLine>,
 ) -> CmdResult<()> {
     let scope = isolation.scope_key();
-    let secret = agents::kit(&executable)
-        .and_then(|k| k.sign_in)
-        .map(|s| s.secret)
+    let secret = BuiltInAgent::of(&executable)
+        .and_then(|a| a.token_secret)
         .ok_or_else(|| format!("worki can't sign in {executable}"))?;
     let log = move |line: LogLine| {
         on_log.send(line).ok();

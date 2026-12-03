@@ -314,7 +314,7 @@ impl Container {
         let mut mounts = mounts.to_vec();
         let mut env = Vec::new();
         let mut remapped = Vec::new();
-        let agent_dirs = crate::AGENT_LOGINS.iter().flat_map(|login| {
+        let agent_dirs = crate::BUILT_IN_AGENTS.iter().flat_map(|login| {
             [
                 (
                     ws.agent_dirs.get(login.executable).map(PathBuf::as_path),
@@ -490,7 +490,7 @@ impl Container {
         const MARK: &str = "worki-made-with:";
         // Claude Code's folders are first, where environments made before other agents had
         // folders recorded them, so they still read as made the same.
-        let (claude, others) = crate::AGENT_LOGINS.split_first()?;
+        let (claude, others) = crate::BUILT_IN_AGENTS.split_first()?;
         let vars: String = others
             .iter()
             .map(|l| l.env)
@@ -1326,11 +1326,11 @@ pub fn account_launch(
     throwaway_launch(&mounts, None, command, interactive)
 }
 
-/// Runs `command` for signing an agent of [`crate::AGENT_LOGINS`] in, after `install`, in a
+/// Runs `command` for signing an agent of [`crate::BUILT_IN_AGENTS`] in, after `install`, in a
 /// throwaway container like [`account_launch`]'s, with `staged` as its home: the agent's login
 /// file ends up where the agent keeps it in it.
 pub fn agent_login_launch(
-    login: &crate::AgentLogin,
+    login: &crate::BuiltInAgent,
     staged: &Path,
     install: &str,
     command: &str,

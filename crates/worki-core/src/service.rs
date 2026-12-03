@@ -291,8 +291,8 @@ impl ProjectService {
         })
     }
 
-    fn agent_login(agent: &str) -> Result<&'static worki_isolation::AgentLogin> {
-        worki_isolation::AgentLogin::of(agent)
+    fn agent_login(agent: &str) -> Result<&'static worki_isolation::BuiltInAgent> {
+        worki_isolation::BuiltInAgent::of(agent)
             .ok_or_else(|| Error::Account(format!("worki has no accounts for {agent}.")))
     }
 
@@ -302,7 +302,7 @@ impl ProjectService {
     }
 
     /// Takes the login file a sign-in left in `staged`, its home, as the account's: for agents
-    /// whose login worki links ([`worki_isolation::AgentLogin::links_login`]).
+    /// whose login worki links ([`worki_isolation::BuiltInAgent::links_login`]).
     pub fn accept_agent_sign_in(&self, id: &str, staged: &Path) -> Result<Account> {
         let account = self.account(id)?;
         let login = Self::agent_login(&account.agent)?;
@@ -321,7 +321,7 @@ impl ProjectService {
     fn refresh_linked_account(&self, id: &str) -> Result<Account> {
         let account = self.account(id)?;
         let login = Self::agent_login(&account.agent)?;
-        let email = agents::login_email(&account.agent, &Self::login_dir(id)?.join(login.file));
+        let email = agents::login_email(login, &Self::login_dir(id)?.join(login.file));
         self.update_account(id, |a| a.email = email)?;
         self.account(id)
     }
@@ -415,7 +415,7 @@ impl ProjectService {
         dirs: &mut BTreeMap<String, PathBuf>,
         logins: &mut BTreeMap<String, PathBuf>,
     ) -> Result<()> {
-        for login in worki_isolation::AGENT_LOGINS
+        for login in worki_isolation::BUILT_IN_AGENTS
             .iter()
             .filter(|l| l.links_login)
         {

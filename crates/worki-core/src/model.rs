@@ -405,20 +405,8 @@ impl AgentProfile {
 /// The Codex install command worki 0.2.8 and earlier saved into profiles.
 const OLD_CODEX_INSTALLER: &str = r#"npm install -g --prefix "$HOME/.local" @openai/codex"#;
 
-/// Antigravity CLI is one native binary, from Google's release manifest.
-const ANTIGRAVITY_INSTALLER: &str = include_str!("agy-install.sh");
-
-/// Install commands for agents worki knows. They run as the isolated user, so they must not need
-/// root and should install into that user's home (`~/.local/bin` is on its PATH).
 fn known_installer(executable: &str) -> Option<&'static str> {
-    match executable {
-        "claude" => Some(worki_isolation::CLAUDE_INSTALLER),
-        "codex" => {
-            Some("curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh")
-        }
-        "agy" => Some(ANTIGRAVITY_INSTALLER),
-        _ => None,
-    }
+    worki_isolation::BuiltInAgent::of(executable).map(|a| a.installer)
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -443,7 +431,7 @@ pub struct AgentSettings {
     /// shown when a session signs in with one, since Claude Code can't tell whose account it is.
     #[serde(default)]
     pub token_names: BTreeMap<String, String>,
-    /// Logins of worki's own for agents in [`worki_isolation::AGENT_LOGINS`], each in its folder
+    /// Logins of worki's own for agents in [`worki_isolation::BUILT_IN_AGENTS`], each in its folder
     /// (`paths::account_dir`).
     #[serde(default)]
     pub accounts: Vec<Account>,
@@ -579,18 +567,16 @@ fn scoped_secrets<'de, D: serde::Deserializer<'de>>(
 
 impl Default for AgentSettings {
     fn default() -> Self {
-        let profile = |id: &str, name: &str, command: &str| AgentProfile {
-            id: id.into(),
-            name: name.into(),
-            command: command.into(),
-            install: known_installer(command).map(Into::into),
-        };
         Self {
-            profiles: vec![
-                profile("claude", "Claude Code", "claude"),
-                profile("codex", "Codex", "codex"),
-                profile("agy", "Antigravity", "agy"),
-            ],
+            profiles: worki_isolation::BUILT_IN_AGENTS
+                .iter()
+                .map(|a| AgentProfile {
+                    id: a.executable.into(),
+                    name: a.title.into(),
+                    command: a.executable.into(),
+                    install: Some(a.installer.into()),
+                })
+                .collect(),
             default_profile: Some("claude".into()),
             secrets: BTreeMap::new(),
             remote_control: false,

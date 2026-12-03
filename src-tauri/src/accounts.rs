@@ -8,7 +8,7 @@ use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::State;
 use worki_core::{agents, paths, Account, CLAUDE};
-use worki_isolation::{account_launch, agent_login_launch, AccountRun, AgentLogin};
+use worki_isolation::{account_launch, agent_login_launch, AccountRun, BuiltInAgent};
 use worki_pty::{Captured, Exit, PtyInput};
 
 use crate::activity::{track, Scope};
@@ -141,7 +141,7 @@ async fn log_in_claude_account(
     let id = account.id.clone();
     let scratch = throwaway_config("sign-in")?;
     let staged = throwaway_config("login")?;
-    let command = AgentLogin::of(CLAUDE)
+    let command = BuiltInAgent::of(CLAUDE)
         .ok_or("Claude Code has no sign-in.")?
         .sign_in;
     let (config, login) = (scratch.path().to_owned(), staged.path().to_owned());
@@ -295,7 +295,7 @@ async fn log_in_linked_account(
     account: Account,
     on_event: Channel<LoginEvent>,
 ) -> CmdResult<Account> {
-    let login = AgentLogin::of(&account.agent).ok_or("worki has no accounts for this agent.")?;
+    let login = BuiltInAgent::of(&account.agent).ok_or("worki has no accounts for this agent.")?;
     let install = state
         .projects
         .agent_settings()

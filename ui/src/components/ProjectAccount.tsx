@@ -5,6 +5,7 @@ import { useState } from "react";
 
 import {
   accountsOf,
+  builtInAgents,
   type AccountSignIn,
   api,
   errorMessage,
@@ -25,7 +26,7 @@ import {
   useProjects,
   useUpdateProjectEnvironment,
 } from "../lib/queries";
-import { ACCOUNT_AGENTS, AccountSelect, ProjectAgentAccount, SignInDialog } from "./Accounts";
+import { AccountSelect, ProjectAgentAccount, SignInDialog } from "./Accounts";
 import { Button, ErrorText, Field, Group, Input, Select, SharedBadge } from "./ui";
 
 /** How the project's agents sign in, with the accounts added under Accounts in the settings. */
@@ -43,7 +44,9 @@ export function ProjectAccounts({ projectId, isolation }: { projectId: string; i
     <>
       <ProjectAccount projectId={projectId} place={place} />
       {place === "container" &&
-        ACCOUNT_AGENTS.filter(({ agent }) => agent !== "claude").map(({ agent }) => (
+        builtInAgents()
+          .filter(({ executable }) => executable !== "claude")
+          .map(({ executable: agent }) => (
           <ProjectAgentAccount key={agent} projectId={projectId} agent={agent} />
         ))}
       {place === "container" && <AgentFilesScope projectId={projectId} />}
