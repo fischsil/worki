@@ -1336,7 +1336,11 @@ pub fn agent_login_launch(
     command: &str,
 ) -> Result<AccountRun> {
     let mounts = writable_mounts([(Some(staged), login.env)])?;
-    let command = format!("HOME=\"${}\" {command}", login.env);
+    let file_login = login
+        .file_login_env()
+        .map(|(var, value)| format!("{var}={value} "))
+        .unwrap_or_default();
+    let command = format!("HOME=\"${}\" {file_login}{command}", login.env);
     throwaway_launch(&mounts, Some(install), &command, true)
 }
 
@@ -1377,9 +1381,9 @@ fn throwaway_launch(
     }
     let Some(engine) = ready else {
         bail!(
-            "worki signs accounts in inside a container, as agents on macOS keep their sign-in \
-             in the Keychain, where containers can't use it, and none is ready ({}). Open \
-             Isolation and use Set up on one of them.",
+            "worki signs accounts in inside a container, so the login ends up as a file it can \
+             share rather than in this Mac's Keychain, and none is ready ({}). Open Isolation \
+             and use Set up on one of them.",
             problems.join("; ")
         );
     };

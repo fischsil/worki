@@ -32,6 +32,14 @@ Users want a work and a personal Claude subscription at the same time, real subs
   rejected if it belongs to another organization or an already-added account. Lines containing
   tokens are never logged.
 - On the Mac without containers: the user's own Keychain login, or the account's token if picked.
+  Codex and agy on the Mac use the project's account, when it picks one, the same way as in
+  containers (`linked_login`): their own folder there, seeded once from the user's config, with the
+  login linked in. Codex gets `CODEX_HOME` and keeps its login in the file
+  (`cli_auth_credentials_store = "file"`); agy can't be told its folder, so it gets a `HOME` of its
+  own that links to everything in the real one but `~/.gemini/antigravity-cli` (`mirror_home`).
+  agy otherwise moves a renewed login into the Keychain, which is the user's own, and empties the
+  shared file, so it runs with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` wherever it has an account's
+  login (`FileLogin::Env`).
   User Isolation always uses a token ([0003](0003-user-isolation.md)).
 - The account a session is really signed in as is read with `claude auth status` where it runs.
 - Project/worktree Claude folders are seeded once from the account/project (marked

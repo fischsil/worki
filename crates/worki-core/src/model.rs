@@ -615,14 +615,21 @@ impl AgentSettings {
 
     /// The account of `agent` a project uses: its own choice, else the agent's default.
     pub fn account_of(&self, agent: &str, project_id: &str) -> Option<&String> {
-        match self
-            .account_choices
-            .get(agent)
-            .and_then(|projects| projects.get(project_id))
-        {
+        match self.choice_of(agent, project_id) {
             Some(chosen) => chosen.as_ref(),
             None => self.default_accounts.get(agent),
         }
+    }
+
+    /// The account of `agent` the project picked itself, leaving out the default.
+    pub fn chosen_account_of(&self, agent: &str, project_id: &str) -> Option<&String> {
+        self.choice_of(agent, project_id).and_then(Option::as_ref)
+    }
+
+    fn choice_of(&self, agent: &str, project_id: &str) -> Option<&Option<String>> {
+        self.account_choices
+            .get(agent)
+            .and_then(|projects| projects.get(project_id))
     }
 
     /// The Claude Code account a project's sessions use.

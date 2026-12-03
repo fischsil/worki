@@ -131,6 +131,7 @@ async fn start_session(
         claude_settings,
         token_name,
         login_dir,
+        linked_account,
         ..
     } = prepare(
         state,
@@ -213,6 +214,7 @@ async fn start_session(
     if let Some(check) = account_check {
         check_account(state, &info.id, check);
     }
+    let info = show_linked_account(state, info, linked_account);
     Ok(info)
 }
 
@@ -259,6 +261,22 @@ impl AccountCheck {
 /// in again ([`recheck_account`]).
 #[derive(Default)]
 pub struct AccountChecks(Mutex<HashMap<String, AccountCheck>>);
+
+/// Shows on the session the account of worki's own its agent signs in with, which agents whose
+/// login worki links don't report themselves.
+fn show_linked_account(
+    state: &AppState,
+    mut info: SessionInfo,
+    account: Option<worki_pty::Account>,
+) -> SessionInfo {
+    if account.is_some() {
+        if let Err(e) = state.sessions.set_account(&info.id, account.clone()) {
+            tracing::warn!("showing the account of {}: {e:#}", info.id);
+        }
+        info.account = account;
+    }
+    info
+}
 
 /// Shows on the session who it's signed in as, beside the session so a slow check doesn't hold
 /// up its start.
@@ -389,6 +407,8 @@ struct Prepared {
     token_name: Option<String>,
     /// The account login folder the session signs in with, if it has one.
     login_dir: Option<PathBuf>,
+    /// The account of worki's own the agent signs in with, for agents whose login worki links.
+    linked_account: Option<worki_pty::Account>,
 }
 
 /// Names of the events the session start sends; `ui/src/lib/events.ts` has the same.
@@ -580,6 +600,27 @@ async fn prepare_steps(
             .secret_env(Some(&project.id), &isolation)
             .map_err(err)?,
     );
+    let mut linked_account = None;
+    if let Some(executable) = profile.as_ref().and_then(AgentProfile::executable) {
+        let (projects, project, worktree, isolation, executable) = (
+            state.projects.clone(),
+            project.clone(),
+            worktree_path.to_path_buf(),
+            isolation.clone(),
+            executable.to_owned(),
+        );
+        let login = blocking(move || {
+            Ok(projects.linked_login(&project, &worktree, &isolation, &executable)?)
+        })
+        .await?;
+        env.extend(login.env);
+        linked_account = login.account.map(|a| worki_pty::Account {
+            email: a.email,
+            plan: a.plan,
+            organization: a.organization,
+            ..Default::default()
+        });
+    }
     if let Some(home) = &home {
         if let Some(secret) = worki_core::agents::claude_sign_in_secret() {
             match home.sign_in {
@@ -632,6 +673,7 @@ async fn prepare_steps(
         },
         token_name,
         login_dir,
+        linked_account,
     })
 }
 
@@ -950,6 +992,7 @@ async fn start_chat(
         claude_settings,
         token_name,
         login_dir,
+        linked_account,
     } = prepare(state, &project_id, &worktree_path, Some(&profile_id), id).await?;
     let profile = profile.ok_or("pick an agent to chat with")?;
     let claude = ClaudeOptions {
@@ -973,12 +1016,8 @@ async fn start_chat(
         && env
             .iter()
             .any(|(name, value)| name == worki_core::agents::GEMINI_API_KEY && !value.is_empty())
-        && state
-            .projects
-            .agent_settings()
-            .map_err(err)?
-            .account_of("agy", &project.id)
-            .is_none();
+        && linked_account.is_none();
+    let agent_env = env.clone();
     let (agent, req) =
         chat_request(&profile, &worktree_path, env, &id, &claude).ok_or_else(|| {
             format!(
@@ -1011,7 +1050,8 @@ async fn start_chat(
         }
     };
     let history = if resuming {
-        let transcript = read_transcript(&isolation, &worktree_path, agent, &id).await;
+        let transcript =
+            read_transcript(&isolation, &worktree_path, agent_env.clone(), agent, &id).await;
         protocol.history(&transcript)
     } else {
         Vec::new()
@@ -1031,13 +1071,20 @@ async fn start_chat(
             cwd: project.remote.is_some().then_some(launch.cwd),
             protocol,
             history,
-            on_conversation: (agent == ChatAgent::Antigravity)
-                .then(|| record_acp_session(isolation.clone(), worktree_path.clone(), id.clone())),
+            on_conversation: (agent == ChatAgent::Antigravity).then(|| {
+                record_acp_session(
+                    isolation.clone(),
+                    worktree_path.clone(),
+                    agent_env,
+                    id.clone(),
+                )
+            }),
         })
         .map_err(err)?;
     if let Some(check) = account_check {
         check_account(state, &info.id, check);
     }
+    let info = show_linked_account(state, info, linked_account);
     let saved = SavedSession {
         id,
         project_id: project.id,
@@ -1094,14 +1141,19 @@ pub fn session_continue_command(state: State<'_, AppState>, id: String) -> CmdRe
 
 /// Records Antigravity's conversation id for chat `id` where it runs, so the chat can continue
 /// later.
-fn record_acp_session(isolation: Isolation, worktree: PathBuf, id: String) -> OnConversation {
+fn record_acp_session(
+    isolation: Isolation,
+    worktree: PathBuf,
+    env: Vec<(String, String)>,
+    id: String,
+) -> OnConversation {
     Box::new(move |acp_session| {
         let req = LaunchRequest {
             cwd: worktree.clone(),
             command: Some(record_acp_session_command(&id, acp_session)),
             interactive: false,
             stdin: false,
-            env: Vec::new(),
+            env: env.clone(),
             session: None,
         };
         let (isolation, id) = (isolation.clone(), id.clone());
@@ -1118,6 +1170,7 @@ fn record_acp_session(isolation: Isolation, worktree: PathBuf, id: String) -> On
 async fn read_transcript(
     isolation: &Isolation,
     worktree: &Path,
+    env: Vec<(String, String)>,
     agent: ChatAgent,
     id: &str,
 ) -> String {
@@ -1126,7 +1179,7 @@ async fn read_transcript(
         command: Some(chat_history_command(agent, id)),
         interactive: false,
         stdin: false,
-        env: Vec::new(),
+        env,
         session: None,
     };
     let isolation = isolation.clone();

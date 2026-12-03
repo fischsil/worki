@@ -363,6 +363,10 @@ export function accountOf(settings: AgentSettings, agent: AccountAgent, projectI
   return projectId in chosen ? chosen[projectId] : (settings.defaultAccounts[agent] ?? null);
 }
 
+/** The account of `agent` the project picked itself, leaving out the default. */
+export const chosenAccountOf = (settings: AgentSettings, agent: AccountAgent, projectId: string): string | null =>
+  settings.accountChoices[agent]?.[projectId] ?? null;
+
 /** Where accounts sign a project's sessions in: in its containers, on this Mac as you, or nowhere
  * (as another Mac user, or over SSH). */
 export type AccountPlace = "container" | "mac";

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use serde_json::Value;
 use worki_isolation::{
-    host_which, Backend, BuiltInAgent, LoginEmail, TrustFormat, BUILT_IN_AGENTS,
+    host_which, Backend, BuiltInAgent, FileLogin, LoginEmail, TrustFormat, BUILT_IN_AGENTS,
 };
 
 use crate::model::JsonObject;
@@ -32,7 +32,7 @@ fn trusted(format: &TrustFormat, current: &str, worktree: &Path) -> Result<Optio
     }
 }
 
-fn home() -> Result<PathBuf> {
+pub(crate) fn home() -> Result<PathBuf> {
     dirs::home_dir().context("no home directory")
 }
 
@@ -246,20 +246,86 @@ type Identity = serde_json::Map<String, Value>;
 pub fn link_login(dir: &Path, file: &str, login: Option<&Path>) -> Result<()> {
     std::fs::create_dir_all(dir)?;
     let link = dir.join(file);
-    let current = std::fs::read_link(&link).ok();
-    match login.map(|l| l.join(file)) {
-        Some(target) if current.as_ref() == Some(&target) => {}
-        Some(target) => {
-            match std::fs::remove_file(&link) {
-                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
-                _ => {}
-            }
-            std::os::unix::fs::symlink(target, &link)?;
-        }
-        None if current.is_some() => std::fs::remove_file(&link)?,
+    match login {
+        Some(login) => relink(&link, &login.join(file))?,
+        None if link.is_symlink() => std::fs::remove_file(&link)?,
         None => {}
     }
     Ok(())
+}
+
+/// Makes `link` a link to `target`, replacing what's there.
+fn relink(link: &Path, target: &Path) -> Result<()> {
+    if std::fs::read_link(link).ok().as_deref() == Some(target) {
+        return Ok(());
+    }
+    match std::fs::remove_file(link) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+        _ => {}
+    }
+    std::os::unix::fs::symlink(target, link)?;
+    Ok(())
+}
+
+/// Starts `dir`, `agent`'s own folder on the Mac, from the config file it has in `home` once,
+/// and has it keep its login in the login file there.
+pub fn start_mac_agent_dir(agent: &BuiltInAgent, dir: &Path, home: &Path) -> Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let config = dir.join(agent.trust.in_dir);
+    if !config.exists() {
+        match std::fs::copy(home.join(agent.trust.file), &config) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+            _ => {}
+        }
+    }
+    if let Some(FileLogin::Config(setting)) = agent.file_login {
+        let current = std::fs::read_to_string(&config).unwrap_or_default();
+        let key = setting.split('=').next().unwrap_or(setting).trim();
+        if !current.lines().any(|l| l.trim_start().starts_with(key)) {
+            std::fs::write(&config, format!("{setting}\n{current}"))?;
+        }
+    }
+    Ok(())
+}
+
+/// Makes `fake` a home folder that links to everything in `home`, except the agent folder at
+/// `rel` in it, which links to `dir` instead: for an agent that can't be told its folder but
+/// follows `HOME`. Run before each session, as `home` changes.
+pub fn mirror_home(fake: &Path, home: &Path, rel: &str, dir: &Path) -> Result<()> {
+    let parts: Vec<&str> = rel.split('/').filter(|p| !p.is_empty()).collect();
+    mirror(fake, home, &parts, dir)
+}
+
+fn mirror(fake: &Path, real: &Path, rel: &[&str], dir: &Path) -> Result<()> {
+    let Some((own, deeper)) = rel.split_first() else {
+        anyhow::bail!("no agent folder to put in the home folder");
+    };
+    std::fs::create_dir_all(fake)?;
+    for entry in std::fs::read_dir(real).into_iter().flatten().flatten() {
+        let name = entry.file_name();
+        if name == *own {
+            continue;
+        }
+        let at = fake.join(&name);
+        if std::fs::symlink_metadata(&at).is_err() {
+            std::os::unix::fs::symlink(entry.path(), &at)?;
+        }
+    }
+    for entry in std::fs::read_dir(fake)?.flatten() {
+        let at = entry.path();
+        let dangling = at.is_symlink() && !at.exists();
+        if dangling && entry.file_name() != *own {
+            std::fs::remove_file(&at)?;
+        }
+    }
+    let at = fake.join(own);
+    if deeper.is_empty() {
+        return relink(&at, dir);
+    }
+    if at.is_symlink() {
+        std::fs::remove_file(&at)?;
+    }
+    mirror(&at, &real.join(own), deeper, dir)
 }
 
 /// Who a login is, kept beside it in its folder so the two always change together.
@@ -840,6 +906,50 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&link).unwrap(), "own");
         link_login(&dir, "auth.json", Some(&a)).unwrap();
         assert_eq!(std::fs::read_link(&link).unwrap(), a.join("auth.json"));
+    }
+
+    #[test]
+    fn mirrors_the_home_folder_but_for_the_agents_own_folder() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (home, fake, dir) = (
+            tmp.path().join("home"),
+            tmp.path().join("fake"),
+            tmp.path().join("agy"),
+        );
+        std::fs::create_dir_all(home.join(".gemini/antigravity-cli")).unwrap();
+        std::fs::create_dir_all(home.join(".gemini/config")).unwrap();
+        std::fs::write(home.join(".gitconfig"), "").unwrap();
+        std::fs::write(home.join(".old"), "").unwrap();
+        let rel = ".gemini/antigravity-cli";
+        mirror_home(&fake, &home, rel, &dir).unwrap();
+        std::fs::remove_file(home.join(".old")).unwrap();
+        mirror_home(&fake, &home, rel, &dir).unwrap();
+        assert_eq!(
+            std::fs::read_link(fake.join(".gitconfig")).unwrap(),
+            home.join(".gitconfig")
+        );
+        assert_eq!(
+            std::fs::read_link(fake.join(".gemini/config")).unwrap(),
+            home.join(".gemini/config")
+        );
+        assert!(!fake.join(".gemini").is_symlink());
+        assert_eq!(std::fs::read_link(fake.join(rel)).unwrap(), dir);
+        assert!(std::fs::symlink_metadata(fake.join(".old")).is_err());
+    }
+
+    #[test]
+    fn starts_the_mac_codex_folder_from_the_home_config_with_a_file_login() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (home, dir) = (tmp.path().join("home"), tmp.path().join("codex"));
+        std::fs::create_dir_all(home.join(".codex")).unwrap();
+        std::fs::write(home.join(".codex/config.toml"), "model = \"o4\"\n").unwrap();
+        let codex = BuiltInAgent::of("codex").unwrap();
+        start_mac_agent_dir(codex, &dir, &home).unwrap();
+        start_mac_agent_dir(codex, &dir, &home).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dir.join("config.toml")).unwrap(),
+            "cli_auth_credentials_store = \"file\"\nmodel = \"o4\"\n"
+        );
     }
 
     #[test]

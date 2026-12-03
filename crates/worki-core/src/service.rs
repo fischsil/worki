@@ -43,6 +43,13 @@ pub struct ClaudeHome {
     pub login_dir: Option<PathBuf>,
 }
 
+/// The account of worki's own an agent signs in with, and the variables that give it its login.
+#[derive(Default)]
+pub struct AgentLogin {
+    pub env: Vec<(String, String)>,
+    pub account: Option<Account>,
+}
+
 pub struct ProjectService {
     store: Store,
 }
@@ -422,17 +429,87 @@ impl ProjectService {
             let exe = login.executable;
             let account = settings.account_of(exe, &project.id);
             let login_dir = account.map(|a| Self::login_dir(a)).transpose()?;
-            let dir = match (account.map_or(FilesScope::Worktree, |_| scope), worktree) {
-                (FilesScope::Worktree, Some(worktree)) => {
-                    paths::worktree_dir(&project.id, worktree).join(exe)
-                }
-                _ => paths::project_agent_dir(&project.id, exe),
-            };
+            let scope = account.map_or(FilesScope::Worktree, |_| scope);
+            let dir = Self::agent_dir(project, worktree, exe, scope);
             agents::link_login(&dir, login.file, login_dir.as_deref()).map_err(Error::isolation)?;
             dirs.insert(exe.to_owned(), dir);
             logins.extend(login_dir.map(|l| (exe.to_owned(), l)));
         }
         Ok(())
+    }
+
+    /// `exe`'s own folder for `project`'s sessions in `worktree`: the project's, or the
+    /// worktree's as `scope` says.
+    fn agent_dir(
+        project: &Project,
+        worktree: Option<&Path>,
+        exe: &str,
+        scope: FilesScope,
+    ) -> PathBuf {
+        match (scope, worktree) {
+            (FilesScope::Worktree, Some(worktree)) => {
+                paths::worktree_dir(&project.id, worktree).join(exe)
+            }
+            _ => paths::project_agent_dir(&project.id, exe),
+        }
+    }
+
+    /// The account whose login `executable`, an agent whose login worki links, signs `project`'s
+    /// sessions in `worktree` with `isolation` in, and the variables that give it that login: in
+    /// containers the project's or the default account; on the Mac as you only one the project
+    /// picked, as sessions there otherwise use your own login. On the Mac the agent gets a folder
+    /// of its own, started from the one in your home folder, with the login linked in; one that
+    /// can't be told its folder gets a home folder of its own that links to yours but for it.
+    /// Blocking.
+    pub fn linked_login(
+        &self,
+        project: &Project,
+        worktree: &Path,
+        isolation: &Isolation,
+        executable: &str,
+    ) -> Result<AgentLogin> {
+        let Some(agent) = worki_isolation::BuiltInAgent::of(executable).filter(|a| a.links_login)
+        else {
+            return Ok(AgentLogin::default());
+        };
+        let settings = self.agent_settings()?;
+        let on_mac = *isolation == Isolation::None && project.remote.is_none();
+        let id = if isolation.is_container() {
+            settings.account_of(executable, &project.id)
+        } else if on_mac {
+            settings.chosen_account_of(executable, &project.id)
+        } else {
+            None
+        };
+        let Some(account) = id.and_then(|id| settings.accounts.iter().find(|a| &a.id == id)) else {
+            return Ok(AgentLogin::default());
+        };
+        let mut env: Vec<(String, String)> = agent
+            .file_login_env()
+            .map(|(var, value)| (var.to_owned(), value.to_owned()))
+            .into_iter()
+            .collect();
+        if on_mac {
+            let scope = self.project_environment(&project.id)?.claude_files;
+            let dir = Self::agent_dir(project, Some(worktree), executable, scope);
+            let home = agents::home().map_err(Error::isolation)?;
+            agents::start_mac_agent_dir(agent, &dir, &home).map_err(Error::isolation)?;
+            agents::link_login(&dir, agent.file, Some(&Self::login_dir(&account.id)?))
+                .map_err(Error::isolation)?;
+            let (var, value) = match agent.dir_env {
+                worki_isolation::DirEnv::Agent(var) => (var, dir),
+                worki_isolation::DirEnv::Linked(_) => {
+                    let fake = dir.with_file_name(format!("{executable}-home"));
+                    agents::mirror_home(&fake, &home, agent.dir, &dir).map_err(Error::isolation)?;
+                    ("HOME", fake)
+                }
+            };
+            env.push((var.to_owned(), value.to_string_lossy().into_owned()));
+        }
+        Ok(AgentLogin {
+            env,
+            account: Some(account.clone()),
+        })
     }
 
     /// The token `project`'s Claude sessions on the Mac sign in with, when they use their

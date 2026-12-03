@@ -43,13 +43,12 @@ export function ProjectAccounts({ projectId, isolation }: { projectId: string; i
   return (
     <>
       <ProjectAccount projectId={projectId} place={place} />
-      {place === "container" &&
-        builtInAgents()
-          .filter(({ executable }) => executable !== "claude")
-          .map(({ executable: agent }) => (
-          <ProjectAgentAccount key={agent} projectId={projectId} agent={agent} />
+      {builtInAgents()
+        .filter(({ executable }) => executable !== "claude")
+        .map(({ executable: agent }) => (
+          <ProjectAgentAccount key={agent} projectId={projectId} agent={agent} place={place} />
         ))}
-      {place === "container" && <AgentFilesScope projectId={projectId} />}
+      <AgentFilesScope projectId={projectId} place={place} />
     </>
   );
 }
@@ -214,7 +213,7 @@ function AccountToken({ accountId, email }: { accountId: string; email: string |
 }
 
 /** Where the project's agents keep their files in containers and sandboxes. */
-function AgentFilesScope({ projectId }: { projectId: string }) {
+function AgentFilesScope({ projectId, place }: { projectId: string; place: AccountPlace }) {
   const { data: environment } = useProjectEnvironment(projectId);
   const update = useUpdateProjectEnvironment(projectId);
   if (!environment) return null;
@@ -233,7 +232,9 @@ function AgentFilesScope({ projectId }: { projectId: string }) {
           <>
             {shared
               ? "All the project's worktrees use the same, "
-              : "Each worktree gets its own (Claude Code's starts as a copy of the project's), "}
+              : place === "mac"
+                ? "Each worktree gets its own, "
+                : "Each worktree gets its own (Claude Code's starts as a copy of the project's), "}
             <button
               type="button"
               className="text-accent hover:underline"
@@ -241,8 +242,10 @@ function AgentFilesScope({ projectId }: { projectId: string }) {
             >
               kept by worki
             </button>
-            . No other project sees them. They link to the login of the account the project uses; an agent without
-            one keeps its files and login to each worktree.
+            . No other project sees them. They link to the login of the account the project uses;{" "}
+            {place === "mac"
+              ? "on this Mac that's for Codex and Antigravity with an account, which start from your own settings. Without one, they use your own files and login."
+              : "an agent without one keeps its files and login to each worktree."}
           </>
         }
       >

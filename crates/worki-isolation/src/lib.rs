@@ -344,6 +344,9 @@ pub struct BuiltInAgent {
     /// Signs in in a terminal, leaving the login file where the agent keeps it in the home
     /// folder.
     pub sign_in: &'static str,
+    /// How it's made to keep its login in the login file rather than in the system's keyring,
+    /// which on the Mac is the user's own.
+    pub file_login: Option<FileLogin>,
     /// Whose account the sign-in asks for, when it isn't the agent's maker's.
     pub provider: Option<&'static str>,
     /// Where who the login is can be read.
@@ -353,6 +356,24 @@ pub struct BuiltInAgent {
     pub token_secret: Option<&'static str>,
     /// Where the agent records that it trusts a folder, so worki can answer its question.
     pub trust: Trust,
+}
+
+pub enum FileLogin {
+    /// A line at the top of the config file in the agent's own folder.
+    Config(&'static str),
+    /// A variable that, set, does it.
+    Env(&'static str),
+}
+
+impl BuiltInAgent {
+    /// The variable, set to this, that keeps its login in the login file, for agents told so
+    /// with one.
+    pub fn file_login_env(&self) -> Option<(&'static str, &'static str)> {
+        match self.file_login {
+            Some(FileLogin::Env(var)) => Some((var, "1")),
+            _ => None,
+        }
+    }
 }
 
 /// The variable an agent's folder is given in.
@@ -425,6 +446,7 @@ pub const BUILT_IN_AGENTS: &[BuiltInAgent] = &[
         env: CLAUDE_LOGIN_ENV,
         links_login: false,
         sign_in: "claude auth login --claudeai",
+        file_login: None,
         provider: None,
         login_email: LoginEmail::Asked,
         token_secret: Some("CLAUDE_CODE_OAUTH_TOKEN"),
@@ -445,6 +467,7 @@ pub const BUILT_IN_AGENTS: &[BuiltInAgent] = &[
         env: "WORKI_CODEX_LOGIN",
         links_login: true,
         sign_in: "codex login --device-auth -c cli_auth_credentials_store=file",
+        file_login: Some(FileLogin::Config("cli_auth_credentials_store = \"file\"")),
         provider: Some("ChatGPT"),
         login_email: LoginEmail::IdToken,
         token_secret: None,
@@ -465,6 +488,7 @@ pub const BUILT_IN_AGENTS: &[BuiltInAgent] = &[
         env: "WORKI_AGY_LOGIN",
         links_login: true,
         sign_in: "agy acp --login",
+        file_login: Some(FileLogin::Env("AGY_CLI_FORCE_FILE_TOKEN_STORAGE")),
         provider: Some("Google"),
         login_email: LoginEmail::Field("id_token_email"),
         token_secret: None,

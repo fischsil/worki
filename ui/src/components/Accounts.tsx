@@ -7,9 +7,11 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import {
   type AccountAgent,
+  type AccountPlace,
   accountOf,
   accountsOf,
   builtInAgents,
+  chosenAccountOf,
   type AgentAccount,
   api,
   errorMessage,
@@ -176,12 +178,15 @@ export function AccountSelect({
   projectId,
   agent,
   none,
+  noDefault,
   disabled,
   onChange,
 }: {
   projectId: string;
   agent: AccountAgent;
   none?: string;
+  /** Leaves out the default account: the project uses one only when it picks it. */
+  noDefault?: boolean;
   disabled?: boolean;
   onChange: (change: () => Promise<void>) => void;
 }) {
@@ -190,7 +195,7 @@ export function AccountSelect({
   const all = settings.accounts;
   const accounts = all.filter((a) => a.agent === agent);
   const chosen = settings.accountChoices[agent] ?? {};
-  const value = projectId in chosen ? (chosen[projectId] ?? "none") : "";
+  const value = projectId in chosen ? (chosen[projectId] ?? "none") : noDefault ? "none" : "";
   const fallback = accounts.find((a) => a.id === settings.defaultAccounts[agent]);
   return (
     <Select
@@ -202,7 +207,7 @@ export function AccountSelect({
         onChange(() => api.setProjectAccount(projectId, agent, choice === "", choice === "none" ? null : choice || null));
       }}
     >
-      <option value="">Default ({fallback ? accountName(all, fallback) : "none"})</option>
+      {!noDefault && <option value="">Default ({fallback ? accountName(all, fallback) : "none"})</option>}
       {accounts.map((a) => (
         <option key={a.id} value={a.id}>
           {accountName(all, a)}
@@ -215,19 +220,33 @@ export function AccountSelect({
 
 /** Which account of `agent` the project's containers share the login of: for agents whose login
  * worki links into containers. */
-export function ProjectAgentAccount({ projectId, agent }: { projectId: string; agent: AccountAgent }) {
+export function ProjectAgentAccount({
+  projectId,
+  agent,
+  place,
+}: {
+  projectId: string;
+  agent: AccountAgent;
+  place: AccountPlace;
+}) {
   const { data: settings } = useAgentSettings();
   const { busy, error, save } = useSaveAgentSettings();
   if (!settings) return null;
   const meta = agentMeta(agent);
-  const used = settings.accounts.find((a) => a.id === accountOf(settings, agent, projectId));
+  const onMac = place === "mac";
+  const usedId = onMac ? chosenAccountOf(settings, agent, projectId) : accountOf(settings, agent, projectId);
+  const used = settings.accounts.find((a) => a.id === usedId);
   const any = accountsOf(settings, agent).length > 0;
 
   const hint = used
     ? used.email
-      ? "Containers share the account's login, renewed wherever it's used. A worktree's container switches over at its next session start while no agent runs in it."
+      ? onMac
+        ? `Sessions use the account's login, renewed wherever it's used, and ${meta.title} files of the project's own. They switch over when they next start.`
+        : "Containers share the account's login, renewed wherever it's used. A worktree's container switches over at its next session start while no agent runs in it."
       : "The account isn't signed in yet: sign it in under Accounts in the settings."
-    : `${meta.title} signs in inside each container by itself.`;
+    : onMac
+      ? `${meta.title} uses your own login and files on this Mac.`
+      : `${meta.title} signs in inside each container by itself.`;
 
   return (
     <Group title={meta.title} boxed>
@@ -239,7 +258,8 @@ export function ProjectAgentAccount({ projectId, agent }: { projectId: string; a
         <AccountSelect
           projectId={projectId}
           agent={agent}
-          none="None: sign in inside each container"
+          none={onMac ? "None: your own login on this Mac" : "None: sign in inside each container"}
+          noDefault={onMac}
           disabled={busy}
           onChange={save}
         />
