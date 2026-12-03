@@ -15,7 +15,7 @@ import {
   Send,
   X,
 } from "lucide-react";
-import { Fragment, type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, memo, type MouseEvent, type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -99,9 +99,48 @@ function EdgeMarker({ kind }: { kind: CodeLine["kind"] }) {
   );
 }
 
+/** Memoized, so a big diff isn't redrawn whenever something unrelated above it updates. */
+const LineRow = memo(function LineRow({
+  line: l,
+  tokens,
+  changed,
+  onComment,
+}: {
+  line: CodeLine;
+  tokens: ThemedToken[] | undefined;
+  changed: Range[] | undefined;
+  onComment: (key: string) => void;
+}) {
+  const at = anchor(l);
+  return (
+    <tr className={clsx("group", l.kind === "add" && "bg-diff-added", l.kind === "del" && "bg-diff-removed")}>
+      <td className={GUTTER}>
+        <EdgeMarker kind={l.kind} />
+        {l.oldNo ?? ""}
+      </td>
+      <td className={GUTTER}>
+        <button
+          title="Comment on this line"
+          onClick={() => onComment(`${at.side}:${at.line}`)}
+          className="absolute top-0 right-0.5 hidden size-[19px] items-center justify-center rounded bg-accent text-accent-fg group-hover:flex"
+        >
+          <MessageSquarePlus size={11} />
+        </button>
+        {l.newNo ?? ""}
+      </td>
+      <td className="px-3 whitespace-pre">
+        {l.kind !== "context" && <span className="sr-only">{l.kind === "add" ? "Added: " : "Removed: "}</span>}
+        <Code text={l.text} tokens={tokens} changed={changed} kind={l.kind} />
+      </td>
+    </tr>
+  );
+});
+
 const lineLabel = (side: "new" | "old", line: number) => (side === "old" ? `removed line ${line}` : `line ${line}`);
 
 const REVEAL_STEP = 20;
+/** Rows drawn before "Show all", so opening a huge diff stays quick. */
+const FIRST_ROWS = 1500;
 
 type CodeLine = Extract<DiffLine, { kind: "context" | "add" | "del" }>;
 
@@ -151,6 +190,8 @@ export function DiffView({
     };
   }, [file, parsed]);
   const [revealed, setRevealed] = useState<Record<number, GapReveal>>({});
+  const [showAll, setShowAll] = useState(false);
+  useEffect(() => setShowAll(false), [file]);
   const rows = useMemo(() => {
     if (!parsed) return [];
     const commented = new Set(comments.map((c) => `${c.side}:${c.line}`));
@@ -166,6 +207,7 @@ export function DiffView({
       const cur = r[id] ?? { head: 0, tail: 0 };
       return { ...r, [id]: { head: cur.head + (patch.head ?? 0), tail: cur.tail + (patch.tail ?? 0) } };
     });
+  const shown = showAll || focus ? rows : rows.slice(0, FIRST_ROWS);
   const scroller = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!focus || !parsed) return;
@@ -209,7 +251,7 @@ export function DiffView({
         {parsed && parsed.lines.length > 0 && (
           <table className="w-max min-w-full border-collapse">
             <tbody>
-              {rows.map((row) => {
+              {shown.map((row) => {
                 if (row.kind === "gap")
                   return (
                     <GapRow
@@ -235,32 +277,7 @@ export function DiffView({
                 const here = comments.filter((c) => c.side === at.side && c.line === at.line);
                 return (
                   <Fragment key={i}>
-                    <tr
-                      className={clsx(
-                        "group",
-                        l.kind === "add" && "bg-diff-added",
-                        l.kind === "del" && "bg-diff-removed",
-                      )}
-                    >
-                      <td className={GUTTER}>
-                        <EdgeMarker kind={l.kind} />
-                        {l.oldNo ?? ""}
-                      </td>
-                      <td className={GUTTER}>
-                        <button
-                          title="Comment on this line"
-                          onClick={() => setDrafting(key)}
-                          className="absolute top-0 right-0.5 hidden size-[19px] items-center justify-center rounded bg-accent text-accent-fg group-hover:flex"
-                        >
-                          <MessageSquarePlus size={11} />
-                        </button>
-                        {l.newNo ?? ""}
-                      </td>
-                      <td className="px-3 whitespace-pre">
-                        {l.kind !== "context" && <span className="sr-only">{l.kind === "add" ? "Added: " : "Removed: "}</span>}
-                        <Code text={l.text} tokens={tokens?.get(i)} changed={words.get(i)} kind={l.kind} />
-                      </td>
-                    </tr>
+                    <LineRow line={l} tokens={tokens?.get(i)} changed={words.get(i)} onComment={setDrafting} />
                     {here.map((c) => (
                       <CommentRow key={c.id} worktreePath={worktreePath} comment={c} />
                     ))}
@@ -291,6 +308,17 @@ export function DiffView({
                   </Fragment>
                 );
               })}
+              {shown.length < rows.length && (
+                <tr className="bg-accent/10 text-muted select-none">
+                  <td colSpan={3} className="py-0.5 font-sans fs-diff-sm">
+                    <div className={PINNED}>
+                      <button className="rounded px-1.5 hover:bg-accent/20 hover:text-fg" onClick={() => setShowAll(true)}>
+                        Show the remaining {rows.length - shown.length} lines
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
         )}
