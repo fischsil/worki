@@ -137,7 +137,6 @@ export function SessionArea({ project, worktree }: { project: Project; worktree:
     ),
     { label: "Shell", icon: <SquareTerminal size={13} />, onSelect: () => spawn(null) },
   ];
-  const other: SessionKind = agentView === "chat" ? "terminal" : "chat";
 
   const signIn = useSignIns((s) => s.byWorktree[worktree.path]);
   if (sessions.length === 0) {
@@ -147,26 +146,38 @@ export function SessionArea({ project, worktree }: { project: Project; worktree:
         <div className="flex size-12 items-center justify-center rounded-xl bg-hover">
           <Bot size={22} className="text-muted" />
         </div>
-        <div className="flex flex-wrap justify-center gap-2">
+        <div className="w-full max-w-sm divide-y divide-line overflow-hidden rounded-lg border border-line">
           {[...(defaultProfile ? [defaultProfile] : []), ...profiles.filter((p) => p.id !== defaultProfile?.id)].map(
             (p) => {
-              const kinds: SessionKind[] = canChat(p) ? [agentView, other] : ["terminal"];
-              return kinds.map((kind, i) => (
-                <Button
-                  key={`${p.id}-${kind}`}
-                  variant={p.id === defaultProfile?.id && i === 0 ? "primary" : "secondary"}
-                  onClick={() => spawn(p.id, null, kind)}
-                >
-                  {kind === "chat" ? <MessageSquare size={13} /> : <SquareTerminal size={13} />}
-                  {kind === "chat" ? `${p.name} chat` : canChat(p) ? `${p.name} in a terminal` : p.name}
-                </Button>
-              ));
+              const kinds: SessionKind[] = canChat(p) ? ["chat", "terminal"] : ["terminal"];
+              const isDefault = p.id === defaultProfile?.id;
+              return (
+                <div key={p.id} className="flex items-center gap-2 px-3 py-2">
+                  <Bot size={14} className="shrink-0 text-muted" />
+                  <span className="min-w-0 flex-1 truncate text-[13px]">{p.name}</span>
+                  {kinds.map((kind) => (
+                    <Button
+                      key={kind}
+                      className="h-7 px-2.5 text-[12px]"
+                      variant={isDefault && kind === (canChat(p) ? agentView : "terminal") ? "primary" : "secondary"}
+                      onClick={() => spawn(p.id, null, kind)}
+                    >
+                      {kind === "chat" ? <MessageSquare size={12} /> : <SquareTerminal size={12} />}
+                      {kind === "chat" ? "Chat" : "Terminal"}
+                    </Button>
+                  ))}
+                </div>
+              );
             },
           )}
-          <Button onClick={() => spawn(null)}>
-            <SquareTerminal size={13} />
-            Shell
-          </Button>
+          <div className="flex items-center gap-2 px-3 py-2">
+            <SquareTerminal size={14} className="shrink-0 text-muted" />
+            <span className="min-w-0 flex-1 text-[13px]">Shell</span>
+            <Button className="h-7 px-2.5 text-[12px]" onClick={() => spawn(null)}>
+              <SquareTerminal size={12} />
+              Terminal
+            </Button>
+          </div>
         </div>
         <p className="text-[11px] text-faint">
           {starting ?? (
