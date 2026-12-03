@@ -678,7 +678,7 @@ impl Backend for Ssh {
         ensure_relative(path)?;
         let p = path.to_string_lossy();
         self.checked(
-            "mkdir -p \"$(dirname \"$HOME/$1\")\" && cat > \"$HOME/$1\"",
+            "umask 077 && mkdir -p \"$(dirname \"$HOME/$1\")\" && cat > \"$HOME/$1\"",
             &[&p],
             Some(data),
             &format!("writing {p}"),
