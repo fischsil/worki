@@ -1,0 +1,45 @@
+# 0012 — Claude accounts
+
+Status: Accepted. The Accounts UI rework (`ui/src/components/Accounts.tsx`) is **work in
+progress**.
+
+## Context
+
+Users want a work and a personal Claude subscription at the same time, real subscription logins
+(renewing, Remote Control), and no bleed of settings, memory or history between projects.
+
+## Decision
+
+- **Config is per project, login is per account.** `CLAUDE_CONFIG_DIR` is always the project's own
+  folder (`projects/<slug>/claude`, or per worktree if chosen) — never shared across projects. Only
+  the login is shared, via `CLAUDE_SECURESTORAGE_CONFIG_DIR` = the account's login folder, mounted
+  into containers.
+- **Every agent gets the same in containers** (`AGENT_LOGINS`): Codex's folder via `CODEX_HOME`,
+  agy's via `WORKI_AGY_DIR`, which `link_agent_dirs_script` links to
+  `~/.gemini/antigravity-cli` before each session (agy has no variable for it). Both live at
+  `projects/<slug>/<agent>` (or per worktree, following the same `claude_files` setting; always
+  per worktree without an account). Their login file is a host symlink into the account's login
+  folder (`agents::link_login`), and trust is written into the folder on the host.
+- `AccountSignIn`:
+  - `Folder` (default): shared login; `/login` and `/logout` disabled with
+    `DISABLE_LOGIN_COMMAND`/`DISABLE_LOGOUT_COMMAND`, because switching in one session would switch
+    every project on the account.
+  - `Token`: `claude setup-token` → `CLAUDE_CODE_OAUTH_TOKEN`; no Remote Control.
+  - `Session`: no account; each worktree signs in on its own.
+- One account is the default; a project can pick another. Switching moves a worktree's environment
+  the next time an agent starts there while none runs (`Outdated`).
+- Sign-ins run in throwaway containers with throwaway config folders. The identity is verified and
+  rejected if it belongs to another organization or an already-added account. Lines containing
+  tokens are never logged.
+- On the Mac without containers: the user's own Keychain login, or the account's token if picked.
+  User Isolation always uses a token ([0003](0003-user-isolation.md)).
+- The account a session is really signed in as is read with `claude auth status` where it runs.
+- Project/worktree Claude folders are seeded once from the account/project (marked
+  `.worki-started`).
+
+## Don't break
+
+- Never give two projects the same `CLAUDE_CONFIG_DIR`.
+- Keep `/login` disabled on shared logins.
+- Never let an account sign in as someone else.
+- The user's own `~/.claude` login stays untouched.

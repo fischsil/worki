@@ -62,6 +62,7 @@ pub fn session_request(
 pub enum ChatAgent {
     Claude,
     Codex,
+    Antigravity,
 }
 
 impl ChatAgent {
@@ -69,6 +70,7 @@ impl ChatAgent {
         match profile.executable()? {
             "claude" => Some(Self::Claude),
             "codex" => Some(Self::Codex),
+            "agy" => Some(Self::Antigravity),
             _ => None,
         }
     }
@@ -110,6 +112,12 @@ pub fn chat_request(
             "exec {} app-server",
             profile.executable().unwrap_or("codex")
         ),
+        ChatAgent::Antigravity => {
+            let mut words = profile.command.splitn(2, char::is_whitespace);
+            let executable = words.next().unwrap_or("agy");
+            let flags = words.next().map(|f| format!(" {f}")).unwrap_or_default();
+            format!("exec {executable} acp{flags}")
+        }
     };
     Some((
         agent,
@@ -138,6 +146,11 @@ pub fn continue_command(
         ChatAgent::Codex => format!(
             "codex resume \"$(cat {}/{})\"",
             CODEX_SESSIONS,
+            shell_quote(session_id)
+        ),
+        ChatAgent::Antigravity => format!(
+            "agy --conversation \"$(cat {}/{})\"",
+            ANTIGRAVITY_SESSIONS,
             shell_quote(session_id)
         ),
     };
@@ -196,12 +209,31 @@ pub fn chat_history_command(agent: ChatAgent, session_id: &str) -> String {
             CODEX_SESSIONS,
             shell_quote(session_id)
         ),
+        ChatAgent::Antigravity => format!(
+            "cat {}/{} 2>/dev/null; true",
+            ANTIGRAVITY_SESSIONS,
+            shell_quote(session_id)
+        ),
     }
+}
+
+/// Records Antigravity's id for the conversation behind worki chat `session_id`, where it runs:
+/// worki can't choose that id the way it does Claude's (see [`chat_history_command`]).
+pub fn record_acp_session_command(session_id: &str, acp_session: &str) -> String {
+    let sessions = ANTIGRAVITY_SESSIONS;
+    format!(
+        "mkdir -p {sessions} && printf '%s' {} > {sessions}/{}",
+        shell_quote(acp_session),
+        shell_quote(session_id)
+    )
 }
 
 /// Where the Codex thread of each worki session is recorded (by worki's chat, or by the
 /// `notify` program in a terminal), named by the worki session id.
 const CODEX_SESSIONS: &str = "\"${CODEX_HOME:-$HOME/.codex}/worki-sessions\"";
+
+/// Where the Antigravity conversation of each worki chat is recorded, named by the worki session id.
+const ANTIGRAVITY_SESSIONS: &str = "\"$HOME/.gemini/antigravity-cli/worki-sessions\"";
 
 /// Tells a chat agent what worki's chat view can show, and how to make it fit in.
 pub const CHAT_PROMPT: &str =
@@ -263,7 +295,10 @@ fn agent_command(
 
 /// Agents whose conversation continues when a saved session starts again.
 pub fn resumes(profile: &AgentProfile) -> bool {
-    ChatAgent::of(profile).is_some()
+    matches!(
+        ChatAgent::of(profile),
+        Some(ChatAgent::Claude | ChatAgent::Codex)
+    )
 }
 
 /// Claude runs hooks without a controlling terminal, so the shell records the session's terminal
@@ -815,6 +850,60 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
                 .replace("&& codex", "&& printf '%s|'")
                 .replace("cd '/w'", "true")),
             "resume|01a1cc36|"
+        );
+    }
+
+    #[test]
+    fn runs_antigravity_as_an_acp_server_and_continues_its_conversations() {
+        let profile = AgentProfile {
+            id: "agy".into(),
+            name: "Antigravity".into(),
+            command: "agy --dangerously-skip-permissions".into(),
+            install: None,
+        };
+        let (agent, req) = chat_request(
+            &profile,
+            Path::new("/w"),
+            vec![],
+            "s1",
+            &ClaudeOptions::default(),
+        )
+        .unwrap();
+        assert_eq!(agent, ChatAgent::Antigravity);
+        assert_eq!(
+            req.command.as_deref(),
+            Some("exec agy acp --dangerously-skip-permissions")
+        );
+
+        let home = tempfile::tempdir().unwrap();
+        let run = |command: &str| {
+            let out = std::process::Command::new("/bin/sh")
+                .args(["-c", command])
+                .env("HOME", home.path())
+                .output()
+                .unwrap();
+            String::from_utf8(out.stdout).unwrap()
+        };
+        run(&record_acp_session_command("s1", "01d27783"));
+        assert!(home
+            .path()
+            .join(".gemini/antigravity-cli/worki-sessions/s1")
+            .exists());
+        assert_eq!(
+            run(&chat_history_command(ChatAgent::Antigravity, "s1")),
+            "01d27783"
+        );
+        let resume = continue_command(
+            &Isolation::None,
+            Path::new("/w"),
+            ChatAgent::Antigravity,
+            "s1",
+        );
+        assert_eq!(
+            run(&resume
+                .replace("&& agy", "&& printf '%s|'")
+                .replace("cd '/w'", "true")),
+            "--conversation|01d27783|"
         );
     }
 

@@ -16,6 +16,7 @@ export const PERMISSION_MODES: Record<string, string> = {
   untrusted: "Ask before commands",
   "on-request": "Ask when needed",
   never: "Never ask",
+  "accept-edits": "Accept edits",
 };
 
 /** Status bar below the session tabs: model, effort, permissions and context use, with

@@ -430,7 +430,7 @@ impl ChatProtocol for ClaudeProtocol {
                 }),
                 Attachment::Text { name, text } => json!({
                     "type": "text",
-                    "text": format!("<attached-file name=\"{name}\">\n{text}\n</attached-file>"),
+                    "text": super::attached_file(name, text),
                 }),
             })
             .collect();
@@ -642,6 +642,7 @@ impl ChatProtocol for ClaudeProtocol {
             .model
             .map(|id| self.model_names.get(&id).cloned().unwrap_or(id));
         Some(StateUpdate {
+            conversation: None,
             agent: Some(agent),
             usage: self.usage.take(),
         })

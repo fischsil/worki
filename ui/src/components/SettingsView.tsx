@@ -3,7 +3,7 @@ import { AppWindow, Bot, Camera, GitBranch, KeyRound, Palette, Server, Settings,
 import { useAgentSettings, useIsolationSettings } from "../lib/queries";
 import { type SettingsTab, useUi } from "../lib/store";
 import { AgentSettingsDialog } from "./AgentSettingsDialog";
-import { ClaudeAccounts } from "./ClaudeAccounts";
+import { ACCOUNT_AGENTS, AccountList } from "./Accounts";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { GeneralSettings } from "./GeneralSettings";
 import { GitSettings } from "./GitSettings";
@@ -51,11 +51,13 @@ export function SettingsView({ tab }: { tab: SettingsTab }) {
         {tab === "agents" && agents && <AgentSettingsDialog settings={agents} onClose={closeDialog} />}
         {tab === "accounts" && agents && (
           <Dialog
-            title="Claude Code accounts"
-            info="Logins of worki's own for Docker (sbx), Docker, Podman and Apple container sessions. Projects use the default one unless they pick another in their settings, where they also choose how they sign in."
+            title="Accounts"
+            info="Logins of worki's own for agents in containers and sandboxes, and for Claude Code also on this Mac for projects that pick one. Projects use the default account unless they pick another in their settings, where they also choose how they sign in."
             onClose={closeDialog}
           >
-            <ClaudeAccounts accounts={agents.accounts} defaultId={agents.defaultAccount} />
+            {ACCOUNT_AGENTS.map(({ agent }) => (
+              <AccountList key={agent} agent={agent} />
+            ))}
           </Dialog>
         )}
         {tab === "secrets" && (

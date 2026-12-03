@@ -28,6 +28,7 @@ import {
 import { useRef, useState } from "react";
 
 import {
+  accountsOf,
   api,
   errorMessage,
   type OpenPullRequest,
@@ -191,13 +192,14 @@ function useAccountFilter(projects: Project[]) {
   const { data: isolation } = useIsolationSettings();
   const filter = useUi((s) => s.accountFilter);
   const setFilter = useUi((s) => s.setAccountFilter);
-  if (!agents || !isolation || agents.accounts.length === 0) {
+  const accounts = accountsOf(agents, "claude");
+  if (!agents || !isolation || accounts.length === 0) {
     return { visible: projects, active: false, items: [], hasAccounts: false };
   }
   const accountOfProject = new Map(
     projects.map((p) => [p, projectAccountId(p, agents, isolation) ?? NO_ACCOUNT] as const),
   );
-  const known = filter === NO_ACCOUNT || agents.accounts.some((a) => a.id === filter);
+  const known = filter === NO_ACCOUNT || accounts.some((a) => a.id === filter);
   const selected = known ? filter : null;
   const visible = selected === null ? projects : projects.filter((p) => accountOfProject.get(p) === selected);
   const choice = (value: string | null, label: string) => ({
@@ -207,7 +209,7 @@ function useAccountFilter(projects: Project[]) {
   });
   const items = [
     choice(null, "All accounts"),
-    ...agents.accounts.map((a) => choice(a.id, a.email ?? "Not signed in")),
+    ...accounts.map((a) => choice(a.id, a.email ?? "Not signed in")),
     ...([...accountOfProject.values()].includes(NO_ACCOUNT) ? [choice(NO_ACCOUNT, "Without account")] : []),
   ];
   return { visible, active: selected !== null, items, hasAccounts: true };

@@ -4,6 +4,7 @@
 //! could make the human's own git run agent-written code is mounted read-only.
 
 use crate::trace::Traced;
+use std::collections::BTreeMap;
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -307,14 +308,25 @@ impl Container {
             .collect())
     }
 
-    /// The worktree's environment with `mounts`, and from `ws`: Claude Code's config and login
+    /// The worktree's environment with `mounts`, and from `ws`: the agents' folders and login
     /// folders, set for everything that runs inside, and the shared folder.
     fn create(&self, name: &str, worktree: &Path, mounts: &[Mount], ws: &Workspace) -> Result<()> {
         let mut mounts = mounts.to_vec();
         let mut env = Vec::new();
         let mut remapped = Vec::new();
-        let claude = claude_mounts(ws.claude_dir.as_deref(), ws.claude_login_dir.as_deref())?;
-        for (mount, var) in claude {
+        let agent_dirs = crate::AGENT_LOGINS.iter().flat_map(|login| {
+            [
+                (
+                    ws.agent_dirs.get(login.executable).map(PathBuf::as_path),
+                    login.dir_env.name(),
+                ),
+                (
+                    ws.logins.get(login.executable).map(PathBuf::as_path),
+                    login.env,
+                ),
+            ]
+        });
+        for (mount, var) in writable_mounts(agent_dirs)? {
             env.push(format!("{var}={}", mount.path.display()));
             mounts.push(mount);
         }
@@ -476,8 +488,20 @@ impl Container {
     /// What the bound environment was created with, or `None` when it can't be told.
     fn made_with(&self) -> Option<MadeWith> {
         const MARK: &str = "worki-made-with:";
+        // Claude Code's folders are first, where environments made before other agents had
+        // folders recorded them, so they still read as made the same.
+        let (claude, others) = crate::AGENT_LOGINS.split_first()?;
+        let vars: String = others
+            .iter()
+            .map(|l| l.env)
+            .chain(others.iter().map(|l| l.dir_env.name()))
+            .map(|var| format!(" \"${var}\""))
+            .collect();
+        let fields = "\\t%s".repeat(others.len() * 2);
         let script = format!(
-            r#"bash -lc 'printf "\n{MARK}%s\t%s\t%s\t%s\n" "${CONFIG_DIR_ENV}" "${LOGIN_DIR_ENV}" "${SHARED_FOLDER_ENV}" "${RESOURCES_ENV}"'"#
+            r#"bash -lc 'printf "\n{MARK}%s\t%s\t%s\t%s{fields}\n" "${}" "${}" "${SHARED_FOLDER_ENV}" "${RESOURCES_ENV}"{vars}'"#,
+            claude.dir_env.name(),
+            claude.env
         );
         let out = self
             .sh(&script, &[], None)
@@ -488,13 +512,24 @@ impl Container {
             .lines()
             .find_map(|l| l.strip_prefix(MARK))?
             .split('\t');
-        let mut path = || fields.next().filter(|p| !p.is_empty()).map(PathBuf::from);
-        let (claude_dir, claude_login_dir, shared_folder) = (path(), path(), path().is_some());
+        let path = |f: Option<&str>| f.filter(|p| !p.is_empty()).map(PathBuf::from);
+        let claude_dir = path(fields.next());
+        let claude_login = path(fields.next());
+        let shared_folder = path(fields.next()).is_some();
+        let resources = parse_resources_mark(fields.next().unwrap_or_default());
+        let mut by_agent = |first: Option<PathBuf>| -> BTreeMap<String, PathBuf> {
+            std::iter::once((claude, first))
+                .chain(others.iter().map(|l| (l, path(fields.next()))))
+                .filter_map(|(l, dir)| Some((l.executable.to_owned(), dir?)))
+                .collect()
+        };
+        let logins = by_agent(claude_login);
+        let agent_dirs = by_agent(claude_dir);
         Some(MadeWith {
-            claude_dir,
-            claude_login_dir,
+            agent_dirs,
             shared_folder,
-            resources: parse_resources_mark(fields.next().unwrap_or_default()),
+            resources,
+            logins,
         })
     }
 
@@ -897,21 +932,18 @@ impl Mount {
     }
 }
 
-const CONFIG_DIR_ENV: &str = "CLAUDE_CONFIG_DIR";
-const LOGIN_DIR_ENV: &str = "CLAUDE_SECURESTORAGE_CONFIG_DIR";
 /// Where the project's shared folder is, in environments that have one.
 const SHARED_FOLDER_ENV: &str = "WORKI_PROJECT_DIR";
 /// The CPUs and memory worki asked for when creating the environment.
 const RESOURCES_ENV: &str = "WORKI_RESOURCES";
 
-/// Claude Code's config and login folders, made if missing, as writable mounts with the variable
-/// that points Claude Code at each.
-fn claude_mounts(
-    config: Option<&Path>,
-    login: Option<&Path>,
+/// `dirs`, made if missing, as writable mounts with the variable that tells each; unset ones
+/// left out.
+fn writable_mounts<'a>(
+    dirs: impl IntoIterator<Item = (Option<&'a Path>, &'static str)>,
 ) -> Result<Vec<(Mount, &'static str)>> {
     let mut out = Vec::new();
-    for (dir, var) in [(config, CONFIG_DIR_ENV), (login, LOGIN_DIR_ENV)] {
+    for (dir, var) in dirs {
         let Some(dir) = dir else { continue };
         std::fs::create_dir_all(dir)?;
         let mount = Mount {
@@ -926,19 +958,19 @@ fn claude_mounts(
 /// What of a [`Workspace`] an environment is made with, and replaced when it changes.
 #[derive(Debug, PartialEq, Eq)]
 struct MadeWith {
-    claude_dir: Option<PathBuf>,
-    claude_login_dir: Option<PathBuf>,
+    agent_dirs: BTreeMap<String, PathBuf>,
     shared_folder: bool,
     resources: Resources,
+    logins: BTreeMap<String, PathBuf>,
 }
 
 impl MadeWith {
     fn of(ws: &Workspace) -> Self {
         Self {
-            claude_dir: ws.claude_dir.clone(),
-            claude_login_dir: ws.claude_login_dir.clone(),
+            agent_dirs: ws.agent_dirs.clone(),
             shared_folder: ws.shared_folder.is_some(),
             resources: ws.resources,
+            logins: ws.logins.clone(),
         }
     }
 }
@@ -1287,6 +1319,35 @@ pub fn account_launch(
     command: &str,
     interactive: bool,
 ) -> Result<AccountRun> {
+    let mounts = writable_mounts([
+        (Some(config), crate::CLAUDE_CONFIG_ENV),
+        (login, crate::CLAUDE_LOGIN_ENV),
+    ])?;
+    throwaway_launch(&mounts, None, command, interactive)
+}
+
+/// Runs `command` for signing an agent of [`crate::AGENT_LOGINS`] in, after `install`, in a
+/// throwaway container like [`account_launch`]'s, with `staged` as its home: the agent's login
+/// file ends up where the agent keeps it in it.
+pub fn agent_login_launch(
+    login: &crate::AgentLogin,
+    staged: &Path,
+    install: &str,
+    command: &str,
+) -> Result<AccountRun> {
+    let mounts = writable_mounts([(Some(staged), login.env)])?;
+    let command = format!("HOME=\"${}\" {command}", login.env);
+    throwaway_launch(&mounts, Some(install), &command, true)
+}
+
+/// Runs `command` in a throwaway container or sandbox with `mounts`, each also in its variable,
+/// after `install`. Without it, sbx's sandboxes get Claude Code, which worki's image has.
+fn throwaway_launch(
+    mounts: &[(Mount, &str)],
+    install: Option<&str>,
+    command: &str,
+    interactive: bool,
+) -> Result<AccountRun> {
     static RUNS: AtomicU64 = AtomicU64::new(0);
     let name = format!(
         "worki_account-{}-{}",
@@ -1316,25 +1377,33 @@ pub fn account_launch(
     }
     let Some(engine) = ready else {
         bail!(
-            "Claude Code on macOS keeps its sign-in in the Keychain, where containers can't use \
-             it, so worki signs accounts in inside a container, and none is ready ({}). Open \
+            "worki signs accounts in inside a container, as agents on macOS keep their sign-in \
+             in the Keychain, where containers can't use it, and none is ready ({}). Open \
              Isolation and use Set up on one of them.",
             problems.join("; ")
         );
     };
-    let mounts = claude_mounts(Some(config), login)?;
     let env: Vec<(String, String)> = mounts
         .iter()
         .map(|(mount, var)| (var.to_string(), mount.path.display().to_string()))
         .collect();
+    let install = match (install, engine.engine) {
+        (Some(install), _) => Some(install),
+        (None, Engine::Sbx) => Some(CLAUDE_INSTALLER),
+        (None, _) => None,
+    };
+    let command = match install {
+        Some(install) => {
+            format!("export PATH=\"$HOME/.local/bin:$PATH\"; ( {install}\n) >&2 && {command}")
+        }
+        None => command.to_owned(),
+    };
+    let command = command.as_str();
     let tty = if interactive { "-it" } else { "-i" };
     let args = match engine.engine {
         Engine::Sbx => {
-            engine.create_for_account(&name, &mounts)?;
-            let script = format!(
-                "export PATH=\"$HOME/.local/bin:$PATH\"; {CLAUDE_INSTALLER} >&2 && {command}"
-            );
-            ["exec", tty, &name, "bash", "-lc", &script]
+            engine.create_for_account(&name, mounts)?;
+            ["exec", tty, &name, "bash", "-lc", command]
                 .map(String::from)
                 .into()
         }
@@ -1342,7 +1411,7 @@ pub fn account_launch(
             let mut args: Vec<String> = ["run", "--rm", tty, "--name", &name]
                 .map(String::from)
                 .into();
-            for (mount, var) in &mounts {
+            for (mount, var) in mounts {
                 args.extend([
                     "-v".into(),
                     mount.volume_arg(),
@@ -1969,8 +2038,16 @@ mod tests {
             repo: "/r".into(),
             worktree_root: "/w".into(),
             worktree: Some("/w/a".into()),
-            claude_dir: Some("/own".into()),
-            claude_login_dir: Some("/acct".into()),
+            agent_dirs: [
+                ("claude".to_owned(), "/own".into()),
+                ("codex".to_owned(), "/own-codex".into()),
+            ]
+            .into(),
+            logins: [
+                ("claude".to_owned(), "/acct".into()),
+                ("codex".to_owned(), "/codex".into()),
+            ]
+            .into(),
             shared_folder: Some("/shared".into()),
             resources: Resources::default(),
             outdated: Outdated::Replace,
@@ -1983,11 +2060,31 @@ mod tests {
                 ..ws.clone()
             },
             Workspace {
-                claude_dir: Some("/own-wt".into()),
+                agent_dirs: [
+                    ("claude".to_owned(), "/own".into()),
+                    ("codex".to_owned(), "/own-codex-wt".into()),
+                ]
+                .into(),
                 ..ws.clone()
             },
             Workspace {
-                claude_login_dir: Some("/other".into()),
+                logins: [
+                    ("claude".to_owned(), "/other".into()),
+                    ("codex".to_owned(), "/codex".into()),
+                ]
+                .into(),
+                ..ws.clone()
+            },
+            Workspace {
+                logins: [
+                    ("claude".to_owned(), "/acct".into()),
+                    ("codex".to_owned(), "/codex-other".into()),
+                ]
+                .into(),
+                ..ws.clone()
+            },
+            Workspace {
+                logins: BTreeMap::new(),
                 ..ws.clone()
             },
             Workspace {

@@ -50,6 +50,7 @@ fn chats_with_claude_code() {
         cwd: None,
         protocol: Box::new(ClaudeProtocol::new(id.clone())),
         history: Vec::new(),
+        on_conversation: None,
     })
     .unwrap();
     let (tx, rx) = mpsc::channel();

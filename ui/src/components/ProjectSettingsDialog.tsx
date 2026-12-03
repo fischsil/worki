@@ -29,7 +29,7 @@ import { toast } from "../lib/toast";
 import { AgentsPanel } from "./AgentsPanel";
 import { DoctorPanel } from "./DoctorPanel";
 import { IsolationPicker } from "./IsolationPicker";
-import { ProjectAccount } from "./ProjectAccount";
+import { ProjectAccounts } from "./ProjectAccount";
 import { parseRemote, RemoteFields, remoteForm } from "./RemoteFields";
 import { ResourceFields } from "./ResourceFields";
 import { SecretsEditor } from "./SecretsEditor";
@@ -143,7 +143,7 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
   const pages: (SettingsPage<Page> & { info?: string })[] = [
     { id: "general", label: "General", icon: <Settings size={14} /> },
     { id: "isolation", label: "Isolation", icon: <Shield size={14} /> },
-    ...(remote ? [] : [{ id: "claude" as const, label: "Claude Code", icon: <Bot size={14} /> }]),
+    ...(remote ? [] : [{ id: "claude" as const, label: "Accounts", icon: <Bot size={14} /> }]),
     {
       id: "secrets",
       label: "Secrets",
@@ -282,7 +282,7 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
               )}
             </>
           )}
-          {page === "claude" && <ProjectAccount projectId={project.id} isolation={effective} />}
+          {page === "claude" && <ProjectAccounts projectId={project.id} isolation={effective} />}
           {page === "secrets" && <SecretsEditor scope={projectScope(project.id)} />}
           <ErrorText>{error ?? (updateEnvironment.error && errorMessage(updateEnvironment.error))}</ErrorText>
         </div>

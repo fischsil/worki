@@ -2,16 +2,18 @@
 //! what it says into [`ChatEvent`]s, the same for every agent. Each agent gets a
 //! [`ChatProtocol`] that translates both ways.
 
+mod acp;
 mod claude;
 mod codex;
 mod host;
 
 use std::collections::BTreeMap;
 
+pub use acp::AcpProtocol;
 pub use claude::ClaudeProtocol;
 pub use codex::{CodexOptions, CodexProtocol};
 pub(crate) use host::Chat;
-pub use host::ChatSpec;
+pub use host::{ChatSpec, OnConversation};
 use serde::{Deserialize, Serialize};
 
 use crate::{AgentState, ModelUsage};
@@ -182,6 +184,12 @@ impl SentAttachment {
     }
 }
 
+/// A text file attached to a prompt, as the agents get it; Claude Code's transcripts are read
+/// back from this form.
+pub(crate) fn attached_file(name: &str, text: &str) -> String {
+    format!("<attached-file name=\"{name}\">\n{text}\n</attached-file>")
+}
+
 pub(crate) fn data_url(media_type: &str, data: &str) -> String {
     format!("data:{media_type};base64,{data}")
 }
@@ -315,6 +323,9 @@ pub enum PermissionAnswer {
 pub struct StateUpdate {
     pub agent: Option<AgentState>,
     pub usage: Option<Vec<ModelUsage>>,
+    /// The agent's own id for the conversation, for agents whose id worki can't choose and
+    /// records instead, to continue it later.
+    pub conversation: Option<String>,
 }
 
 /// Translates between worki and one agent's JSON protocol. Each method returns the lines to

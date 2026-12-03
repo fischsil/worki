@@ -202,7 +202,9 @@ impl ProjectService {
             secrets::delete(&scope, name)?;
         }
         self.update_agent_settings(|s| {
-            s.project_accounts.remove(id);
+            for choices in s.account_choices.values_mut() {
+                choices.remove(id);
+            }
             s.project_sign_in.remove(id);
             s.secrets.remove(&scope);
         })?;
@@ -255,20 +257,20 @@ impl ProjectService {
         Ok(warnings)
     }
 
-    /// A new account, to sign in next; the first one becomes the default.
-    pub fn add_account(&self) -> Result<ClaudeAccount> {
-        let account = ClaudeAccount {
-            id: uuid::Uuid::new_v4().simple().to_string()[..12].to_owned(),
-            ..ClaudeAccount::default()
-        };
+    /// A new account of `agent`, to sign in next; the first one becomes its default.
+    pub fn add_account(&self, agent: &str) -> Result<Account> {
+        Self::agent_login(agent)?;
+        let account = Account::new(agent);
         self.update_agent_settings(|s| {
             s.accounts.push(account.clone());
-            s.default_account.get_or_insert_with(|| account.id.clone());
+            s.default_accounts
+                .entry(account.agent.clone())
+                .or_insert_with(|| account.id.clone());
         })?;
         Ok(account)
     }
 
-    pub fn account(&self, id: &str) -> Result<ClaudeAccount> {
+    pub fn account(&self, id: &str) -> Result<Account> {
         self.agent_settings()?
             .accounts
             .into_iter()
@@ -277,11 +279,11 @@ impl ProjectService {
     }
 
     /// Saves who the account signs in as.
-    pub fn save_account(&self, account: &ClaudeAccount) -> Result<()> {
+    pub fn save_account(&self, account: &Account) -> Result<()> {
         self.update_account(&account.id, |saved| *saved = account.clone())
     }
 
-    fn update_account(&self, id: &str, change: impl FnOnce(&mut ClaudeAccount)) -> Result<()> {
+    fn update_account(&self, id: &str, change: impl FnOnce(&mut Account)) -> Result<()> {
         self.update_agent_settings(|s| {
             if let Some(saved) = s.accounts.iter_mut().find(|a| a.id == id) {
                 change(saved);
@@ -289,28 +291,75 @@ impl ProjectService {
         })
     }
 
-    /// Removes the account and its login. Projects that used it fall back to the default
-    /// account (another one, when it was the default), and their environments are removed so
-    /// none keeps the deleted login mounted.
-    pub async fn remove_account(&self, id: &str) -> Result<Vec<String>> {
-        let mut users = Vec::new();
-        for project in self.list_projects()? {
-            if self.project_account(&project.id)?.as_deref() == Some(id) {
-                users.push(project);
-            }
+    fn agent_login(agent: &str) -> Result<&'static worki_isolation::AgentLogin> {
+        worki_isolation::AgentLogin::of(agent)
+            .ok_or_else(|| Error::Account(format!("worki has no accounts for {agent}.")))
+    }
+
+    /// The account's login folder, which the environments on it mount.
+    pub fn login_dir(id: &str) -> Result<PathBuf> {
+        agents::account_login_dir(&paths::account_dir(id)).map_err(Error::isolation)
+    }
+
+    /// Takes the login file a sign-in left in `staged`, its home, as the account's: for agents
+    /// whose login worki links ([`worki_isolation::AgentLogin::links_login`]).
+    pub fn accept_agent_sign_in(&self, id: &str, staged: &Path) -> Result<Account> {
+        let account = self.account(id)?;
+        let login = Self::agent_login(&account.agent)?;
+        let file = staged.join(login.link());
+        if !file.is_file() {
+            return Err(Error::Account(
+                "The sign-in ended without leaving a login.".into(),
+            ));
         }
+        std::fs::rename(&file, Self::login_dir(id)?.join(login.file))?;
+        self.refresh_linked_account(id)
+    }
+
+    /// Notes who the account signs in as, from its login file, for agents whose login worki
+    /// links.
+    fn refresh_linked_account(&self, id: &str) -> Result<Account> {
+        let account = self.account(id)?;
+        let login = Self::agent_login(&account.agent)?;
+        let email = agents::login_email(&account.agent, &Self::login_dir(id)?.join(login.file));
+        self.update_account(id, |a| a.email = email)?;
+        self.account(id)
+    }
+
+    /// Removes the account and its login. Projects that used it fall back to their agent's
+    /// default account (another one, when it was the default), and their environments are
+    /// removed so none keeps the deleted login mounted.
+    pub async fn remove_account(&self, id: &str) -> Result<Vec<String>> {
+        let account = self.account(id)?;
+        let agent = account.agent.as_str();
+        let settings = self.agent_settings()?;
+        let users: Vec<Project> = self
+            .list_projects()?
+            .into_iter()
+            .filter(|p| settings.account_of(agent, &p.id).map(String::as_str) == Some(id))
+            .collect();
         self.update_agent_settings(|s| {
             s.accounts.retain(|a| a.id != id);
-            s.project_accounts.retain(|_, account| account != id);
-            if s.default_account.as_deref() == Some(id) {
-                s.default_account = s.accounts.first().map(|a| a.id.clone());
+            if let Some(choices) = s.account_choices.get_mut(agent) {
+                choices.retain(|_, chosen| chosen.as_deref() != Some(id));
+            }
+            if s.default_accounts.get(agent).map(String::as_str) == Some(id) {
+                match s.accounts.iter().find(|a| a.agent == agent) {
+                    Some(next) => {
+                        let next = next.id.clone();
+                        s.default_accounts.insert(agent.to_owned(), next);
+                    }
+                    None => {
+                        s.default_accounts.remove(agent);
+                    }
+                }
             }
         })?;
-        let dir = crate::paths::account_dir(id);
+        let dir = paths::account_dir(id);
         if dir.exists() {
             std::fs::remove_dir_all(&dir)?;
         }
-        if let Some(secret) = agents::claude_sign_in_secret() {
+        if let (CLAUDE, Some(secret)) = (agent, agents::claude_sign_in_secret()) {
             secrets::set_account_token(id, secret, None)?;
         }
         let mut warnings = Vec::new();
@@ -323,27 +372,96 @@ impl ProjectService {
     }
 
     pub fn set_default_account(&self, id: &str) -> Result<()> {
-        self.account(id)?;
-        self.update_agent_settings(|s| s.default_account = Some(id.to_owned()))
-    }
-
-    /// The account the project's agents use: its own choice, else the default account.
-    pub fn project_account(&self, project_id: &str) -> Result<Option<String>> {
-        Ok(self.agent_settings()?.account_of(project_id).cloned())
-    }
-
-    /// Picks the account the project's agents use (`None`: the default account). Its login folder
-    /// is mounted when an environment is created, so each worktree's environment is replaced at
-    /// a session start when nothing runs in it (see [`Self::grant_access_with`]).
-    pub fn set_project_account(&self, project_id: &str, account: Option<String>) -> Result<()> {
-        self.update_agent_settings(|s| match account {
-            Some(id) => {
-                s.project_accounts.insert(project_id.to_owned(), id);
-            }
-            None => {
-                s.project_accounts.remove(project_id);
-            }
+        let account = self.account(id)?;
+        self.update_agent_settings(|s| {
+            s.default_accounts.insert(account.agent, account.id);
         })
+    }
+
+    /// Picks the account of `agent` the project uses: `None` for the default one, `Some(None)`
+    /// for none. Login folders are mounted when an environment is created, so each worktree's
+    /// environment is replaced at a session start when nothing runs in it (see
+    /// [`Self::grant_access_with`]).
+    pub fn set_project_account(
+        &self,
+        project_id: &str,
+        agent: &str,
+        choice: Option<Option<String>>,
+    ) -> Result<()> {
+        Self::agent_login(agent)?;
+        self.update_agent_settings(|s| {
+            let choices = s.account_choices.entry(agent.to_owned()).or_default();
+            match choice {
+                Some(chosen) => {
+                    choices.insert(project_id.to_owned(), chosen);
+                }
+                None => {
+                    choices.remove(project_id);
+                }
+            }
+            s.account_choices.retain(|_, choices| !choices.is_empty());
+        })
+    }
+
+    /// Adds the folders of agents whose login worki links for `project`'s sessions in
+    /// `worktree` to `dirs`, and the login folders of the accounts the project uses for them to
+    /// `logins`, by agent. Each folder is the project's own, or the worktree's as `scope` says, or
+    /// without an account always the worktree's; its login file links to the account's.
+    fn add_linked_agent_homes(
+        project: &Project,
+        worktree: Option<&Path>,
+        settings: &AgentSettings,
+        scope: FilesScope,
+        dirs: &mut BTreeMap<String, PathBuf>,
+        logins: &mut BTreeMap<String, PathBuf>,
+    ) -> Result<()> {
+        for login in worki_isolation::AGENT_LOGINS
+            .iter()
+            .filter(|l| l.links_login)
+        {
+            let exe = login.executable;
+            let account = settings.account_of(exe, &project.id);
+            let login_dir = account.map(|a| Self::login_dir(a)).transpose()?;
+            let dir = match (account.map_or(FilesScope::Worktree, |_| scope), worktree) {
+                (FilesScope::Worktree, Some(worktree)) => {
+                    paths::worktree_dir(&project.id, worktree).join(exe)
+                }
+                _ => paths::project_agent_dir(&project.id, exe),
+            };
+            agents::link_login(&dir, login.file, login_dir.as_deref()).map_err(Error::isolation)?;
+            dirs.insert(exe.to_owned(), dir);
+            logins.extend(login_dir.map(|l| (exe.to_owned(), l)));
+        }
+        Ok(())
+    }
+
+    /// The token `project`'s Claude sessions on the Mac sign in with, when they use their
+    /// account's; fails when that account has none stored.
+    pub fn mac_claude_token(
+        &self,
+        project: &Project,
+        isolation: &Isolation,
+    ) -> Result<Option<String>> {
+        if *isolation != Isolation::None || project.remote.is_some() {
+            return Ok(None);
+        }
+        let settings = self.agent_settings()?;
+        let (AccountSignIn::Token, Some(account), Some(secret)) = (
+            settings.mac_sign_in_of(&project.id),
+            settings.claude_account_of(&project.id),
+            agents::claude_sign_in_secret(),
+        ) else {
+            return Ok(None);
+        };
+        secrets::account_token(account, secret)
+            .map(Some)
+            .ok_or_else(|| {
+                Error::Account(
+                "This project signs in with its account's token, but none is stored. Add it in \
+                 the project's settings."
+                    .into(),
+            )
+            })
     }
 
     pub fn set_project_sign_in(&self, project_id: &str, sign_in: AccountSignIn) -> Result<()> {
@@ -383,19 +501,20 @@ impl ProjectService {
     /// the account's login only the login is shared. Without an account, sessions sign in
     /// themselves, and each worktree keeps its folder and that login to itself. Each folder
     /// starts from the account's (or a worktree's from the project's) on first use.
-    pub fn claude_home(
+    fn claude_home(
         &self,
         project: &Project,
         worktree: Option<&Path>,
         isolation: &Isolation,
+        settings: &AgentSettings,
+        environment: &ProjectEnvironment,
     ) -> Result<Option<ClaudeHome>> {
         if !isolation.is_container() {
             return Ok(None);
         }
-        let settings = self.agent_settings()?;
         let sign_in = settings.sign_in_of(&project.id);
         let account = settings
-            .account_of(&project.id)
+            .claude_account_of(&project.id)
             .filter(|_| sign_in != AccountSignIn::Session)
             .cloned();
         let account_dir = account.as_deref().map(paths::account_dir);
@@ -405,7 +524,7 @@ impl ProjectService {
             .map_err(Error::isolation)?;
         let scope = match sign_in {
             AccountSignIn::Session => FilesScope::Worktree,
-            _ => self.project_environment(&project.id)?.claude_files,
+            _ => environment.claude_files,
         };
         if let (FilesScope::Worktree, Some(worktree)) = (scope, worktree) {
             let own = paths::worktree_dir(&project.id, worktree).join("claude");
@@ -431,7 +550,8 @@ impl ProjectService {
         let settings = self.agent_settings()?;
         let mut configs = Vec::new();
         for project in self.list_projects()? {
-            let on_login = settings.account_of(&project.id).map(String::as_str) == Some(account)
+            let on_login = settings.claude_account_of(&project.id).map(String::as_str)
+                == Some(account)
                 && settings.sign_in_of(&project.id) == AccountSignIn::Folder;
             if !on_login {
                 continue;
@@ -449,8 +569,7 @@ impl ProjectService {
     /// folder, as `account`'s: unless it signed in as someone else than the account was, or as
     /// another account already added. The account's own login stays as it was then.
     pub fn accept_sign_in(&self, account: &str, config: &Path, staged: &Path) -> Result<()> {
-        let login =
-            agents::account_login_dir(&paths::account_dir(account)).map_err(Error::isolation)?;
+        let login = Self::login_dir(account)?;
         if let Some(new) = agents::config_owner(config) {
             if let Some(old) =
                 agents::login_owner(&login).filter(|old| old.organization != new.organization)
@@ -466,7 +585,7 @@ impl ProjectService {
             let taken = settings
                 .accounts
                 .iter()
-                .filter(|a| a.id != account)
+                .filter(|a| a.id != account && a.agent == CLAUDE)
                 .any(|other| {
                     agents::account_login_dir(&paths::account_dir(&other.id))
                         .ok()
@@ -490,8 +609,7 @@ impl ProjectService {
     /// says the login signs in as, and its plan when that's the account; fails when it's someone
     /// else.
     pub fn verify_login(&self, account: &str, profile: &serde_json::Value) -> Result<()> {
-        let login =
-            agents::account_login_dir(&paths::account_dir(account)).map_err(Error::isolation)?;
+        let login = Self::login_dir(account)?;
         let other = agents::foreign_login(&login, profile);
         let plan = profile["organization"]["organization_type"]
             .as_str()
@@ -522,8 +640,7 @@ impl ProjectService {
     /// it signed in as next to the login, and gives that to the config folders sessions on the
     /// login use, so they don't hold on to who it was before.
     pub fn keep_signed_in_identity(&self, account: &str, config: &Path) -> Result<()> {
-        let login =
-            agents::account_login_dir(&paths::account_dir(account)).map_err(Error::isolation)?;
+        let login = Self::login_dir(account)?;
         agents::keep_login_identity(&login, config).map_err(Error::isolation)?;
         let configs = self.login_configs(account)?;
         agents::give_login_identity(&login, &configs).map_err(Error::isolation)
@@ -532,8 +649,7 @@ impl ProjectService {
     /// The account's login folder for a session using the config folder `dir`, with who the login
     /// is given to `dir`, which can still name the account its project used before.
     fn ready_login(&self, account: &str, dir: &Path) -> Result<PathBuf> {
-        let login =
-            agents::account_login_dir(&paths::account_dir(account)).map_err(Error::isolation)?;
+        let login = Self::login_dir(account)?;
         agents::copy_login_identity(&login, dir).map_err(Error::isolation)?;
         Ok(login)
     }
@@ -544,10 +660,10 @@ impl ProjectService {
     pub fn tidy_account_folders(&self) -> Result<()> {
         let settings = self.agent_settings()?;
         let projects = self.list_projects()?;
-        for account in &settings.accounts {
+        for account in settings.accounts.iter().filter(|a| a.agent == CLAUDE) {
             let users: Vec<(PathBuf, Vec<&Path>)> = projects
                 .iter()
-                .filter(|p| settings.account_of(&p.id) == Some(&account.id))
+                .filter(|p| settings.claude_account_of(&p.id) == Some(&account.id))
                 .map(|p| {
                     let paths = vec![p.repo_path.as_path(), p.worktree_root.as_path()];
                     (paths::project_claude_dir(&p.id), paths)
@@ -565,13 +681,18 @@ impl ProjectService {
 
     pub fn agent_settings(&self) -> Result<AgentSettings> {
         let settings: AgentSettings = self.setting(AGENT_SETTINGS_KEY)?;
-        Ok(settings.with_built_in_agents().with_known_installers())
+        Ok(settings
+            .with_built_in_agents()
+            .with_known_installers()
+            .with_accounts_moved())
     }
 
     /// Moves secrets stored the ways older versions did: one unscoped list, then per isolation.
     /// Call it once at startup.
     pub fn migrate_secrets(&self) -> Result<()> {
-        let mut settings: AgentSettings = self.setting(AGENT_SETTINGS_KEY)?;
+        let mut settings = self
+            .setting::<AgentSettings>(AGENT_SETTINGS_KEY)?
+            .with_accounts_moved();
         let default_scope = self.isolation_settings()?.default.scope_key();
         let mut changed = false;
         if let Some(names) = settings.secrets.remove(LEGACY_SCOPE) {
@@ -670,6 +791,24 @@ impl ProjectService {
         blocking(move || crate::agents::trust_worktree(instance.as_ref(), &exe, &worktree)).await
     }
 
+    /// Links the folder of `executable` in `instance` to the one it mounts, for an agent that
+    /// can't be told its folder.
+    pub async fn link_agent_dir(&self, instance: &dyn Backend, executable: &str) -> Result<()> {
+        let Some(script) = worki_isolation::link_agent_dir_script(executable) else {
+            return Ok(());
+        };
+        let req = LaunchRequest {
+            cwd: "/tmp".into(),
+            command: Some(script),
+            interactive: false,
+            stdin: false,
+            env: Vec::new(),
+            session: None,
+        };
+        let launch = instance.launch(&req).map_err(Error::isolation)?;
+        crate::setup::run_captured(launch).await.map(drop)
+    }
+
     async fn install_in(
         &self,
         isolation: &Isolation,
@@ -677,13 +816,9 @@ impl ProjectService {
         command: &str,
         log: impl Fn(LogLine) + Send + Sync + Clone + 'static,
     ) -> Result<()> {
-        let settings = self.agent_settings()?;
-        let script = settings
-            .profiles
-            .iter()
-            .find(|p| p.executable() == Some(command))
-            .and_then(|p| p.install.clone())
-            .filter(|s| !s.trim().is_empty())
+        let script = self
+            .agent_settings()?
+            .installer_of(command)
             .ok_or_else(|| Error::NoInstaller(command.into()))?;
         log(LogLine::Info(format!("$ {script}")));
         let req = LaunchRequest {
@@ -1143,8 +1278,8 @@ impl ProjectService {
             repo: project.repo_path.clone(),
             worktree_root: project.worktree_root.clone(),
             worktree: worktree.map(Path::to_path_buf),
-            claude_dir: None,
-            claude_login_dir: None,
+            agent_dirs: Default::default(),
+            logins: Default::default(),
             shared_folder: None,
             resources: Default::default(),
             outdated: Outdated::Keep,
@@ -1180,8 +1315,9 @@ impl ProjectService {
         let mut home = None;
         if isolation != Isolation::None {
             let backend = isolation.backend();
-            home = self.claude_home(project, worktree, &isolation)?;
+            let settings = self.agent_settings()?;
             let environment = self.project_environment(&project.id)?;
+            home = self.claude_home(project, worktree, &isolation, &settings, &environment)?;
             let shared_folder = (isolation.is_container() && environment.shared_folder)
                 .then(|| paths::project_shared_dir(&project.id));
             let resources = if isolation.is_container() {
@@ -1194,15 +1330,39 @@ impl ProjectService {
             if let Some(dir) = &shared_folder {
                 std::fs::create_dir_all(dir)?;
             }
+            let mut agent_dirs = BTreeMap::new();
+            let mut logins = BTreeMap::new();
+            if let Some(home) = &home {
+                agent_dirs.insert(CLAUDE.to_owned(), home.dir.clone());
+                logins.extend(home.login_dir.clone().map(|l| (CLAUDE.to_owned(), l)));
+            }
+            if isolation.is_container() {
+                Self::add_linked_agent_homes(
+                    project,
+                    worktree,
+                    &settings,
+                    environment.claude_files,
+                    &mut agent_dirs,
+                    &mut logins,
+                )?;
+            }
             let ws = Workspace {
                 outdated,
-                claude_login_dir: home.as_ref().and_then(|h| h.login_dir.clone()),
-                claude_dir: home.as_ref().map(|h| h.dir.clone()),
+                agent_dirs,
+                logins,
                 shared_folder,
                 resources,
                 ..Self::workspace(project, worktree)
             };
-            blocking(move || backend.grant_access(&ws)).await?;
+            blocking(move || {
+                if let Some(worktree) = &ws.worktree {
+                    for (agent, dir) in &ws.agent_dirs {
+                        agents::trust_in_agent_dir(agent, dir, worktree)?;
+                    }
+                }
+                backend.grant_access(&ws)
+            })
+            .await?;
         }
         Ok((isolation, home))
     }

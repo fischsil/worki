@@ -21,6 +21,9 @@ const STDERR_LINES: usize = 20;
 /// How long a chat agent gets to finish after its input closes before it's killed.
 const STOP_GRACE: Duration = Duration::from_secs(3);
 
+/// Called with an agent's own conversation id, to record it.
+pub type OnConversation = Box<dyn Fn(&str) + Send + Sync>;
+
 /// A chat session: the agent process and the [`ChatProtocol`] that talks to it.
 pub struct ChatSpec {
     pub id: String,
@@ -36,6 +39,9 @@ pub struct ChatSpec {
     pub protocol: Box<dyn ChatProtocol>,
     /// Earlier messages of the conversation it continues, shown before anything new.
     pub history: Vec<ChatEvent>,
+    /// Called with the agent's own conversation id once it reports one (see
+    /// [`StateUpdate::conversation`]), so it can be recorded for continuing the chat.
+    pub on_conversation: Option<OnConversation>,
 }
 
 pub(crate) struct Chat {
@@ -46,6 +52,8 @@ pub(crate) struct Chat {
     stderr: Mutex<VecDeque<String>>,
     /// Images sent in the conversation, as data URLs; events name them by index.
     images: Mutex<Vec<String>>,
+    on_conversation: Option<OnConversation>,
+    conversation: Mutex<Option<String>>,
 }
 
 /// Where a chat's conversation stands, for its activity.
@@ -154,6 +162,8 @@ impl SessionHost {
             turn: Mutex::default(),
             stderr: Mutex::default(),
             images: Mutex::new(images),
+            on_conversation: spec.on_conversation,
+            conversation: Mutex::default(),
         });
         let start = lock(&chat.protocol).start();
         if let Err(e) = chat.send(&start) {
@@ -334,6 +344,15 @@ fn pump_chat(stdout: impl Read, session: &Session, on_change: &OnChange) {
 }
 
 fn apply_state(session: &Session, on_change: &OnChange, update: StateUpdate) {
+    if let (Some(chat), Some(id)) = (session.io.chat(), &update.conversation) {
+        let mut known = lock(&chat.conversation);
+        if known.as_ref() != Some(id) {
+            *known = Some(id.clone());
+            if let Some(record) = &chat.on_conversation {
+                record(id);
+            }
+        }
+    }
     let info = {
         let mut info = lock(&session.info);
         if let Some(agent) = update.agent {
@@ -574,6 +593,7 @@ mod tests {
             history: vec![ChatEvent::Notice {
                 text: "before".into(),
             }],
+            on_conversation: None,
         }
     }
 

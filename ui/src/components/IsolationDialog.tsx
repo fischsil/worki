@@ -3,7 +3,7 @@ import { ask } from "@tauri-apps/plugin-dialog";
 import { LoaderCircle, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { api, errorMessage, type Isolation, type LocalIsolation, isContainer } from "../lib/api";
+import { accountsOf, api, errorMessage, type Isolation, type LocalIsolation, isContainer } from "../lib/api";
 import { keys, useAgentSettings, useDoctor, useIsolationSettings, useUpdateIsolationSettings } from "../lib/queries";
 import { AgentsPanel } from "./AgentsPanel";
 import { DoctorPanel } from "./DoctorPanel";
@@ -77,7 +77,7 @@ export function IsolationDialog({ current, onClose }: { current: Isolation; onCl
         <>
           <DoctorPanel isolation={isolation} projectId={null} />
           {ready && isolation.kind === "macUser" && <AgentsPanel isolation={isolation} />}
-          {ready && isContainer(isolation) && agentSettings?.accounts.length === 0 && (
+          {ready && isContainer(isolation) && !accountsOf(agentSettings, "claude").length && (
             <p className="text-[13px] leading-relaxed text-faint">
               Agents are installed in a worktree's environment the first time they start there. Claude Code signs in
               with an account: add one under Accounts.

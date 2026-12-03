@@ -21,6 +21,9 @@ pub struct Kit {
 pub struct Trust {
     /// Config file, relative to the home directory.
     pub file: &'static str,
+    /// The same file in the agent's folder when it's given one elsewhere
+    /// ([`worki_isolation::AgentLogin::dir_env`]).
+    pub in_dir: &'static str,
     /// The file's new content with the folder trusted, or `None` when it already is.
     pub apply: fn(&str, &Path) -> Result<Option<String>>,
 }
@@ -41,6 +44,7 @@ const KITS: &[Kit] = &[
         }),
         trust: Some(Trust {
             file: ".claude.json",
+            in_dir: ".claude.json",
             apply: trusted_claude_json,
         }),
     },
@@ -49,7 +53,17 @@ const KITS: &[Kit] = &[
         sign_in: None,
         trust: Some(Trust {
             file: ".codex/config.toml",
+            in_dir: "config.toml",
             apply: trusted_codex_config,
+        }),
+    },
+    Kit {
+        executable: "agy",
+        sign_in: None,
+        trust: Some(Trust {
+            file: ".gemini/antigravity-cli/settings.json",
+            in_dir: "settings.json",
+            apply: trusted_antigravity_workspaces,
         }),
     },
 ];
@@ -160,6 +174,25 @@ pub fn trust_worktree(backend: &dyn Backend, executable: &str, worktree: &Path) 
     }
 }
 
+/// Who an agent's login file signs in as: Codex's from its ID token, Antigravity's as noted.
+pub fn login_email(agent: &str, file: &Path) -> Option<String> {
+    let login: Value = serde_json::from_str(&std::fs::read_to_string(file).ok()?).ok()?;
+    let email = match agent {
+        "codex" => {
+            use base64::Engine as _;
+            let token = login["tokens"]["id_token"].as_str()?;
+            let payload = token.split('.').nth(1)?;
+            let claims = base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(payload.trim_end_matches('='))
+                .ok()?;
+            serde_json::from_slice::<Value>(&claims).ok()?["email"].clone()
+        }
+        "agy" => login["id_token_email"].clone(),
+        _ => return None,
+    };
+    email.as_str().filter(|e| !e.is_empty()).map(str::to_owned)
+}
+
 /// What a project's or worktree's Claude Code folder takes over from the one it starts from.
 const STARTING_FILES: [&str; 7] = [
     "settings.json",
@@ -260,6 +293,27 @@ fn identity_in(config: &Path) -> Option<Identity> {
 }
 
 type Identity = serde_json::Map<String, Value>;
+
+/// Makes `dir`, an agent's folder, and links its login file `file` to the one in `login`, the
+/// account's login folder; without an account, takes away a link left from one.
+pub fn link_login(dir: &Path, file: &str, login: Option<&Path>) -> Result<()> {
+    std::fs::create_dir_all(dir)?;
+    let link = dir.join(file);
+    let current = std::fs::read_link(&link).ok();
+    match login.map(|l| l.join(file)) {
+        Some(target) if current.as_ref() == Some(&target) => {}
+        Some(target) => {
+            match std::fs::remove_file(&link) {
+                Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
+                _ => {}
+            }
+            std::os::unix::fs::symlink(target, &link)?;
+        }
+        None if current.is_some() => std::fs::remove_file(&link)?,
+        None => {}
+    }
+    Ok(())
+}
 
 /// Who a login is, kept beside it in its folder so the two always change together.
 const IDENTITY: &str = "identity.json";
@@ -417,13 +471,13 @@ fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
     }
 }
 
-/// Answers Claude Code's trust question for `worktree` in the config folder `dir`, whose
-/// `.claude.json` Claude Code reads instead of `~/.claude.json` there.
-pub fn trust_in_config_dir(dir: &Path, worktree: &Path) -> Result<()> {
-    let Some(trust) = kit("claude").and_then(|k| k.trust.as_ref()) else {
+/// Answers the trust question of the agent `executable` for `worktree` in `dir`, the folder it's
+/// given in place of the one in its home folder.
+pub fn trust_in_agent_dir(executable: &str, dir: &Path, worktree: &Path) -> Result<()> {
+    let Some(trust) = kit(executable).and_then(|k| k.trust.as_ref()) else {
         return Ok(());
     };
-    let file = dir.join(trust.file);
+    let file = dir.join(trust.in_dir);
     let current = std::fs::read_to_string(&file).unwrap_or_default();
     if let Some(trusted) = (trust.apply)(&current, worktree)? {
         std::fs::create_dir_all(dir)?;
@@ -463,6 +517,26 @@ fn trusted_codex_config(current: &str, worktree: &Path) -> Result<Option<String>
         "{current}\n{header}\ntrust_level = \"trusted\"\n"
     )))
 }
+
+/// Antigravity CLI's `settings.json` with `worktree` among its `trustedWorkspaces`, or `None`
+/// when it already is.
+fn trusted_antigravity_workspaces(current: &str, worktree: &Path) -> Result<Option<String>> {
+    let mut json: Value = serde_json::from_str(current)
+        .ok()
+        .filter(Value::is_object)
+        .unwrap_or_else(|| Value::Object(Default::default()));
+    let path = Value::from(worktree.to_string_lossy());
+    let trusted = json["trustedWorkspaces"].as_array_mut();
+    match trusted {
+        Some(trusted) if trusted.contains(&path) => return Ok(None),
+        Some(trusted) => trusted.push(path),
+        None => json["trustedWorkspaces"] = Value::Array(vec![path]),
+    }
+    Ok(Some(serde_json::to_string_pretty(&json)?))
+}
+
+/// The variable Antigravity takes a Gemini API key from.
+pub const GEMINI_API_KEY: &str = "GEMINI_API_KEY";
 
 /// Finds the token printed by `claude setup-token` in raw terminal output.
 pub fn find_claude_token(output: &str) -> Option<String> {
@@ -780,10 +854,53 @@ mod tests {
     }
 
     #[test]
+    fn trusts_worktrees_in_antigravity_settings() {
+        let wt = Path::new("/w/feature");
+        let settings = trusted_antigravity_workspaces(
+            r#"{"theme":"dark","trustedWorkspaces":["/other"]}"#,
+            wt,
+        )
+        .unwrap()
+        .unwrap();
+        let json: Value = serde_json::from_str(&settings).unwrap();
+        assert_eq!(json["theme"], "dark");
+        assert_eq!(
+            json["trustedWorkspaces"],
+            serde_json::json!(["/other", "/w/feature"])
+        );
+        assert_eq!(trusted_antigravity_workspaces(&settings, wt).unwrap(), None);
+        assert!(trusted_antigravity_workspaces("", wt).unwrap().is_some());
+    }
+
+    #[test]
+    fn links_the_login_file_in_an_agents_folder_to_the_accounts() {
+        let tmp = tempfile::tempdir().unwrap();
+        let (dir, a, b) = (
+            tmp.path().join("codex"),
+            tmp.path().join("a"),
+            tmp.path().join("b"),
+        );
+        let link = dir.join("auth.json");
+        link_login(&dir, "auth.json", Some(&a)).unwrap();
+        assert_eq!(std::fs::read_link(&link).unwrap(), a.join("auth.json"));
+        link_login(&dir, "auth.json", Some(&a)).unwrap();
+        link_login(&dir, "auth.json", Some(&b)).unwrap();
+        assert_eq!(std::fs::read_link(&link).unwrap(), b.join("auth.json"));
+        link_login(&dir, "auth.json", None).unwrap();
+        assert!(std::fs::symlink_metadata(&link).is_err());
+        std::fs::write(&link, "own").unwrap();
+        link_login(&dir, "auth.json", None).unwrap();
+        assert_eq!(std::fs::read_to_string(&link).unwrap(), "own");
+        link_login(&dir, "auth.json", Some(&a)).unwrap();
+        assert_eq!(std::fs::read_link(&link).unwrap(), a.join("auth.json"));
+    }
+
+    #[test]
     fn known_kits() {
         let sign_in = |exe| kit(exe).unwrap().sign_in;
         assert_eq!(sign_in("claude").unwrap().secret, "CLAUDE_CODE_OAUTH_TOKEN");
         assert!(sign_in("codex").is_none());
+        assert!(sign_in("agy").is_none());
         assert!(kit("aider").is_none());
     }
 }

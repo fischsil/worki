@@ -591,7 +591,7 @@ impl ChatProtocol for CodexProtocol {
                 } => json!({ "type": "image", "url": data_url(media_type, data) }),
                 Attachment::Text { name, text } => json!({
                     "type": "text",
-                    "text": format!("<attached-file name=\"{name}\">\n{text}\n</attached-file>"),
+                    "text": super::attached_file(name, text),
                     "text_elements": [],
                 }),
             })
@@ -720,6 +720,7 @@ impl ChatProtocol for CodexProtocol {
             return None;
         }
         Some(StateUpdate {
+            conversation: None,
             agent: Some(self.state.clone()),
             usage: self.usage.take(),
         })

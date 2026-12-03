@@ -3,7 +3,12 @@
 A macOS desktop app for running coding agents (Claude Code, Codex, plain shells, …) in
 parallel git worktrees, each agent running as a separate, less-privileged macOS user.
 
-Status: **draft for review** · Stack: Rust + Tauri 2 + React/TypeScript
+Status: **historical draft** · Stack: Rust + Tauri 2 + React/TypeScript
+
+> Superseded where it conflicts by the [Architecture Decision Records](adr/README.md). Notably
+> outdated here: `worki-hook`/socket (see ADR 0009), `workid` daemon (0010), Keychain service name
+> (0005), read-only remotes (0006), ACL layout (0003), and the missing container, SSH, chat and
+> account designs.
 
 ---
 

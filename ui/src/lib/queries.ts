@@ -1,5 +1,6 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { open } from "@tauri-apps/plugin-dialog";
+import { useState } from "react";
 
 import {
   api,
@@ -173,6 +174,26 @@ export const rememberSession = (qc: QueryClient, info: SessionInfo) =>
   );
 
 export const useAgentSettings = () => useQuery({ queryKey: keys.agentSettings, queryFn: api.agentSettings });
+
+/** Runs a change to the agent settings, showing it busy and its error, then reloads them. */
+export function useSaveAgentSettings() {
+  const qc = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function save(change: () => Promise<unknown>) {
+    setBusy(true);
+    setError(null);
+    try {
+      await change();
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setBusy(false);
+      await qc.invalidateQueries({ queryKey: keys.agentSettings });
+    }
+  }
+  return { busy, error, save };
+}
 
 export const useProjects = () => useQuery({ queryKey: keys.projects, queryFn: api.listProjects });
 

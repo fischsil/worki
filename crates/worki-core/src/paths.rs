@@ -18,7 +18,13 @@ pub fn project_dir(project_id: &str) -> PathBuf {
 /// The project's own Claude Code files: its settings, `CLAUDE.md` and skills, and with
 /// [`crate::AccountSignIn::Token`] everything else Claude Code keeps too.
 pub fn project_claude_dir(project_id: &str) -> PathBuf {
-    project_dir(project_id).join("claude")
+    project_agent_dir(project_id, "claude")
+}
+
+/// The project's own folder for the agent `executable`, which its worktrees share unless each
+/// keeps its own ([`crate::FilesScope`]).
+pub fn project_agent_dir(project_id: &str, executable: &str) -> PathBuf {
+    project_dir(project_id).join(executable)
 }
 
 /// The folder all the project's worktrees share ([`crate::ProjectEnvironment::shared_folder`]).

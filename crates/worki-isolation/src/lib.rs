@@ -11,6 +11,7 @@ pub mod trace;
 pub mod vault;
 
 use crate::trace::Traced;
+use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -19,8 +20,8 @@ use anyhow::{bail, Context};
 use serde::{Deserialize, Serialize};
 
 pub use container::{
-    account_launch, account_login_dir, sandbox_name, AccountRun, Container, Engine,
-    CLAUDE_INSTALLER, DEFAULT_CONTAINER_IMAGE, LOGIN_FILE, SANDBOX_KIT,
+    account_launch, account_login_dir, agent_login_launch, sandbox_name, AccountRun, Container,
+    Engine, CLAUDE_INSTALLER, DEFAULT_CONTAINER_IMAGE, LOGIN_FILE, SANDBOX_KIT,
 };
 pub use mac_user::{MacUser, AGENT_GROUP, DEFAULT_AGENT_USER};
 pub use none::{host_which, NoIsolation};
@@ -319,6 +320,102 @@ pub struct Template {
     pub size: Option<u64>,
 }
 
+/// An agent whose folder (settings, history, memory) and login worki keeps on the host for a
+/// project's environments: the folder is the project's or a worktree's own, the login is in an
+/// account's login folder, which environments on the account share.
+pub struct AgentLogin {
+    pub executable: &'static str,
+    /// The agent's folder, from the home folder.
+    pub dir: &'static str,
+    /// Tells environments the agent's folder, and what they were made with.
+    pub dir_env: DirEnv,
+    /// The login file's name in the login folder.
+    pub file: &'static str,
+    /// Tells environments the login folder, and what they were made with.
+    pub env: &'static str,
+    /// Whether the agent keeps its login in its folder, where worki links it to the file in the
+    /// login folder, rather than being told the login folder.
+    pub links_login: bool,
+    /// Signs in in a terminal, leaving the login file where the agent keeps it in the home
+    /// folder.
+    pub sign_in: &'static str,
+}
+
+/// The variable an agent's folder is given in.
+pub enum DirEnv {
+    /// One the agent reads.
+    Agent(&'static str),
+    /// One only worki reads, linking the agent's folder in the home folder to it.
+    Linked(&'static str),
+}
+
+impl DirEnv {
+    pub fn name(&self) -> &'static str {
+        match self {
+            Self::Agent(name) | Self::Linked(name) => name,
+        }
+    }
+}
+
+impl AgentLogin {
+    pub fn of(executable: &str) -> Option<&'static AgentLogin> {
+        AGENT_LOGINS.iter().find(|l| l.executable == executable)
+    }
+
+    /// Where the agent keeps its login file from the home folder.
+    pub fn link(&self) -> String {
+        format!("{}/{}", self.dir, self.file)
+    }
+}
+
+/// Where Claude Code keeps its login when told (`CLAUDE_SECURESTORAGE_CONFIG_DIR`).
+pub const CLAUDE_LOGIN_ENV: &str = "CLAUDE_SECURESTORAGE_CONFIG_DIR";
+pub(crate) const CLAUDE_CONFIG_ENV: &str = "CLAUDE_CONFIG_DIR";
+
+pub const AGENT_LOGINS: &[AgentLogin] = &[
+    AgentLogin {
+        executable: "claude",
+        dir: ".claude",
+        dir_env: DirEnv::Agent(CLAUDE_CONFIG_ENV),
+        file: ".credentials.json",
+        env: CLAUDE_LOGIN_ENV,
+        links_login: false,
+        sign_in: "claude auth login --claudeai",
+    },
+    AgentLogin {
+        executable: "codex",
+        dir: ".codex",
+        dir_env: DirEnv::Agent("CODEX_HOME"),
+        file: "auth.json",
+        env: "WORKI_CODEX_LOGIN",
+        links_login: true,
+        sign_in: "codex login --device-auth -c cli_auth_credentials_store=file",
+    },
+    AgentLogin {
+        executable: "agy",
+        dir: ".gemini/antigravity-cli",
+        dir_env: DirEnv::Linked("WORKI_AGY_DIR"),
+        file: "antigravity-oauth-token",
+        env: "WORKI_AGY_LOGIN",
+        links_login: true,
+        sign_in: "agy acp --login",
+    },
+];
+
+/// Links the folder of `executable`, an agent that can't be told its folder, to the one the
+/// environment has for it, replacing a folder of the environment's own; `None` for other agents.
+pub fn link_agent_dir_script(executable: &str) -> Option<String> {
+    let login = AgentLogin::of(executable)?;
+    let DirEnv::Linked(env) = login.dir_env else {
+        return None;
+    };
+    let dir = login.dir;
+    let parent = dir.rsplit_once('/').map_or("", |(parent, _)| parent);
+    Some(format!(
+        "if [ -n \"${{{env}:-}}\" ]; then if [ -d \"$HOME/{dir}\" ] && [ ! -L \"$HOME/{dir}\" ]; then rm -rf \"$HOME/{dir}\"; fi; mkdir -p \"$HOME/{parent}\" && ln -sfn \"${env}\" \"$HOME/{dir}\"; fi"
+    ))
+}
+
 /// Where a project's shared folder is inside its environments, also in `$WORKI_PROJECT_DIR`.
 pub const PROJECT_FOLDER: &str = "/worki/project";
 
@@ -329,12 +426,12 @@ pub struct Workspace {
     pub repo: PathBuf,
     pub worktree_root: PathBuf,
     pub worktree: Option<PathBuf>,
-    /// Claude Code's config folder for the environment (`CLAUDE_CONFIG_DIR`): the project's or
-    /// the worktree's own, never one other projects use (containers and sandboxes only).
-    pub claude_dir: Option<PathBuf>,
-    /// Where Claude Code keeps its login (`CLAUDE_SECURESTORAGE_CONFIG_DIR`): the account's
-    /// folder, so projects on an account share its login and nothing else.
-    pub claude_login_dir: Option<PathBuf>,
+    /// Folders of agents in [`AGENT_LOGINS`], by executable: the project's or the worktree's
+    /// own, never ones other projects use (containers and sandboxes only).
+    pub agent_dirs: BTreeMap<String, PathBuf>,
+    /// Login folders of agents in [`AGENT_LOGINS`], by executable: those of the accounts the
+    /// project uses, so its environments share their logins and nothing else.
+    pub logins: BTreeMap<String, PathBuf>,
     /// A folder all the project's environments share, at [`PROJECT_FOLDER`] inside.
     pub shared_folder: Option<PathBuf>,
     /// CPUs and memory for a new container or sandbox; unset ones are the engine's default.
@@ -728,6 +825,28 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn links_agent_folders_the_agent_cant_be_told_in_place_of_its_own() {
+        let dir = tempfile::tempdir().unwrap();
+        let (home, agy) = (dir.path().join("home"), dir.path().join("agy"));
+        let own = home.join(".gemini/antigravity-cli");
+        std::fs::create_dir_all(&own).unwrap();
+        std::fs::write(own.join("settings.json"), "{}").unwrap();
+        std::fs::create_dir_all(&agy).unwrap();
+        for _ in 0..2 {
+            let status = Command::new("sh")
+                .args(["-c", &link_agent_dir_script("agy").unwrap()])
+                .env("HOME", &home)
+                .env("WORKI_AGY_DIR", &agy)
+                .status()
+                .unwrap();
+            assert!(status.success());
+        }
+        assert_eq!(std::fs::read_link(&own).unwrap(), agy);
+        assert!(!agy.join("antigravity-cli").exists());
+        assert!(link_agent_dir_script("codex").is_none());
+    }
 
     #[test]
     fn sandbox_template_is_optional_and_validated() {

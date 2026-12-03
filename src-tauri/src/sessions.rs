@@ -6,8 +6,8 @@ use std::sync::Mutex;
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{Emitter, Manager, State};
 use worki_core::launch::{
-    chat_history_command, chat_request, continue_command, resumes, session_env, session_request,
-    ChatAgent, ClaudeOptions, CHAT_PROMPT,
+    chat_history_command, chat_request, continue_command, record_acp_session_command, resumes,
+    session_env, session_request, ChatAgent, ClaudeOptions, CHAT_PROMPT,
 };
 use worki_core::{
     secrets, AccountSignIn, AgentProfile, AgentSettings, Host, Isolation, JsonObject, Project,
@@ -16,10 +16,10 @@ use worki_core::{
 use worki_isolation::ssh::{Ssh, SshTarget};
 use worki_isolation::{LaunchRequest, Outdated, SessionMeta};
 use worki_pty::chat::{
-    Attachment, ChatProtocol, ChatSetting, ClaudeProtocol, CodexOptions, CodexProtocol,
-    PermissionAnswer,
+    AcpProtocol, Attachment, ChatProtocol, ChatSetting, ClaudeProtocol, CodexOptions,
+    CodexProtocol, PermissionAnswer,
 };
-use worki_pty::{ChatSpec, SessionInfo, SessionState, SpawnSpec};
+use worki_pty::{ChatSpec, OnConversation, SessionInfo, SessionState, SpawnSpec};
 
 use crate::activity::{track, Log, Scope};
 use crate::{blocking, err, AppState, CmdResult};
@@ -446,15 +446,20 @@ async fn ready_agent(
         };
         state.app.emit(events::AGENT_INSTALLED, event).ok();
     }
-    if isolation.is_confined() {
+    if isolation.is_container() {
+        projects
+            .link_agent_dir(instance.as_ref(), executable)
+            .await
+            .map_err(err)?;
+    } else if isolation.is_confined() {
         log.step(format!("Trusting the worktree for {agent}…"));
         projects
             .trust_worktree(instance.clone(), executable, worktree)
             .await
             .map_err(err)?;
-        if ChatAgent::of(profile) == Some(ChatAgent::Codex) {
-            crate::agents::sign_in_codex(state, instance, worktree, &agent).await?;
-        }
+    }
+    if isolation.is_confined() && ChatAgent::of(profile) == Some(ChatAgent::Codex) {
+        crate::agents::sign_in_codex(state, instance, worktree, &agent).await?;
     }
     Ok(())
 }
@@ -544,9 +549,18 @@ async fn prepare_steps(
         }
     };
     tokio::try_join!(verify, ready)?;
-    let with_token = home
-        .as_ref()
-        .is_some_and(|h| h.sign_in == AccountSignIn::Token);
+    let is_claude = profile.as_ref().and_then(AgentProfile::executable) == Some("claude");
+    let mac_token = if is_claude && home.is_none() {
+        projects
+            .mac_claude_token(&project, &isolation)
+            .map_err(err)?
+    } else {
+        None
+    };
+    let with_token = mac_token.is_some()
+        || home
+            .as_ref()
+            .is_some_and(|h| h.sign_in == AccountSignIn::Token);
     let remote_control = settings.remote_control && !with_token;
     if let Some(p) = &profile {
         if remote_control && p.executable() == Some("claude") {
@@ -567,10 +581,6 @@ async fn prepare_steps(
             .map_err(err)?,
     );
     if let Some(home) = &home {
-        if profile.as_ref().and_then(AgentProfile::executable) == Some("claude") {
-            let (dir, worktree) = (home.dir.clone(), worktree_path.to_owned());
-            blocking(move || worki_core::agents::trust_in_config_dir(&dir, &worktree)).await?;
-        }
         if let Some(secret) = worki_core::agents::claude_sign_in_secret() {
             match home.sign_in {
                 AccountSignIn::Session => {}
@@ -595,6 +605,10 @@ async fn prepare_steps(
                 }
             }
         }
+    }
+    if let (Some(token), Some(secret)) = (mac_token, worki_core::agents::claude_sign_in_secret()) {
+        env.retain(|(name, _)| name != secret);
+        env.push((secret.to_owned(), token));
     }
     let login_dir = home.and_then(|h| h.login_dir);
     let confined = isolation.is_confined();
@@ -951,6 +965,20 @@ async fn start_chat(
         token_name,
         login_dir,
     );
+    // Signing in with a key changes how agy's ACP server signs in from then on, in the home it
+    // runs in: in a container that's the container's own, never the Mac's. An account's login
+    // goes first.
+    let with_api_key = isolation.is_container()
+        && profile.executable() == Some("agy")
+        && env
+            .iter()
+            .any(|(name, value)| name == worki_core::agents::GEMINI_API_KEY && !value.is_empty())
+        && state
+            .projects
+            .agent_settings()
+            .map_err(err)?
+            .account_of("agy", &project.id)
+            .is_none();
     let (agent, req) =
         chat_request(&profile, &worktree_path, env, &id, &claude).ok_or_else(|| {
             format!(
@@ -971,6 +999,16 @@ async fn start_chat(
                 confined,
             },
         )),
+        ChatAgent::Antigravity => {
+            let mut protocol = AcpProtocol::new(worktree_path.to_string_lossy());
+            if isolation.is_container() {
+                protocol = protocol.in_container();
+            }
+            if with_api_key {
+                protocol = protocol.with_auth("gemini-api-key");
+            }
+            Box::new(protocol)
+        }
     };
     let history = if resuming {
         let transcript = read_transcript(&isolation, &worktree_path, agent, &id).await;
@@ -993,6 +1031,8 @@ async fn start_chat(
             cwd: project.remote.is_some().then_some(launch.cwd),
             protocol,
             history,
+            on_conversation: (agent == ChatAgent::Antigravity)
+                .then(|| record_acp_session(isolation.clone(), worktree_path.clone(), id.clone())),
         })
         .map_err(err)?;
     if let Some(check) = account_check {
@@ -1050,6 +1090,27 @@ pub fn session_continue_command(state: State<'_, AppState>, id: String) -> CmdRe
         .isolation_for_worktree(&project, &worktree)
         .map_err(err)?;
     Ok(continue_command(&isolation, &worktree, agent, &id))
+}
+
+/// Records Antigravity's conversation id for chat `id` where it runs, so the chat can continue
+/// later.
+fn record_acp_session(isolation: Isolation, worktree: PathBuf, id: String) -> OnConversation {
+    Box::new(move |acp_session| {
+        let req = LaunchRequest {
+            cwd: worktree.clone(),
+            command: Some(record_acp_session_command(&id, acp_session)),
+            interactive: false,
+            stdin: false,
+            env: Vec::new(),
+            session: None,
+        };
+        let (isolation, id) = (isolation.clone(), id.clone());
+        tauri::async_runtime::spawn(async move {
+            if let Err(e) = run_captured_in(&isolation, req).await {
+                tracing::warn!("recording the chat session of {id}: {e}");
+            }
+        });
+    })
 }
 
 /// The transcript the agent saved for a conversation, read where the agent runs. Empty when

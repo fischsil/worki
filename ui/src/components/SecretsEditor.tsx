@@ -1,7 +1,7 @@
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
-import { api, errorMessage } from "../lib/api";
+import { accountsOf, api, errorMessage } from "../lib/api";
 import { useAgentSettings, useRefreshSecrets, useSecretStatus } from "../lib/queries";
 import { Button, ErrorText, IconButton, Input } from "./ui";
 
@@ -12,7 +12,7 @@ export function SecretsEditor({ scope }: { scope: string }) {
   const names = settings?.secrets[scope] ?? [];
   const { data: status = [] } = useSecretStatus(scope, names);
   const stored = new Set(status.filter(([, ok]) => ok).map(([n]) => n));
-  const accounts = (settings?.accounts.length ?? 0) > 0;
+  const accounts = accountsOf(settings, "claude").length > 0;
 
   const [name, setName] = useState("");
   const [value, setValue] = useState("");

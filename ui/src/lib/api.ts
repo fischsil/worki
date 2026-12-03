@@ -254,7 +254,7 @@ export interface AgentProfile {
 
 /** Agents worki can run as a chat instead of in a terminal. */
 export function canChat(profile: AgentProfile): boolean {
-  return ["claude", "codex"].includes(profile.command.trim().split(/\s+/)[0]);
+  return ["claude", "codex", "agy"].includes(profile.command.trim().split(/\s+/)[0]);
 }
 
 /** The flag an agent takes to run without permission prompts, for agents that have one. */
@@ -262,6 +262,7 @@ export function skipPermissionsFlag(command: string): string | null {
   const exe = command.trim().split(/\s+/)[0];
   if (exe === "claude") return "--dangerously-skip-permissions";
   if (exe === "codex") return "--dangerously-bypass-approvals-and-sandbox";
+  if (exe === "agy") return "--dangerously-skip-permissions";
   return null;
 }
 
@@ -311,13 +312,45 @@ export interface AgentSettings {
   remoteControl: boolean;
   /** Claude Code settings passed to sessions in isolated environments. */
   claudeSettings: JsonObject;
-  accounts: ClaudeAccount[];
-  /** Account id by project id, where it isn't the default account. */
-  projectAccounts: Record<string, string>;
-  defaultAccount: string | null;
-  /** How a project signs in to its account, by project id, where it isn't `folder`. */
+  accounts: AgentAccount[];
+  /** The account each agent's projects use unless they pick another, by agent. */
+  defaultAccounts: Partial<Record<AccountAgent, string>>;
+  /** By agent, then project id: the account the project picked, or `null` for none. */
+  accountChoices: Partial<Record<AccountAgent, Record<string, string | null>>>;
+  /** How a project's Claude Code sessions sign in to its account, by project id, where it isn't `folder`. */
   projectSignIn: Record<string, AccountSignIn>;
 }
+
+/** Agents worki keeps logins of its own for. */
+export type AccountAgent = "claude" | "codex" | "agy";
+
+/** An agent's login of worki's own that projects can pick; its email is read after signing in. */
+export interface AgentAccount {
+  id: string;
+  agent: AccountAgent;
+  email: string | null;
+  /** Claude Code's plan and organization. */
+  plan?: string | null;
+  organization?: string | null;
+  /** Who its login was last found to sign in as, when that isn't who it was signed in as. */
+  signedInAs?: string;
+}
+
+/** The account of `agent` a project uses: its own choice, else the agent's default. */
+export const accountsOf = (settings: AgentSettings | undefined, agent: AccountAgent): AgentAccount[] =>
+  settings?.accounts.filter((a) => a.agent === agent) ?? [];
+
+export function accountOf(settings: AgentSettings, agent: AccountAgent, projectId: string): string | null {
+  const chosen = settings.accountChoices[agent] ?? {};
+  return projectId in chosen ? chosen[projectId] : (settings.defaultAccounts[agent] ?? null);
+}
+
+/** Where accounts sign a project's sessions in: in its containers, on this Mac as you, or nowhere
+ * (as another Mac user, or over SSH). */
+export type AccountPlace = "container" | "mac";
+
+export const accountPlace = (isolation: Isolation): AccountPlace | null =>
+  isContainer(isolation) ? "container" : isolation.kind === "none" ? "mac" : null;
 
 /** `folder`: the account's login, shared with the account's other projects. `token`: the
  * account's `claude setup-token` token. `session`: no account; sessions sign in themselves. */
@@ -329,19 +362,23 @@ export type FilesScope = "project" | "worktree";
 /** The secrets scope of a project's own secrets (see `secrets::project_scope`). */
 export const projectScope = (projectId: string) => `project:${projectId}`;
 
-/** The account a project's agents use: its own choice, else the default account. */
-export const accountOf = (settings: AgentSettings, projectId: string) =>
-  settings.projectAccounts[projectId] ?? settings.defaultAccount;
+/** The Claude Code account a project's sessions use. */
+export const claudeAccountOf = (settings: AgentSettings, projectId: string) => accountOf(settings, "claude", projectId);
 
-/** How a project's sessions sign in: its own choice, signing in themselves without an account. */
+/** How a project's Claude Code sessions sign in: its own choice, signing in themselves without an account. */
 export const signInOf = (settings: AgentSettings, projectId: string): AccountSignIn =>
-  accountOf(settings, projectId) ? (settings.projectSignIn[projectId] ?? "folder") : "session";
+  claudeAccountOf(settings, projectId) ? (settings.projectSignIn[projectId] ?? "folder") : "session";
+
+/** How a project's Claude sessions on the Mac sign in: with the account's token when the project
+ * picked it, else with the Mac's own login, which lives in the Keychain. */
+export const macSignInOf = (settings: AgentSettings, projectId: string): AccountSignIn =>
+  claudeAccountOf(settings, projectId) && settings.projectSignIn[projectId] === "token" ? "token" : "session";
 
 /** The account the project's agents use, when its isolation uses one: `null` without. */
 export function projectAccountId(project: Project, agents: AgentSettings, isolation: IsolationSettings): string | null {
   if (!isContainer(projectIsolation(project, isolation.default))) return null;
   if (signInOf(agents, project.id) === "session") return null;
-  return accountOf(agents, project.id);
+  return claudeAccountOf(agents, project.id);
 }
 
 /** The project `worktree` (a path) belongs to: its main checkout or one of its worktrees. */
@@ -351,7 +388,7 @@ export const projectOfWorktree = (projects: Project[], worktree: string) =>
 /** The local projects that sign in with `accountId`'s login, sharing it. */
 export function loginSharers(settings: AgentSettings, projects: Project[], accountId: string | null): Project[] {
   return projects.filter(
-    (p) => !p.remote && accountOf(settings, p.id) === accountId && signInOf(settings, p.id) === "folder",
+    (p) => !p.remote && claudeAccountOf(settings, p.id) === accountId && signInOf(settings, p.id) === "folder",
   );
 }
 
@@ -365,17 +402,11 @@ export interface ProjectEnvironment {
   resources: Resources;
 }
 
-/** A Claude Code login of worki's own that projects can pick; its email is read after signing in. */
-export interface ClaudeAccount {
-  id: string;
-  email: string | null;
-  plan: string | null;
-  organization: string | null;
-  /** Who its login was last found to sign in as, when that isn't who it was signed in as. */
-  signedInAs?: string;
-}
-
-export type LoginEvent = { kind: "url"; url: string } | { kind: "output"; line: string };
+export type LoginEvent =
+  | { kind: "url"; url: string }
+  | { kind: "output"; line: string }
+  /** The code to enter on the sign-in page, for a sign-in that takes nothing back. */
+  | { kind: "code"; code: string };
 
 type ImageIsolation = Extract<Isolation, { image: string }>;
 
@@ -718,18 +749,18 @@ export const api = {
     channel.onmessage = onLog;
     return invoke<void>("isolation_build_image", { isolation, onLog: channel });
   },
-  /** A new account to sign in next; the first one becomes the default. */
-  addClaudeAccount: () => invoke<ClaudeAccount>("add_claude_account"),
+  /** A new account of `agent` to sign in next; the first one becomes its default. */
+  addAccount: (agent: AccountAgent) => invoke<AgentAccount>("add_account", { agent }),
   setDefaultAccount: (id: string) => invoke<void>("set_default_account", { id }),
-  /** Returns a warning when some of its projects' environments couldn't be removed. */
-  removeClaudeAccount: (id: string) => invoke<string | null>("remove_claude_account", { id }),
-  /** Runs `claude auth login` for the account; resolves once it's signed in. */
-  logInClaudeAccount: (id: string, onEvent: (event: LoginEvent) => void) => {
+  /** Returns warnings about environments that couldn't be cleaned up. */
+  removeAccount: (id: string) => invoke<string | null>("remove_account", { id }),
+  /** Signs the account in with its agent's own sign-in in a throwaway container, as sign-in `<id>`;
+   * resolves once it's signed in. */
+  logInAccount: (id: string, onEvent: (event: LoginEvent) => void) => {
     const channel = new Channel<LoginEvent>();
     channel.onmessage = onEvent;
-    return invoke<ClaudeAccount>("log_in_claude_account", { id, onEvent: channel });
+    return invoke<AgentAccount>("log_in_account", { id, onEvent: channel });
   },
-  /** Stores the token itself; it never reaches the UI. Its sign-in is `token:<id>`. */
   obtainAccountToken: (id: string, onEvent: (event: LoginEvent) => void) => {
     const channel = new Channel<LoginEvent>();
     channel.onmessage = onEvent;
@@ -738,11 +769,13 @@ export const api = {
   enterLoginCode: (id: string, code: string) => invoke<void>("enter_login_code", { id, code }),
   cancelLogin: (id: string) => invoke<void>("cancel_login", { id }),
   /** Each worktree's container or sandbox switches at its next session start while nothing runs in it. */
-  setProjectAccount: (projectId: string, accountId: string | null) =>
-    invoke<void>("set_project_account", { projectId, accountId }),
+  /** `useDefault`, else `accountId` (`null`: none). */
+  setProjectAccount: (projectId: string, agent: AccountAgent, useDefault: boolean, accountId: string | null) =>
+    invoke<void>("set_project_account", { projectId, agent, useDefault, accountId }),
   setProjectSignIn: (projectId: string, signIn: AccountSignIn) =>
     invoke<void>("set_project_sign_in", { projectId, signIn }),
-  projectClaudeDir: (projectId: string) => invoke<string>("project_claude_dir", { projectId }),
+  projectAgentDir: (projectId: string, agent: AccountAgent) =>
+    invoke<string>("project_agent_dir", { projectId, agent }),
   projectEnvironment: (projectId: string) => invoke<ProjectEnvironment>("project_environment", { projectId }),
   setProjectEnvironment: (projectId: string, environment: ProjectEnvironment) =>
     invoke<void>("set_project_environment", { projectId, environment }),

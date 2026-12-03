@@ -1,0 +1,32 @@
+# Architecture Decision Records
+
+The decisions worki is built on, as the code implements them. Read the ones that touch your
+change before you start. When code and an ADR disagree, fix one of them in the same change.
+
+[docs/design.md](../design.md) is the original draft. It is kept for history; where it conflicts
+with an ADR, the ADR wins.
+
+Format: Context → Decision → Consequences → **Don't break** (invariants a change must keep).
+Reference files and symbols, not line numbers. To change a decision, edit its ADR and say why
+under a "Changed" heading, or add a new ADR and mark the old one superseded.
+
+| # | Decision | One-line rule |
+|---|---|---|
+| [0001](0001-crate-layering.md) | Crate layering and service facade | Domain logic in `worki-core`, no Tauri there; `ProjectService` is the only entry point |
+| [0002](0002-pluggable-isolation-backends.md) | Pluggable isolation backends | Every process an agent runs goes through `Backend::launch`; callers never special-case a mechanism |
+| [0003](0003-user-isolation.md) | User Isolation (hidden macOS user + ACLs) | Group-based sudoers, own primary group, never the main checkout |
+| [0004](0004-container-isolation.md) | Container isolation (Docker, Podman, Apple, sbx) | Same-path mounts, `.git` config/hooks/pointers read-only, only `worki-*` touched |
+| [0005](0005-secrets.md) | Secrets | One Keychain vault item, scoped keys, values never in argv |
+| [0006](0006-git-and-github-via-cli.md) | Git and GitHub via CLI | All git through `Host`; `gh` for GitHub; push only with lease |
+| [0007](0007-remote-projects-over-ssh.md) | Remote projects over SSH | `Host::Ssh` for git, `Isolation::Ssh` for sessions, tmux keeps them alive |
+| [0008](0008-persistence.md) | Persistence | Two SQLite tables, JSON settings keys, append-only migrations, worktrees discovered |
+| [0009](0009-agent-status-in-band.md) | Agent status travels in-band | OSC markers through `$WORKI_TTY`; Claude hooks via `--settings`; no hook socket |
+| [0010](0010-pty-sessions-in-process.md) | PTY sessions live in the app | 4 MiB replay, raw-byte channel, restart = saved sessions + agent resume |
+| [0011](0011-chat-over-agent-protocols.md) | Chat over the agents' JSON protocols | One `ChatEvent` model, one `ChatProtocol` per agent, same launcher as terminals |
+| [0012](0012-claude-accounts.md) | Claude accounts | Own `CLAUDE_CONFIG_DIR` per project, only the login is shared, `/login` off |
+| [0013](0013-agents-inside-environments.md) | Agents installed inside environments | Installers into the user's home, trust pre-answered, `worki-agent` image |
+| [0014](0014-activities-and-tracing.md) | Activities and command tracing | Long work runs in `activity::track`; every command is traced, secrets redacted |
+| [0015](0015-frontend-ipc-and-state.md) | Frontend, IPC and state | `api.ts` is the only `invoke`; TanStack for backend state, zustand for UI; demo mocks |
+| [0016](0016-release-and-ci.md) | Release, versioning and CI | Tag = version in three files; fmt, clippy `-D warnings`, tests, typecheck |
+
+ADRs marked **work in progress** describe uncommitted code and may still change.

@@ -293,7 +293,8 @@ cargo test -p worki-isolation --test containers -- --ignored
 | `src-tauri` | Tauri app and IPC commands |
 | `ui` | React + Tailwind frontend |
 
-Design notes are in [docs/design.md](docs/design.md).
+Architecture decisions are in [docs/adr](docs/adr/README.md); the original design draft is
+[docs/design.md](docs/design.md).
 
 ## License
 

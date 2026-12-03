@@ -273,7 +273,7 @@ pub async fn sign_in_codex(
 }
 
 /// The link and one-time code in Codex's device-code sign-in output.
-fn device_code(output: &str) -> Option<(String, String)> {
+pub fn device_code(output: &str) -> Option<(String, String)> {
     let words: Vec<&str> = output.split_whitespace().collect();
     let url = words.iter().find(|w| w.starts_with("https://"))?;
     let code = words.iter().find(|w| {

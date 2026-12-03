@@ -1,0 +1,48 @@
+# 0011 — Chat over the agents' own JSON protocols
+
+Status: Accepted. The ACP/Antigravity part is **work in progress** (uncommitted `chat/acp.rs`).
+
+## Context
+
+A chat UI (Markdown, folded tool calls, permission buttons, visuals) is nicer than a terminal, but
+scraping a TUI is fragile. Agents ship machine protocols; use those, and keep the terminal as the
+alternative.
+
+## Decision
+
+- **Common model**: `ChatEvent` (`worki-pty/src/chat/mod.rs`), a tagged enum — Session, Options,
+  Commands, User, UserRead, TextDelta/Text, ToolCall/ToolResult (with `parent` for subagents),
+  Permission, PermissionResolved{elsewhere}, Notice, Status, BackgroundTasks, Suggestion,
+  TurnEnded, Exited. Each line is stamped with `at`.
+- **One `ChatProtocol` per agent**: a pure translator (lines in → events + stdin lines out). The
+  chat host (`chat/host.rs`) owns all I/O over pipes (no PTY), keeps the last 20 stderr lines for
+  `Exited.error`.
+- **Same launcher**: `chat_request` builds `LaunchRequest{interactive:false, stdin:true}` and goes
+  through `Backend::launch` ([0002](0002-pluggable-isolation-backends.md)).
+- **Claude**: `claude -p --input-format stream-json --output-format stream-json --verbose
+  --include-partial-messages --replay-user-messages --permission-prompt-tool stdio
+  --append-system-prompt … [--settings …]`. Permissions via `control_request can_use_tool`;
+  AskUserQuestion answers merged into `updatedInput`. Remote Control via a control message. Bypass
+  mode isn't offered in the chat. History on resume is parsed from the transcript in
+  `$CLAUDE_CONFIG_DIR/projects/*/<id>.jsonl`.
+- **Codex**: `codex app-server` (JSON-RPC, profile flags dropped on purpose). Sandbox is
+  `danger-full-access` when worki already confines the agent, else `workspace-write`. A message
+  during a turn becomes `turn/steer`. Thread id stored at `$CODEX_HOME/worki-sessions/<id>`, shared
+  with the terminal notify script.
+- **Antigravity (`agy`)**: ACP (`agy acp` + profile flags). Prompts are serialized (a second
+  `session/prompt` would cancel the first). worki can't choose the session id, so it records it in
+  `~/.gemini/antigravity-cli/worki-sessions/<id>`; `session/load` replays it.
+- **Attachments** are read by worki itself (text ≤ 512 KB, images ≤ 5 MB) so they reach agents in
+  any isolation. Images are kept out of replay history; events reference them by index
+  (`chat_image` command).
+- **Stop**: close stdin, kill after `STOP_GRACE` (3 s) — an immediate kill would only stop
+  `docker exec`/`sbx exec`, not the agent.
+
+## Don't break
+
+- Record `PermissionResolved` before sending the answer.
+- No image data in the replay history.
+- Never send a second ACP `session/prompt` while one runs.
+- Chat stop closes stdin first.
+- Status for chats comes from events: waiting = an open Permission; working = User/UserRead until
+  TurnEnded/Exited.

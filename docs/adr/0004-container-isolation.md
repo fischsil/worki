@@ -1,0 +1,54 @@
+# 0004 — Container isolation (Docker, Podman, Apple containers, sbx)
+
+Status: Accepted
+
+## Context
+
+A VM/container boundary gives Linux toolchains and a real kernel/filesystem split. Four engines
+share one implementation (`worki-isolation/src/container.rs`): Docker, Podman, Apple `container`,
+and Docker Sandboxes (`sbx`, microVMs). The sbx spike is recorded in
+[docs/plans/docker-sandbox-isolation.md](../plans/docker-sandbox-isolation.md).
+
+## Decision
+
+- **One environment per worktree**, created lazily in `grant_access`. Name:
+  `worki-<slug≤30>-<fnv1a(worktree path) & 0xffffff>`.
+  - Docker/Podman/Apple: `run -d … sleep infinity`, label `worki.workdir=<worktree>`.
+  - sbx: `create … shell <mounts>` (always the `shell` kit; agents are installed on first use,
+    because sbx's agent kits' proxy would override the account login), then `exec name true`.
+- **Same-path mounts**: everything is mounted at its host path, so git worktree pointers and paths
+  in agent output match the host.
+- **`.git` layering for a linked worktree** (order is load-bearing, covered by a test):
+  1. worktree rw; 2. `.git` ro; 3. rw on top: `.git/{objects,refs,logs}` and the worktree's admin
+  dir; 4. ro pinned on top: `<wt>/.git`, `admin/gitdir`, `admin/commondir`.
+  For the main checkout, `.git` stays writable but `hooks`, `info`, `modules`, `worktrees` and
+  `config` are ro (pre-created so the agent can't create them).
+  Apple `container` can't mount a ro file over a rw folder, so it gets pinned copies under
+  `<data>/apple-pins/<name>`. Missing mount sources are re-created before start (git deletes
+  `.git/worktrees` with the last linked worktree).
+- **Launch**: `<engine> exec [-it|-i] -w <cwd> -e IS_SANDBOX=1 -e KEY… <name> bash -l[c] <cmd>`.
+  Values stay in the CLI's own environment (`-e KEY` without value). `IS_SANDBOX=1` lets Claude
+  Code skip permission prompts as root. Engines are found in `/opt/homebrew/bin`, `/usr/local/bin`,
+  then the login-shell PATH.
+- **Drift**: path-only env set at create (agent folders such as `CLAUDE_CONFIG_DIR`/`CODEX_HOME`, login dirs, `WORKI_PROJECT_DIR`,
+  `WORKI_RESOURCES`) is read back (`made_with`) and compared with `MadeWith::of(ws)`; a mismatch is
+  handled per `Outdated` ([0002](0002-pluggable-isolation-backends.md)).
+- **Lifecycle**: environments keep running when worki quits unless `stop_on_quit`
+  (`shutdown` → `stop`). Removing a worktree calls `release` (+ `release_everywhere` across running
+  engines); removing a project calls `forget_project` for everything under its repo/worktree root.
+- **Snapshots**: sbx `template save`, others `commit`; the result becomes the isolation's
+  image/template for new worktrees. An optional cleanup script runs before saving.
+- **Shared project folder** (opt-in): `projects/<slug>/shared` mounted at `/worki/project`
+  (`$WORKI_PROJECT_DIR`).
+- **Resources**: `--cpus`, `-m Ng`; project overrides global; Apple defaults to 4 GB.
+- **Image**: `worki-agent.Containerfile` (Alpine, git, gh, ripgrep, Claude binary verified against
+  the release manifest's sha256), tagged `worki-agent:1`.
+- Throwaway sign-in containers are named `worki_account-<pid>-<n>` and removed on drop.
+
+## Don't break
+
+- Only environments named `worki-` (and `worki_account-` throwaways) are ever listed, stopped or
+  removed. Everything else belongs to the user.
+- `.git` config, hooks and pointer files stay read-only inside; keep the mount order and its test.
+- Mount at the same path.
+- Secret values never in argv.

@@ -236,11 +236,30 @@ export function SharedBadge({ children }: { children: ReactNode }) {
   );
 }
 
-/** Related settings under a small heading. */
-export function Group({ title, children }: { title: string; children: ReactNode }) {
+/** Related settings under a small heading; `boxed` sets them apart from the page's other groups. */
+export function Group({ title, boxed, children }: { title: string; boxed?: boolean; children: ReactNode }) {
   return (
-    <div className="flex flex-col gap-3">
-      <h3 className="text-[11px] font-semibold tracking-wide text-faint uppercase">{title}</h3>
+    <div className={clsx("flex flex-col gap-3", boxed && "rounded-lg border border-line p-4")}>
+      <h3
+        className={clsx(
+          boxed ? "text-[13px] font-semibold text-fg" : "text-[11px] font-semibold tracking-wide text-faint uppercase",
+        )}
+      >
+        {title}
+      </h3>
+      {children}
+    </div>
+  );
+}
+
+/** A list in a bordered card under a header row with its title and an action, such as adding to it. */
+export function ListCard({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+  return (
+    <div className="flex flex-col divide-y divide-line rounded-lg border border-line">
+      <div className="flex h-11 items-center justify-between gap-3 px-3">
+        <h3 className="text-[13px] font-semibold text-fg">{title}</h3>
+        {action}
+      </div>
       {children}
     </div>
   );

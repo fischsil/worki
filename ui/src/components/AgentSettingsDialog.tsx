@@ -16,9 +16,9 @@ import { useUi } from "../lib/store";
 import { ClaudeSettingsDialog } from "./ClaudeSettingsDialog";
 import { Button, Checkbox, DefaultMark, Dialog, ErrorText, Field, Group, IconButton, Input, NestedDialog } from "./ui";
 
-const BUILT_IN = ["claude", "codex"];
+const BUILT_IN = ["claude", "codex", "agy"];
 
-/** Claude Code and Codex are always there; other agents are added below them. Saved as you change it. */
+/** Claude Code, Codex and Antigravity are always there; other agents are added below them. Saved as you change it. */
 export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSettings; onClose: () => void }) {
   const qc = useQueryClient();
   const { profiles, setProfiles, defaultId, setDefaultId, error, setError } = useSavedProfiles(settings);
@@ -27,6 +27,7 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
 
   const claude = profiles.find((p) => p.id === "claude");
   const codex = profiles.find((p) => p.id === "codex");
+  const antigravity = profiles.find((p) => p.id === "agy");
   const others = profiles.filter((p) => !BUILT_IN.includes(p.id));
 
   const update = (agent: AgentProfile) =>
@@ -54,7 +55,7 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
         <OpenAs />
       </Group>
 
-      <Group title="Claude Code and Codex">
+      <Group title="Built in">
         {claude && (
           <AgentBox title="Claude Code" isDefault={claude.id === defaultId} aside={defaultMark(claude)}>
             <CommandField agent={claude} placeholder="claude --model opus" onChange={setCommand(claude)} />
@@ -83,6 +84,16 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
             <Yolo agent={codex} onChange={setCommand(codex)} />
           </AgentBox>
         )}
+        {antigravity && (
+          <AgentBox title="Antigravity" isDefault={antigravity.id === defaultId} aside={defaultMark(antigravity)}>
+            <CommandField agent={antigravity} placeholder="agy --sandbox" onChange={setCommand(antigravity)} />
+            <Yolo agent={antigravity} onChange={setCommand(antigravity)} />
+            <span className="text-[13px] leading-relaxed text-faint">
+              Google's agent CLI. On this Mac it signs in with your Google account (run <code>agy</code> once in a
+              terminal); in containers with an Antigravity account or a GEMINI_API_KEY secret.
+            </span>
+          </AgentBox>
+        )}
       </Group>
 
       <Group title="Other agents">
@@ -107,7 +118,7 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
           </div>
         ) : (
           <p className="-mt-1 text-[13px] leading-relaxed text-faint">
-            Any command-line agent, such as Aider or Gemini CLI.
+            Any command-line agent, such as Aider.
           </p>
         )}
         <Button
@@ -178,7 +189,7 @@ function OpenAs() {
   ] as const;
   return (
     <Field
-      label="Claude Code and Codex open as"
+      label="Agents that can chat open as"
       hint="The + menu offers both."
     >
       <div className="flex w-fit rounded-md border border-line p-0.5">

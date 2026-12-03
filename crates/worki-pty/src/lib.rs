@@ -13,7 +13,7 @@ pub use activity::{Account, Activity, AgentState, ModelUsage, RemoteControl};
 use activity::{Scanner, Signal, Tracker};
 use anyhow::{anyhow, Context, Result};
 use chat::Chat;
-pub use chat::ChatSpec;
+pub use chat::{ChatSpec, OnConversation};
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use serde::Serialize;
 

@@ -35,17 +35,25 @@ let agentSettings = {
   profiles: [
     { id: "claude", name: "Claude Code", command: "claude", install: null },
     { id: "codex", name: "Codex", command: "codex", install: null },
+    { id: "agy", name: "Antigravity", command: "agy", install: null },
   ],
   defaultProfile: "claude",
   secrets: { global: ["GH_TOKEN"], "project:acme-web": ["STRIPE_TEST_KEY"] } as Record<string, string[]>,
   remoteControl: false,
   claudeSettings: DEFAULT_CLAUDE_SETTINGS,
   accounts: [
-    { id: "work", email: "dev@acme.com", plan: "max", organization: "Acme" },
-    { id: "side", email: "me@example.com", plan: "pro", organization: null },
-  ] as { id: string; email: string | null; plan: string | null; organization: string | null }[],
-  projectAccounts: { "acme-web": "side" } as Record<string, string>,
-  defaultAccount: "work" as string | null,
+    { id: "work", agent: "claude", email: "dev@acme.com", plan: "max", organization: "Acme" },
+    { id: "side", agent: "claude", email: "me@example.com", plan: "pro", organization: null },
+    { id: "c-work", agent: "codex", email: "dev@acme.com" },
+  ] as {
+    id: string;
+    agent: "claude" | "codex" | "agy";
+    email: string | null;
+    plan?: string | null;
+    organization?: string | null;
+  }[],
+  defaultAccounts: { claude: "work", codex: "c-work" } as Record<string, string>,
+  accountChoices: { claude: { "acme-web": "side" } } as Record<string, Record<string, string | null>>,
   projectSignIn: {} as Record<string, "folder" | "token">,
 };
 const accountTokens = new Set<string>();
@@ -482,15 +490,24 @@ function handle(cmd: string, args: Record<string, any>): unknown {
     case "set_claude_settings":
       agentSettings = { ...agentSettings, claudeSettings: args.settings };
       return null;
-    case "add_claude_account": {
-      const account = { id: crypto.randomUUID(), email: null, plan: null, organization: null };
-      agentSettings = { ...agentSettings, accounts: [...agentSettings.accounts, account] };
+    case "add_account": {
+      const account = { id: crypto.randomUUID(), agent: args.agent, email: null };
+      agentSettings = {
+        ...agentSettings,
+        accounts: [...agentSettings.accounts, account],
+        defaultAccounts: { [args.agent]: account.id, ...agentSettings.defaultAccounts },
+      };
       return account;
     }
-    case "set_default_account":
-      agentSettings = { ...agentSettings, defaultAccount: args.id };
+    case "set_default_account": {
+      const account = agentSettings.accounts.find((a) => a.id === args.id)!;
+      agentSettings = {
+        ...agentSettings,
+        defaultAccounts: { ...agentSettings.defaultAccounts, [account.agent]: account.id },
+      };
       return null;
-    case "remove_claude_account":
+    }
+    case "remove_account":
       agentSettings = { ...agentSettings, accounts: agentSettings.accounts.filter((a) => a.id !== args.id) };
       return null;
     case "obtain_account_token":
@@ -504,31 +521,45 @@ function handle(cmd: string, args: Record<string, any>): unknown {
           resolve(null);
         };
       });
-    case "log_in_claude_account":
-      setTimeout(
-        () => args.onEvent.onmessage?.({ kind: "url", url: "https://claude.ai/oauth/authorize?code=true" }),
-        800,
-      );
+    case "log_in_account": {
+      const agent = agentSettings.accounts.find((a) => a.id === args.id)?.agent;
+      const url = {
+        claude: "https://claude.ai/oauth/authorize?code=true",
+        codex: "https://auth.openai.com/codex/device",
+        agy: "https://accounts.google.com/o/oauth2/v2/auth",
+      }[agent ?? "claude"];
+      setTimeout(() => {
+        args.onEvent.onmessage?.({ kind: "url", url });
+        if (agent === "codex") args.onEvent.onmessage?.({ kind: "code", code: "AB12-CD34Z" });
+      }, 800);
       return new Promise((resolve) => {
         finishLogin = () => {
-          const signedIn = { email: "new@example.com", plan: "max", organization: null };
+          const signedIn =
+            agent === "claude"
+              ? { email: "new@example.com", plan: "max", organization: null }
+              : { email: "new@example.com" };
           agentSettings = {
             ...agentSettings,
             accounts: agentSettings.accounts.map((a) => (a.id === args.id ? { ...a, ...signedIn } : a)),
           };
           resolve(agentSettings.accounts.find((a) => a.id === args.id));
         };
+        if (agent === "codex") setTimeout(() => finishLogin?.(), 6000);
       });
+    }
     case "enter_login_code":
       setTimeout(() => finishLogin?.(), 1000);
       return null;
     case "cancel_login":
       return null;
     case "set_project_account": {
-      const projectAccounts = { ...agentSettings.projectAccounts };
-      if (args.accountId) projectAccounts[args.projectId] = args.accountId;
-      else delete projectAccounts[args.projectId];
-      agentSettings = { ...agentSettings, projectAccounts };
+      const chosen = { ...(agentSettings.accountChoices[args.agent] ?? {}) };
+      if (args.useDefault) delete chosen[args.projectId];
+      else chosen[args.projectId] = args.accountId;
+      agentSettings = {
+        ...agentSettings,
+        accountChoices: { ...agentSettings.accountChoices, [args.agent]: chosen },
+      };
       return null;
     }
     case "set_project_sign_in": {
@@ -537,8 +568,8 @@ function handle(cmd: string, args: Record<string, any>): unknown {
       agentSettings = { ...agentSettings, projectSignIn };
       return null;
     }
-    case "project_claude_dir":
-      return `/Users/dev/Library/Application Support/worki/projects/${args.projectId}/claude`;
+    case "project_agent_dir":
+      return `/Users/dev/Library/Application Support/worki/projects/${args.projectId}/${args.agent}`;
     case "project_environment":
       return projectEnvironments[args.projectId] ?? { sharedFolder: false, claudeFiles: "project" };
     case "set_project_environment":

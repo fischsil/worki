@@ -1,0 +1,30 @@
+# worki
+
+macOS Tauri 2 app (Rust + React) that runs coding agents in git worktrees, each in an isolated
+environment.
+
+## Architecture
+
+Read [docs/adr/README.md](docs/adr/README.md) before changing anything; open the ADRs your change
+touches. They override [docs/design.md](docs/design.md), which is a historical draft. If you change
+a decision, update its ADR in the same change.
+
+Rules that are easiest to break:
+
+- Secret values never go in argv or traced command lines (ADR 0005).
+- All git goes through `Host` (`GIT_OPTIONAL_LOCKS=0`); never shell out to git directly (ADR 0006).
+- Agent processes only start via `Backend::launch`; no per-mechanism special cases in callers (ADR 0002).
+- `.git` config, hooks and pointer files are never writable by an agent (ADR 0003, 0004).
+- worki only touches containers/sandboxes named `worki-*` (ADR 0004).
+- Claude settings are injected with `--settings`; never write the user's settings files (ADR 0009).
+- SQLite migrations are append-only; worktrees are discovered, not stored (ADR 0008).
+- `ui/src/lib/api.ts` is the only `invoke` site; new commands need a demo mock (ADR 0015).
+
+## Checks
+
+```bash
+cargo fmt --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+pnpm typecheck
+```

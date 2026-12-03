@@ -40,6 +40,7 @@ fn spawn(host: &SessionHost, dir: &std::path::Path, id: &str, protocol: CodexPro
         cwd: None,
         protocol: Box::new(protocol),
         history: Vec::new(),
+        on_conversation: None,
     })
     .unwrap();
 }

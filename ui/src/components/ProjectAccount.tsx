@@ -4,75 +4,81 @@ import { KeyRound } from "lucide-react";
 import { useState } from "react";
 
 import {
+  accountsOf,
   type AccountSignIn,
   api,
   errorMessage,
+  type AccountPlace,
   type FilesScope,
   type Isolation,
-  accountOf,
-  isContainer,
+  claudeAccountOf,
+  accountPlace,
   loginSharers,
+  macSignInOf,
   signInOf,
 } from "../lib/api";
 import {
   keys,
   useAgentSettings,
+  useSaveAgentSettings,
   useProjectEnvironment,
   useProjects,
   useUpdateProjectEnvironment,
 } from "../lib/queries";
-import { ClaudeSignInDialog } from "./ClaudeAccounts";
+import { ACCOUNT_AGENTS, AccountSelect, ProjectAgentAccount, SignInDialog } from "./Accounts";
 import { Button, ErrorText, Field, Group, Input, Select, SharedBadge } from "./ui";
 
-/** How the project's Claude Code sessions sign in: with one of the accounts added under Accounts
- * in the settings, or by themselves; and where their Claude Code files live. */
-export function ProjectAccount({ projectId, isolation }: { projectId: string; isolation: Isolation }) {
-  const qc = useQueryClient();
-  const { data: settings } = useAgentSettings();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const accounts = settings?.accounts ?? [];
-  const current = settings?.projectAccounts[projectId] ?? "";
-  const signIn: AccountSignIn = settings ? signInOf(settings, projectId) : "session";
-  const label = (email: string | null | undefined) => email ?? "not signed in";
-  const fallback = accounts.find((a) => a.id === settings?.defaultAccount);
-  const accountId = settings ? accountOf(settings, projectId) : null;
-  const { data: projects = [] } = useProjects();
-  const others = settings ? loginSharers(settings, projects, accountId).filter((p) => p.id !== projectId) : [];
-
-  async function save(change: () => Promise<void>) {
-    setBusy(true);
-    setError(null);
-    try {
-      await change();
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-      await qc.invalidateQueries({ queryKey: keys.agentSettings });
-    }
-  }
-
-  if (!isContainer(isolation)) {
+/** How the project's agents sign in, with the accounts added under Accounts in the settings. */
+export function ProjectAccounts({ projectId, isolation }: { projectId: string; isolation: Isolation }) {
+  const place = accountPlace(isolation);
+  if (!place) {
     return (
       <p className="text-[13px] leading-relaxed text-faint">
-        Only Docker (sbx), Docker, Podman and Apple container sessions use these; this project's sign in the way its isolation does.
+        Agents in this project sign in the way its isolation does: accounts are for containers, sandboxes and sessions
+        that run as you on this Mac.
       </p>
     );
   }
+  return (
+    <>
+      <ProjectAccount projectId={projectId} place={place} />
+      {place === "container" &&
+        ACCOUNT_AGENTS.filter(({ agent }) => agent !== "claude").map(({ agent }) => (
+          <ProjectAgentAccount key={agent} projectId={projectId} agent={agent} />
+        ))}
+      {place === "container" && <AgentFilesScope projectId={projectId} />}
+    </>
+  );
+}
+
+/** How the project's Claude Code sessions sign in: with one of the accounts, or by themselves. */
+function ProjectAccount({ projectId, place }: { projectId: string; place: AccountPlace }) {
+  const { data: settings } = useAgentSettings();
+  const { busy, error, save } = useSaveAgentSettings();
+  const accounts = accountsOf(settings, "claude");
+  const onMac = place === "mac";
+  const signIn: AccountSignIn = !settings
+    ? "session"
+    : onMac
+      ? macSignInOf(settings, projectId)
+      : signInOf(settings, projectId);
+  const accountId = settings ? claudeAccountOf(settings, projectId) : null;
+  const { data: projects = [] } = useProjects();
+  const others = settings ? loginSharers(settings, projects, accountId).filter((p) => p.id !== projectId) : [];
 
   const hints: Record<AccountSignIn, string> = {
     folder:
       "Sessions use the account's login, which renews itself. Projects on this account share the login and nothing else: each keeps its own Claude Code folder. Since a sign-in would switch them all, /login and /logout are off in these sessions; sign in again under Settings › Accounts.",
     token:
       "Sessions sign in with the account's token, which the account's other token projects use too, and share no files with them.",
-    session:
-      "Each worktree's sessions sign in themselves with /login. The login stays with that worktree's sandbox or container and is shared with nothing, not even the project's other worktrees.",
+    session: onMac
+      ? "Sessions use the login Claude Code has on this Mac, as when you run claude in a terminal."
+      : "Each worktree's sessions sign in themselves with /login. The login stays with that worktree, together with its own Claude Code files, and is shared with nothing, not even the project's other worktrees.",
   };
 
   return (
     <>
-      <Group title="Sign-in">
+      <Group title="Claude Code" boxed>
         <Field
           label={
             <>
@@ -99,43 +105,36 @@ export function ProjectAccount({ projectId, isolation }: { projectId: string; is
             disabled={busy}
             onChange={(e) => save(() => api.setProjectSignIn(projectId, e.target.value as AccountSignIn))}
           >
-            <option value="folder" disabled={!accounts.length}>
-              An account's login (login folder shared with its other projects)
-            </option>
+            {onMac ? (
+              <option value="session">This Mac's own login</option>
+            ) : (
+              <option value="folder" disabled={!accounts.length}>
+                An account's login (login folder shared with its other projects)
+              </option>
+            )}
             <option value="token" disabled={!accounts.length}>
               An account's sign-in token (token shared with its other projects)
             </option>
-            <option value="session">Sign in inside each worktree (nothing shared)</option>
+            {!onMac && <option value="session">Sign in inside each worktree (nothing shared)</option>}
           </Select>
         </Field>
         {signIn !== "session" && (
           <Field
             label="Account"
-            hint="A worktree's container switches over at its next session start while no agent runs in it."
+            hint={
+              onMac
+                ? "Sessions switch over when they next start."
+                : "A worktree's container switches over at its next session start while no agent runs in it."
+            }
           >
-            <Select
-              className="h-8 text-[13px]"
-              value={current}
-              disabled={busy}
-              onChange={(e) => save(() => api.setProjectAccount(projectId, e.target.value || null))}
-            >
-              <option value="">{`Default (${label(fallback?.email)})`}</option>
-              {accounts.map((a) => (
-                <option key={a.id} value={a.id}>
-                  {label(a.email)}
-                </option>
-              ))}
-            </Select>
+            <AccountSelect projectId={projectId} agent="claude" disabled={busy} onChange={save} />
           </Field>
         )}
         {signIn === "token" && accountId && (
           <AccountToken accountId={accountId} email={accounts.find((a) => a.id === accountId)?.email ?? null} />
         )}
+        <ErrorText>{error}</ErrorText>
       </Group>
-      <Group title="Files">
-        <ClaudeFilesScope projectId={projectId} signIn={signIn} />
-      </Group>
-      <ErrorText>{error}</ErrorText>
     </>
   );
 }
@@ -196,9 +195,10 @@ function AccountToken({ accountId, email }: { accountId: string; email: string |
       )}
       <ErrorText>{error}</ErrorText>
       {getting && (
-        <ClaudeSignInDialog
+        <SignInDialog
           title={`Get a sign-in token${email ? ` for ${email}` : ""}`}
           flowId={`token:${accountId}`}
+          starting="Starting Claude Code in a container…"
           start={(onEvent) => api.obtainAccountToken(accountId, onEvent)}
           onClose={() => {
             setGetting(false);
@@ -210,52 +210,49 @@ function AccountToken({ accountId, email }: { accountId: string; email: string |
   );
 }
 
-function ClaudeFilesScope({ projectId, signIn }: { projectId: string; signIn: AccountSignIn }) {
+/** Where the project's agents keep their files in containers and sandboxes. */
+function AgentFilesScope({ projectId }: { projectId: string }) {
   const { data: environment } = useProjectEnvironment(projectId);
   const update = useUpdateProjectEnvironment(projectId);
   if (!environment) return null;
-  if (signIn === "session") {
-    return (
-      <p className="text-[13px] leading-relaxed text-faint">
-        Each worktree keeps its own settings, CLAUDE.md, skills, history and memory, together with its login. Its
-        folder starts as a copy of the project's settings, without any login.
-      </p>
-    );
-  }
+  const shared = environment.claudeFiles === "project";
 
   return (
-    <Field
-      label={
-        <>
-          Settings, CLAUDE.md, skills, history and memory
-          {environment.claudeFiles === "project" && <SharedBadge>Shared by all worktrees in this project</SharedBadge>}
-        </>
-      }
-      hint={
-        <>
-          {environment.claudeFiles === "project"
-            ? "All the project's worktrees use the same, "
-            : "Each worktree gets its own, starting as a copy of the project's, "}
-          <button
-            type="button"
-            className="text-accent hover:underline"
-            onClick={() => api.projectClaudeDir(projectId).then(revealItemInDir)}
-          >
-            kept by worki
-          </button>
-          . No other project sees them.
-        </>
-      }
-    >
-      <Select
-        className="h-8 text-[13px]"
-        value={environment.claudeFiles}
-        onChange={(e) => update.mutate({ claudeFiles: e.target.value as FilesScope })}
+    <Group title="Agent files" boxed>
+      <Field
+        label={
+          <>
+            Settings, history and memory of each agent
+            {shared && <SharedBadge>Shared by all worktrees in this project</SharedBadge>}
+          </>
+        }
+        hint={
+          <>
+            {shared
+              ? "All the project's worktrees use the same, "
+              : "Each worktree gets its own (Claude Code's starts as a copy of the project's), "}
+            <button
+              type="button"
+              className="text-accent hover:underline"
+              onClick={() => api.projectAgentDir(projectId, "claude").then(revealItemInDir)}
+            >
+              kept by worki
+            </button>
+            . No other project sees them. They link to the login of the account the project uses; an agent without
+            one keeps its files and login to each worktree.
+          </>
+        }
       >
-        <option value="project">Shared by all worktrees in this project</option>
-        <option value="worktree">Separate for each worktree</option>
-      </Select>
-      <ErrorText>{update.error && errorMessage(update.error)}</ErrorText>
-    </Field>
+        <Select
+          className="h-8 text-[13px]"
+          value={environment.claudeFiles}
+          onChange={(e) => update.mutate({ claudeFiles: e.target.value as FilesScope })}
+        >
+          <option value="project">Shared by all worktrees in this project</option>
+          <option value="worktree">Separate for each worktree</option>
+        </Select>
+        <ErrorText>{update.error && errorMessage(update.error)}</ErrorText>
+      </Field>
+    </Group>
   );
 }

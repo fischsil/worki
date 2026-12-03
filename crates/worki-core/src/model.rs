@@ -405,6 +405,9 @@ impl AgentProfile {
 /// The Codex install command worki 0.2.8 and earlier saved into profiles.
 const OLD_CODEX_INSTALLER: &str = r#"npm install -g --prefix "$HOME/.local" @openai/codex"#;
 
+/// Antigravity CLI is one native binary, from Google's release manifest.
+const ANTIGRAVITY_INSTALLER: &str = include_str!("agy-install.sh");
+
 /// Install commands for agents worki knows. They run as the isolated user, so they must not need
 /// root and should install into that user's home (`~/.local/bin` is on its PATH).
 fn known_installer(executable: &str) -> Option<&'static str> {
@@ -413,6 +416,7 @@ fn known_installer(executable: &str) -> Option<&'static str> {
         "codex" => {
             Some("curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh")
         }
+        "agy" => Some(ANTIGRAVITY_INSTALLER),
         _ => None,
     }
 }
@@ -439,18 +443,25 @@ pub struct AgentSettings {
     /// shown when a session signs in with one, since Claude Code can't tell whose account it is.
     #[serde(default)]
     pub token_names: BTreeMap<String, String>,
-    /// Claude Code logins of worki's own, each in its folder (`paths::account_dir`).
+    /// Logins of worki's own for agents in [`worki_isolation::AGENT_LOGINS`], each in its folder
+    /// (`paths::account_dir`).
     #[serde(default)]
-    pub accounts: Vec<ClaudeAccount>,
-    /// The account a project's agents use, by project id, where it isn't the default account.
+    pub accounts: Vec<Account>,
+    /// The account each agent's projects use unless they pick another, by agent.
     #[serde(default)]
-    pub project_accounts: BTreeMap<String, String>,
+    pub default_accounts: BTreeMap<String, String>,
+    /// By agent, then project id: the account the project picked, or `None` for none.
     #[serde(default)]
-    pub default_account: Option<String>,
-    /// How a project's sessions sign in to its account, by project id, where it isn't
+    pub account_choices: BTreeMap<String, BTreeMap<String, Option<String>>>,
+    /// How a project's Claude Code sessions sign in to its account, by project id, where it isn't
     /// [`AccountSignIn::Folder`].
     #[serde(default)]
     pub project_sign_in: BTreeMap<String, AccountSignIn>,
+    /// Claude Code's account choices as worki 0.6 saved them, moved to the fields above on load.
+    #[serde(default, rename = "projectAccounts", skip_serializing)]
+    legacy_project_accounts: BTreeMap<String, String>,
+    #[serde(default, rename = "defaultAccount", skip_serializing)]
+    legacy_default_account: Option<String>,
 }
 
 /// What a project's containers and sandboxes get besides its worktree.
@@ -492,22 +503,46 @@ pub enum AccountSignIn {
     Session,
 }
 
-/// A Claude Code login projects can pick. Who it signs in as is read from the folder with
-/// `claude auth status` after signing in; it has no email until then.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+/// An agent's login projects can pick. Who it signs in as is read from the login after signing
+/// in; it has no email until then.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
-pub struct ClaudeAccount {
+pub struct Account {
     pub id: String,
+    /// The agent's executable. Accounts from before other agents had them are Claude Code's.
+    #[serde(default = "claude")]
+    pub agent: String,
     #[serde(default)]
     pub email: Option<String>,
-    #[serde(default)]
+    /// Claude Code's plan and organization.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<String>,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub organization: Option<String>,
     /// Who its login was last found to sign in as, when that isn't who it was signed in as
     /// through worki: something replaced the login since.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub signed_in_as: Option<String>,
+}
+
+fn claude() -> String {
+    CLAUDE.to_owned()
+}
+
+/// Claude Code's executable, which names its accounts' agent.
+pub const CLAUDE: &str = "claude";
+
+impl Account {
+    pub fn new(agent: &str) -> Self {
+        Self {
+            id: uuid::Uuid::new_v4().simple().to_string()[..12].to_owned(),
+            agent: agent.to_owned(),
+            email: None,
+            plan: None,
+            organization: None,
+            signed_in_as: None,
+        }
+    }
 }
 
 pub type JsonObject = serde_json::Map<String, serde_json::Value>;
@@ -554,6 +589,7 @@ impl Default for AgentSettings {
             profiles: vec![
                 profile("claude", "Claude Code", "claude"),
                 profile("codex", "Codex", "codex"),
+                profile("agy", "Antigravity", "agy"),
             ],
             default_profile: Some("claude".into()),
             secrets: BTreeMap::new(),
@@ -561,14 +597,29 @@ impl Default for AgentSettings {
             claude_settings: default_claude_settings(),
             token_names: BTreeMap::new(),
             accounts: Vec::new(),
-            project_accounts: BTreeMap::new(),
-            default_account: None,
+            default_accounts: BTreeMap::new(),
+            account_choices: BTreeMap::new(),
             project_sign_in: BTreeMap::new(),
+            legacy_project_accounts: BTreeMap::new(),
+            legacy_default_account: None,
         }
     }
 }
 
+/// Built-in agents worki no longer has. Agents you add get random ids, so these ids are only ever
+/// the built-ins'.
+const RETIRED_BUILT_INS: &[&str] = &["gemini"];
+
 impl AgentSettings {
+    /// The install command of the agent profile that runs `executable`, if it has one.
+    pub fn installer_of(&self, executable: &str) -> Option<String> {
+        self.profiles
+            .iter()
+            .find(|p| p.executable() == Some(executable))
+            .and_then(|p| p.install.clone())
+            .filter(|s| !s.trim().is_empty())
+    }
+
     pub fn secret_names(&self, scope: &str) -> &[String] {
         self.secrets
             .get(scope)
@@ -576,22 +627,61 @@ impl AgentSettings {
             .unwrap_or_default()
     }
 
-    /// The account a project's agents use: its own choice, else the default account.
-    pub fn account_of(&self, project_id: &str) -> Option<&String> {
-        self.project_accounts
-            .get(project_id)
-            .or(self.default_account.as_ref())
+    /// The account of `agent` a project uses: its own choice, else the agent's default.
+    pub fn account_of(&self, agent: &str, project_id: &str) -> Option<&String> {
+        match self
+            .account_choices
+            .get(agent)
+            .and_then(|projects| projects.get(project_id))
+        {
+            Some(chosen) => chosen.as_ref(),
+            None => self.default_accounts.get(agent),
+        }
     }
 
-    /// How a project's sessions sign in: its own choice, signing in themselves without an account.
+    /// The Claude Code account a project's sessions use.
+    pub fn claude_account_of(&self, project_id: &str) -> Option<&String> {
+        self.account_of(CLAUDE, project_id)
+    }
+
+    /// How a project's Claude Code sessions sign in: its own choice, signing in themselves
+    /// without an account.
     pub fn sign_in_of(&self, project_id: &str) -> AccountSignIn {
-        match self.account_of(project_id) {
+        match self.claude_account_of(project_id) {
             None => AccountSignIn::Session,
             Some(_) => self
                 .project_sign_in
                 .get(project_id)
                 .copied()
                 .unwrap_or_default(),
+        }
+    }
+
+    /// Moves Claude Code's account choices from where worki 0.6 kept them.
+    pub fn with_accounts_moved(mut self) -> Self {
+        if let Some(id) = self.legacy_default_account.take() {
+            self.default_accounts.entry(CLAUDE.to_owned()).or_insert(id);
+        }
+        let legacy = std::mem::take(&mut self.legacy_project_accounts);
+        let choices = self.account_choices.entry(CLAUDE.to_owned()).or_default();
+        for (project, id) in legacy {
+            choices.entry(project).or_insert(Some(id));
+        }
+        self.account_choices
+            .retain(|_, choices| !choices.is_empty());
+        self
+    }
+
+    /// How a project's Claude sessions on the Mac sign in: with the account's token when the
+    /// project picked it, else with the Mac's own login. The Mac keeps Claude Code's login in
+    /// the Keychain, which an account's login folder can't stand in for.
+    pub fn mac_sign_in_of(&self, project_id: &str) -> AccountSignIn {
+        match (
+            self.claude_account_of(project_id),
+            self.project_sign_in.get(project_id),
+        ) {
+            (Some(_), Some(AccountSignIn::Token)) => AccountSignIn::Token,
+            _ => AccountSignIn::Session,
         }
     }
 
@@ -640,13 +730,20 @@ impl AgentSettings {
     }
 
     /// Claude Code and Codex, which are always offered: added back in front when missing.
+    /// Adds the built-in agents a saved list lacks, each after the built-in before it.
     pub fn with_built_in_agents(mut self) -> Self {
-        let built_ins = Self::default().profiles;
-        let missing: Vec<AgentProfile> = built_ins
-            .into_iter()
-            .filter(|b| !self.profiles.iter().any(|p| p.id == b.id))
-            .collect();
-        self.profiles.splice(0..0, missing);
+        self.profiles
+            .retain(|p| !RETIRED_BUILT_INS.contains(&p.id.as_str()));
+        let mut at = 0;
+        for built_in in Self::default().profiles {
+            match self.profiles.iter().position(|p| p.id == built_in.id) {
+                Some(i) => at = i + 1,
+                None => {
+                    self.profiles.insert(at, built_in);
+                    at += 1;
+                }
+            }
+        }
         self
     }
 
@@ -700,9 +797,61 @@ mod tests {
     }
 
     #[test]
-    fn adds_missing_built_in_agents_in_front() {
+    fn projects_on_the_mac_keep_its_login_until_they_pick_an_account() {
+        let mut settings = AgentSettings {
+            default_accounts: [(CLAUDE.to_owned(), "claude".to_owned())].into(),
+            ..Default::default()
+        };
+        assert_eq!(settings.mac_sign_in_of("p"), AccountSignIn::Session);
+        settings
+            .project_sign_in
+            .insert("p".into(), AccountSignIn::Folder);
+        assert_eq!(settings.mac_sign_in_of("p"), AccountSignIn::Session);
+        settings
+            .project_sign_in
+            .insert("p".into(), AccountSignIn::Token);
+        assert_eq!(settings.mac_sign_in_of("p"), AccountSignIn::Token);
+        settings.default_accounts.clear();
+        assert_eq!(settings.mac_sign_in_of("p"), AccountSignIn::Session);
+    }
+
+    #[test]
+    fn moves_claude_accounts_from_where_older_versions_kept_them() {
+        let old: AgentSettings = serde_json::from_str(
+            r#"{"profiles":[],"defaultProfile":null,
+                "accounts":[{"id":"a","email":"a@x.com","plan":"max"},{"id":"b"}],
+                "projectAccounts":{"p1":"b"},"defaultAccount":"a"}"#,
+        )
+        .unwrap();
+        let s = old.with_accounts_moved();
+        assert!(s.accounts.iter().all(|a| a.agent == CLAUDE));
+        assert_eq!(s.account_of(CLAUDE, "p1").map(String::as_str), Some("b"));
+        assert_eq!(s.account_of(CLAUDE, "p2").map(String::as_str), Some("a"));
+        assert_eq!(s.account_of("codex", "p1"), None);
+        let saved = serde_json::to_value(&s).unwrap();
+        assert!(saved.get("projectAccounts").is_none() && saved.get("defaultAccount").is_none());
+        let again: AgentSettings = serde_json::from_value(saved).unwrap();
+        assert_eq!(again.with_accounts_moved(), s);
+    }
+
+    #[test]
+    fn projects_can_pick_no_account_over_the_default() {
+        let mut s = AgentSettings {
+            default_accounts: [("codex".to_owned(), "c1".to_owned())].into(),
+            ..Default::default()
+        };
+        assert_eq!(s.account_of("codex", "p").map(String::as_str), Some("c1"));
+        s.account_choices
+            .entry("codex".into())
+            .or_default()
+            .insert("p".into(), None);
+        assert_eq!(s.account_of("codex", "p"), None);
+    }
+
+    #[test]
+    fn adds_missing_built_in_agents_next_to_the_others() {
         let saved: AgentSettings = serde_json::from_str(
-            r#"{"profiles":[{"id":"codex","name":"Codex","command":"codex --yolo"},{"id":"a","name":"Aider","command":"aider"}],"defaultProfile":"a"}"#,
+            r#"{"profiles":[{"id":"codex","name":"Codex","command":"codex --yolo"},{"id":"gemini","name":"Gemini CLI","command":"gemini"},{"id":"a","name":"Aider","command":"aider"}],"defaultProfile":"a"}"#,
         )
         .unwrap();
         let agents: Vec<_> = saved
@@ -716,6 +865,7 @@ mod tests {
             [
                 ("claude".into(), "claude".into()),
                 ("codex".into(), "codex --yolo".into()),
+                ("agy".into(), "agy".into()),
                 ("a".into(), "aider".into())
             ]
         );

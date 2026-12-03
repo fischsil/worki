@@ -7,8 +7,8 @@ use std::time::Duration;
 use serde::Serialize;
 use tauri::ipc::Channel;
 use tauri::State;
-use worki_core::{agents, paths, ClaudeAccount};
-use worki_isolation::account_launch;
+use worki_core::{agents, paths, Account, CLAUDE};
+use worki_isolation::{account_launch, agent_login_launch, AccountRun, AgentLogin};
 use worki_pty::{Captured, Exit, PtyInput};
 
 use crate::activity::{track, Scope};
@@ -80,11 +80,15 @@ pub enum LoginEvent {
     Output {
         line: String,
     },
+    /// The code to enter on the sign-in page, for a sign-in that takes nothing back.
+    Code {
+        code: String,
+    },
 }
 
 #[tauri::command]
-pub fn add_claude_account(state: State<'_, AppState>) -> CmdResult<ClaudeAccount> {
-    state.projects.add_account().map_err(err)
+pub fn add_account(state: State<'_, AppState>, agent: String) -> CmdResult<Account> {
+    state.projects.add_account(&agent).map_err(err)
 }
 
 #[tauri::command]
@@ -94,10 +98,7 @@ pub fn set_default_account(state: State<'_, AppState>, id: String) -> CmdResult<
 
 /// Returns warnings about environments that couldn't be cleaned up.
 #[tauri::command]
-pub async fn remove_claude_account(
-    state: State<'_, AppState>,
-    id: String,
-) -> CmdResult<Option<String>> {
+pub async fn remove_account(state: State<'_, AppState>, id: String) -> CmdResult<Option<String>> {
     let scope = Scope::default();
     let warnings = track(
         state.app.clone(),
@@ -112,30 +113,46 @@ pub async fn remove_claude_account(
     Ok((!warnings.is_empty()).then(|| warnings.join("\n")))
 }
 
-/// Signs the account in with `claude auth login` in a throwaway container: it sends the sign-in
-/// page's link, then waits for the code that page shows ([`enter_login_code`]).
+/// Signs the account in with its agent's own sign-in in a throwaway container, as sign-in `id`:
+/// it sends the sign-in page's link, then the code to enter there or waits for the code that
+/// page shows ([`enter_login_code`]).
 #[tauri::command]
-pub async fn log_in_claude_account(
+pub async fn log_in_account(
     state: State<'_, AppState>,
     logins: State<'_, Logins>,
     id: String,
     on_event: Channel<LoginEvent>,
-) -> CmdResult<ClaudeAccount> {
+) -> CmdResult<Account> {
     let account = state.projects.account(&id).map_err(err)?;
+    if account.agent == CLAUDE {
+        log_in_claude_account(&state, &logins, account, on_event).await
+    } else {
+        log_in_linked_account(&state, &logins, account, on_event).await
+    }
+}
+
+/// Signs a Claude Code account in with `claude auth login`.
+async fn log_in_claude_account(
+    state: &AppState,
+    logins: &Logins,
+    account: Account,
+    on_event: Channel<LoginEvent>,
+) -> CmdResult<Account> {
+    let id = account.id.clone();
     let scratch = throwaway_config("sign-in")?;
     let staged = throwaway_config("login")?;
-    let command = "claude auth login --claudeai";
+    let command = AgentLogin::of(CLAUDE)
+        .ok_or("Claude Code has no sign-in.")?
+        .sign_in;
     let (config, login) = (scratch.path().to_owned(), staged.path().to_owned());
-    run_sign_in(&logins, id, config, Some(login), command, on_event, |_| {
-        false
-    })
-    .await?;
+    let start = move || account_launch(&config, Some(&login), command, true);
+    run_sign_in(logins, id, command, start, on_event, |_| false).await?;
     state
         .projects
         .accept_sign_in(&account.id, scratch.path(), staged.path())
         .map_err(err)?;
     let account = state.projects.account(&account.id).map_err(err)?;
-    refresh(&state, account).await
+    refresh(state, account).await
 }
 
 /// A Claude Code config folder for one sign-in or check, deleted afterwards, so an account's
@@ -160,12 +177,12 @@ pub async fn obtain_account_token(
     on_event: Channel<LoginEvent>,
 ) -> CmdResult<()> {
     let scratch = throwaway_config("setup-token")?;
+    let (command, config) = ("claude setup-token", scratch.path().to_owned());
     let output = run_sign_in(
         &logins,
         format!("token:{id}"),
-        scratch.path().to_owned(),
-        None,
-        "claude setup-token",
+        command,
+        move || account_launch(&config, None, command, true),
         on_event,
         |line| line.contains("sk-ant-"),
     )
@@ -175,26 +192,25 @@ pub async fn obtain_account_token(
     worki_core::secrets::set_account_token(&id, token_name()?, Some(&token)).map_err(err)
 }
 
-/// Runs `command` in a throwaway container with `config` as Claude Code's folder and `login` as
-/// where it keeps the login, as sign-in `key`:
-/// sends the sign-in page's link, passes on output lines `hide` doesn't match, and takes the
-/// code the page shows ([`enter_login_code`]). Returns all the output.
+/// Runs the sign-in `command` that `start` launches, as sign-in `key`: sends the sign-in page's
+/// link, passes on output lines `hide` doesn't match, and takes the code the page shows
+/// ([`enter_login_code`]). Returns all the output.
 async fn run_sign_in(
     logins: &Logins,
     key: String,
-    config: std::path::PathBuf,
-    login: Option<std::path::PathBuf>,
     command: &'static str,
+    start: impl FnOnce() -> anyhow::Result<AccountRun> + Send + 'static,
     on_event: Channel<LoginEvent>,
     hide: fn(&str) -> bool,
 ) -> CmdResult<String> {
     let (_running, received) = logins.start(key);
     blocking(move || {
-        let run = account_launch(&config, login.as_deref(), command, true)?;
+        let run = start()?;
         let launch = &run.launch;
         let mut output = String::new();
         let mut pending = String::new();
         let mut sent_url = false;
+        let mut device_code = None;
         let spec = Captured {
             program: &launch.program,
             args: &launch.args,
@@ -208,13 +224,19 @@ async fn run_sign_in(
             output.push_str(&text);
             pending.push_str(&text);
             if !sent_url {
-                if let Some(url) = sign_in_url(&output) {
+                if let Some((url, code)) = device_sign_in(&output) {
+                    sent_url = true;
+                    on_event.send(LoginEvent::Url { url }).ok();
+                    on_event.send(LoginEvent::Code { code: code.clone() }).ok();
+                    device_code = Some(code);
+                } else if let Some(url) = sign_in_url(&output) {
                     sent_url = true;
                     on_event.send(LoginEvent::Url { url }).ok();
                 }
             }
             for line in agents::take_lines(&mut pending) {
-                if !line.contains("https://") && !hide(&line) {
+                let is_code = device_code.as_deref() == Some(line.trim());
+                if !line.contains("https://") && !is_code && !hide(&line) {
                     on_event.send(LoginEvent::Output { line }).ok();
                 }
             }
@@ -245,7 +267,7 @@ pub fn cancel_login(logins: State<'_, Logins>, id: String) {
     }
 }
 
-async fn refresh(state: &AppState, mut account: ClaudeAccount) -> CmdResult<ClaudeAccount> {
+async fn refresh(state: &AppState, mut account: Account) -> CmdResult<Account> {
     let account_dir = paths::account_dir(&account.id);
     let login_dir = agents::account_login_dir(&account_dir).map_err(err)?;
     let scratch = throwaway_config("auth-status")?;
@@ -265,15 +287,53 @@ async fn refresh(state: &AppState, mut account: ClaudeAccount) -> CmdResult<Clau
     Ok(account)
 }
 
+/// Signs an account in whose login worki links into environments, in a staging home, so a
+/// sign-in that fails leaves the account's login as it was.
+async fn log_in_linked_account(
+    state: &AppState,
+    logins: &Logins,
+    account: Account,
+    on_event: Channel<LoginEvent>,
+) -> CmdResult<Account> {
+    let login = AgentLogin::of(&account.agent).ok_or("worki has no accounts for this agent.")?;
+    let install = state
+        .projects
+        .agent_settings()
+        .map_err(err)?
+        .installer_of(login.executable)
+        .ok_or_else(|| {
+            format!(
+                "No install command for {} to sign in with.",
+                login.executable
+            )
+        })?;
+    let staged = throwaway_config("agent-sign-in")?;
+    let home = staged.path().to_owned();
+    let start = move || agent_login_launch(login, &home, &install, login.sign_in);
+    let id = account.id;
+    run_sign_in(logins, id.clone(), login.sign_in, start, on_event, |_| {
+        false
+    })
+    .await?;
+    state
+        .projects
+        .accept_agent_sign_in(&id, staged.path())
+        .map_err(err)
+}
+
+/// Picks the account of `agent` the project uses: the default one, `account_id`, or none.
 #[tauri::command]
 pub fn set_project_account(
     state: State<'_, AppState>,
     project_id: String,
+    agent: String,
+    use_default: bool,
     account_id: Option<String>,
 ) -> CmdResult<()> {
+    let choice = (!use_default).then_some(account_id);
     state
         .projects
-        .set_project_account(&project_id, account_id)
+        .set_project_account(&project_id, &agent, choice)
         .map_err(err)
 }
 
@@ -314,10 +374,10 @@ pub fn project_shared_dir(project_id: String) -> std::path::PathBuf {
     worki_core::paths::project_shared_dir(&project_id)
 }
 
-/// Where the project's own Claude Code settings, `CLAUDE.md` and skills are.
+/// The project's own folder for `agent`: its settings, history and memory.
 #[tauri::command]
-pub fn project_claude_dir(project_id: String) -> std::path::PathBuf {
-    worki_core::paths::project_claude_dir(&project_id)
+pub fn project_agent_dir(project_id: String, agent: String) -> std::path::PathBuf {
+    worki_core::paths::project_agent_dir(&project_id, &agent)
 }
 
 fn token_name() -> CmdResult<&'static str> {
@@ -341,7 +401,17 @@ pub fn set_account_token(account_id: String, token: Option<String>) -> CmdResult
         .map_err(err)
 }
 
-/// The authorize link in `claude auth login` output.
+/// The page and code of a device sign-in, which takes nothing back: Codex's.
+fn device_sign_in(output: &str) -> Option<(String, String)> {
+    let start = output.find("https://")?;
+    let rest = &output[start..];
+    match rest.split_whitespace().next()?.contains("/device") {
+        true => crate::agents::device_code(rest),
+        false => device_sign_in(&rest["https://".len()..]),
+    }
+}
+
+/// The authorize link in `claude auth login`'s or Antigravity's sign-in output.
 fn sign_in_url(output: &str) -> Option<String> {
     let complete = &output[..output.rfind(char::is_whitespace)?];
     complete
@@ -362,5 +432,34 @@ https://claude.ai/oauth/authorize?code=true&client_id=abc&state=xyz\n\nPaste cod
         );
         assert_eq!(super::sign_in_url("Opening https://claude.ai\n"), None);
         assert_eq!(super::sign_in_url("\nhttps://claude.ai/oauth/auth"), None);
+    }
+
+    #[test]
+    fn finds_the_device_sign_in_page_and_code() {
+        let output = "Installing… see https://github.com/openai/codex/releases\n\
+1. Open this link in your browser and sign in to your account\n   https://auth.openai.com/codex/device\n\n\
+2. Enter this one-time code (expires in 15 minutes)\n   AB12-CD34Z\n";
+        assert_eq!(
+            super::device_sign_in(output),
+            Some((
+                "https://auth.openai.com/codex/device".into(),
+                "AB12-CD34Z".into()
+            ))
+        );
+        assert_eq!(
+            super::device_sign_in("https://accounts.google.com/o/oauth2/v2/auth"),
+            None
+        );
+    }
+
+    #[test]
+    fn finds_the_google_sign_in_link() {
+        let output = "Please visit the following URL to authorize the application:\n\n\
+https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https%3A%2F%2Fcodeassist.google.com&state=abc\n\n\
+Enter the authorization code: ";
+        assert_eq!(
+            super::sign_in_url(output).as_deref(),
+            Some("https://accounts.google.com/o/oauth2/v2/auth?redirect_uri=https%3A%2F%2Fcodeassist.google.com&state=abc")
+        );
     }
 }
