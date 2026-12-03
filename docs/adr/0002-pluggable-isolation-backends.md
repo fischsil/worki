@@ -25,6 +25,8 @@ arriving. Callers (sessions, setup scripts, sign-ins, doctor UI) must not care w
   `capabilities`, instance queries) has a default so a backend implements only what it has.
 - `core/launch.rs` builds the shell code; a backend only wraps it into
   `Launch{program,args,env,clear_env,cwd}`.
+- `grant_access` runs for every isolation but SSH, `None` included: what it's given (agent
+  folders, logins) every later `launch` in the worktree gets, without callers passing it again.
 - `Outdated` (Keep / Replace / Refuse) decides what happens when an environment no longer matches
   its settings: sessions refuse while another session runs in the worktree, otherwise replace.
 - Doctor: `Check{id,label,ok,detail,fix?}` with separate pass/fail wording, written as the user

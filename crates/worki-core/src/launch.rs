@@ -237,7 +237,8 @@ pub fn record_acp_session_command(session_id: &str, acp_session: &str) -> String
 const CODEX_SESSIONS: &str = "\"${CODEX_HOME:-$HOME/.codex}/worki-sessions\"";
 
 /// Where the Antigravity conversation of each worki chat is recorded, named by the worki session id.
-const ANTIGRAVITY_SESSIONS: &str = "\"$HOME/.gemini/antigravity-cli/worki-sessions\"";
+const ANTIGRAVITY_SESSIONS: &str =
+    "\"${WORKI_AGY_DIR:-$HOME/.gemini/antigravity-cli}/worki-sessions\"";
 
 /// Tells a chat agent what worki's chat view can show, and how to make it fit in.
 pub const CHAT_PROMPT: &str =

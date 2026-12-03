@@ -24,7 +24,7 @@ pub use container::{
     Engine, CLAUDE_INSTALLER, DEFAULT_CONTAINER_IMAGE, LOGIN_FILE, SANDBOX_KIT,
 };
 pub use mac_user::{MacUser, AGENT_GROUP, DEFAULT_AGENT_USER};
-pub use none::{host_which, NoIsolation};
+pub use none::{host_which, mac_agent_home, NoIsolation};
 pub use ssh::Ssh;
 
 /// A concrete isolation mechanism and its parameters. New mechanisms are new variants.
@@ -212,6 +212,15 @@ impl Isolation {
             Self::Ssh { .. } => self.ssh_target().unwrap_or_default().display(),
         }
     }
+}
+
+/// A short, stable hash of `path`, for naming what worki keeps per worktree.
+pub(crate) fn fnv1a(path: &Path) -> u64 {
+    path.to_string_lossy()
+        .bytes()
+        .fold(0xcbf29ce484222325, |h, b| {
+            (h ^ b as u64).wrapping_mul(0x100000001b3)
+        })
 }
 
 /// Where worki keeps its own files.

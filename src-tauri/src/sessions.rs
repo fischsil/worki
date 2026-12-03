@@ -600,27 +600,18 @@ async fn prepare_steps(
             .secret_env(Some(&project.id), &isolation)
             .map_err(err)?,
     );
-    let mut linked_account = None;
-    if let Some(executable) = profile.as_ref().and_then(AgentProfile::executable) {
-        let (projects, project, worktree, isolation, executable) = (
-            state.projects.clone(),
-            project.clone(),
-            worktree_path.to_path_buf(),
-            isolation.clone(),
-            executable.to_owned(),
-        );
-        let login = blocking(move || {
-            Ok(projects.linked_login(&project, &worktree, &isolation, &executable)?)
-        })
-        .await?;
-        env.extend(login.env);
-        linked_account = login.account.map(|a| worki_pty::Account {
-            email: a.email,
-            plan: a.plan,
-            organization: a.organization,
-            ..Default::default()
-        });
-    }
+    let linked_account = match profile.as_ref().and_then(AgentProfile::executable) {
+        Some(executable) => projects
+            .linked_account(&project, &isolation, executable)
+            .map_err(err)?
+            .map(|a| worki_pty::Account {
+                email: a.email,
+                plan: a.plan,
+                organization: a.organization,
+                ..Default::default()
+            }),
+        None => None,
+    };
     if let Some(home) = &home {
         if let Some(secret) = worki_core::agents::claude_sign_in_secret() {
             match home.sign_in {
@@ -1017,7 +1008,6 @@ async fn start_chat(
             .iter()
             .any(|(name, value)| name == worki_core::agents::GEMINI_API_KEY && !value.is_empty())
         && linked_account.is_none();
-    let agent_env = env.clone();
     let (agent, req) =
         chat_request(&profile, &worktree_path, env, &id, &claude).ok_or_else(|| {
             format!(
@@ -1050,8 +1040,7 @@ async fn start_chat(
         }
     };
     let history = if resuming {
-        let transcript =
-            read_transcript(&isolation, &worktree_path, agent_env.clone(), agent, &id).await;
+        let transcript = read_transcript(&isolation, &worktree_path, agent, &id).await;
         protocol.history(&transcript)
     } else {
         Vec::new()
@@ -1071,14 +1060,8 @@ async fn start_chat(
             cwd: project.remote.is_some().then_some(launch.cwd),
             protocol,
             history,
-            on_conversation: (agent == ChatAgent::Antigravity).then(|| {
-                record_acp_session(
-                    isolation.clone(),
-                    worktree_path.clone(),
-                    agent_env,
-                    id.clone(),
-                )
-            }),
+            on_conversation: (agent == ChatAgent::Antigravity)
+                .then(|| record_acp_session(isolation.clone(), worktree_path.clone(), id.clone())),
         })
         .map_err(err)?;
     if let Some(check) = account_check {
@@ -1141,19 +1124,14 @@ pub fn session_continue_command(state: State<'_, AppState>, id: String) -> CmdRe
 
 /// Records Antigravity's conversation id for chat `id` where it runs, so the chat can continue
 /// later.
-fn record_acp_session(
-    isolation: Isolation,
-    worktree: PathBuf,
-    env: Vec<(String, String)>,
-    id: String,
-) -> OnConversation {
+fn record_acp_session(isolation: Isolation, worktree: PathBuf, id: String) -> OnConversation {
     Box::new(move |acp_session| {
         let req = LaunchRequest {
             cwd: worktree.clone(),
             command: Some(record_acp_session_command(&id, acp_session)),
             interactive: false,
             stdin: false,
-            env: env.clone(),
+            env: Vec::new(),
             session: None,
         };
         let (isolation, id) = (isolation.clone(), id.clone());
@@ -1170,7 +1148,6 @@ fn record_acp_session(
 async fn read_transcript(
     isolation: &Isolation,
     worktree: &Path,
-    env: Vec<(String, String)>,
     agent: ChatAgent,
     id: &str,
 ) -> String {
@@ -1179,7 +1156,7 @@ async fn read_transcript(
         command: Some(chat_history_command(agent, id)),
         interactive: false,
         stdin: false,
-        env,
+        env: Vec::new(),
         session: None,
     };
     let isolation = isolation.clone();

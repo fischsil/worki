@@ -330,6 +330,11 @@ impl Container {
             env.push(format!("{var}={}", mount.path.display()));
             mounts.push(mount);
         }
+        let file_logins = crate::BUILT_IN_AGENTS
+            .iter()
+            .filter(|agent| ws.logins.contains_key(agent.executable))
+            .filter_map(crate::BuiltInAgent::file_login_env);
+        env.extend(file_logins.map(|(var, value)| format!("{var}={value}")));
         if let Some(shared) = &ws.shared_folder {
             std::fs::create_dir_all(shared)?;
             remapped.push(format!("{}:{PROJECT_FOLDER}", shared.display()));
@@ -899,16 +904,8 @@ pub fn sandbox_name(worktree: &Path) -> String {
     format!(
         "{NAME_PREFIX}{}-{:06x}",
         if base.is_empty() { "worktree" } else { &base },
-        fnv1a(worktree) & 0xff_ffff
+        crate::fnv1a(worktree) & 0xff_ffff
     )
-}
-
-fn fnv1a(path: &Path) -> u64 {
-    path.to_string_lossy()
-        .bytes()
-        .fold(0xcbf29ce484222325, |h, b| {
-            (h ^ b as u64).wrapping_mul(0x100000001b3)
-        })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
