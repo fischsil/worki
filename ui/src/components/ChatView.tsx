@@ -1228,7 +1228,7 @@ function SettingSelect({ shown, title, ...props }: SelectHTMLAttributes<HTMLSele
   return (
     <label
       title={title}
-      className="relative flex h-6 max-w-44 min-w-0 cursor-pointer items-center rounded-md px-2 fs-chat-xs text-muted hover:bg-hover hover:text-fg has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-accent"
+      className="relative flex h-6 max-w-64 min-w-0 cursor-pointer items-center rounded-md px-2 fs-chat-xs text-muted hover:bg-hover hover:text-fg has-[:focus-visible]:ring-1 has-[:focus-visible]:ring-accent"
     >
       <span className="truncate">{shown}</span>
       <select {...props} aria-label={title} className="absolute inset-0 cursor-pointer appearance-none opacity-0" />
