@@ -6,6 +6,7 @@ use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -314,6 +315,12 @@ Worktrees it can run in: {targets}."
     }
 }
 
+/// What agents print when they wait for a sign-in they can't get without a terminal.
+const SIGN_IN_PROMPTS: &[&str] = &["Authentication required", "Please visit the URL to log in"];
+
+const SIGNED_OUT: &str = "The agent isn't signed in where it runs, so it was stopped. Start it \
+once in a terminal in that worktree, sign in, then try again.";
+
 /// Runs a delegated agent until it answers, the caller cancels or it runs out of time. Closing
 /// its stdin tells it to stop (see [`delegate_request`]); it is killed if it doesn't.
 fn run(mut command: Command, limit: Duration, cancel: &Cancel) -> Result<ToolOutcome, String> {
@@ -330,9 +337,14 @@ fn run(mut command: Command, limit: Duration, cancel: &Cancel) -> Result<ToolOut
         stdout.read_to_string(&mut out).ok();
         out
     });
+    let signed_out = Arc::new(AtomicBool::new(false));
+    let saw_sign_in = signed_out.clone();
     let errors = std::thread::spawn(move || {
         let mut tail = VecDeque::new();
         for line in BufReader::new(stderr).lines().map_while(Result::ok) {
+            if SIGN_IN_PROMPTS.iter().any(|p| line.contains(p)) {
+                saw_sign_in.store(true, Ordering::Relaxed);
+            }
             if tail.len() == 20 {
                 tail.pop_front();
             }
@@ -352,6 +364,8 @@ fn run(mut command: Command, limit: Duration, cancel: &Cancel) -> Result<ToolOut
                 Some("It was cancelled.")
             } else if Instant::now() > deadline {
                 Some("It ran out of time and was stopped.")
+            } else if signed_out.load(Ordering::Relaxed) {
+                Some(SIGNED_OUT)
             } else {
                 None
             };
@@ -492,7 +506,7 @@ mod tests {
     }
 
     #[test]
-    fn cancelling_or_running_out_of_time_stops_a_run() {
+    fn cancelling_running_out_of_time_or_waiting_for_a_sign_in_stops_a_run() {
         let started = Instant::now();
         let cancel = Cancel::default();
         let cancelling = cancel.clone();
@@ -508,6 +522,12 @@ mod tests {
             &Cancel::default(),
         );
         assert_eq!(timed_out.text, "It ran out of time and was stopped.");
+        let signed_out = sh(
+            "echo 'Authentication required. Please visit the URL to log in:' >&2; cat >/dev/null",
+            LONG,
+            &Cancel::default(),
+        );
+        assert_eq!(signed_out.text, SIGNED_OUT);
         assert!(started.elapsed() < Duration::from_secs(5));
     }
 }

@@ -134,7 +134,11 @@ pub fn chat_request(
             let mut words = profile.command.splitn(2, char::is_whitespace);
             let executable = words.next().unwrap_or("agy");
             let flags = words.next().map(|f| format!(" {f}")).unwrap_or_default();
-            format!("exec {executable} acp{flags}")
+            let folder = agy_folder(
+                &format!("\"$HOME/.worki/mcp/\"{}/agy", shell_quote(session_id)),
+                &[("AGENTS.md", &chat_prompt(mcp))],
+            );
+            format!("{folder}exec {executable} acp{flags} \"$@\"")
         }
     };
     Some((
@@ -314,19 +318,35 @@ fn agent_command(
     }
 }
 
-/// agy's terminal takes MCP servers and rules only from files, so worki writes them into a folder
-/// of the session's own and adds it to agy's workspace, rather than into the user's `~/.gemini`.
+/// agy takes instructions, and in its terminal MCP servers, only from files, so worki writes them
+/// into a folder of the session's own, `dir`, rather than into the user's `~/.gemini`. Sets the
+/// positional arguments to the flags that add it to agy's workspace.
+fn agy_folder(dir: &str, files: &[(&str, &str)]) -> String {
+    let writes: String = files
+        .iter()
+        .map(|(name, text)| {
+            format!(
+                " && printf '%s\\n' {} > \"$d/.agents/{name}\"",
+                shell_quote(text)
+            )
+        })
+        .collect();
+    format!(
+        "d={dir}; if mkdir -p \"$d/.agents\"{writes}; \
+then set -- --add-dir \"$d\"; else set --; fi; "
+    )
+}
+
 fn agy_command(profile: &AgentProfile, prompt: &str) -> String {
     let config = serde_json::json!({ "mcpServers": mcp_servers() }).to_string();
-    format!(
-        "d={MCP_DIR}/agy; if mkdir -p \"$d/.agents\" \
-&& printf '%s\\n' {} > \"$d/.agents/mcp_config.json\" \
-&& printf '%s\\n' {} > \"$d/.agents/AGENTS.md\"; \
-then set -- --add-dir \"$d\"; else set --; fi; exec {} \"$@\"{prompt}",
-        shell_quote(&config),
-        shell_quote(ORCHESTRATOR_PROMPT),
-        profile.command
-    )
+    let folder = agy_folder(
+        &format!("{MCP_DIR}/agy"),
+        &[
+            ("mcp_config.json", &config),
+            ("AGENTS.md", ORCHESTRATOR_PROMPT),
+        ],
+    );
+    format!("{folder}exec {} \"$@\"{prompt}", profile.command)
 }
 
 /// How long a caller's MCP client waits for `run_agent`. worki stops a delegate before that
@@ -1106,12 +1126,30 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
         )
         .unwrap();
         assert_eq!(agent, ChatAgent::Antigravity);
+        let home = tempfile::tempdir().unwrap();
+        let launched = std::process::Command::new("/bin/sh")
+            .args([
+                "-c",
+                &req.command
+                    .unwrap()
+                    .replace("exec agy", "exec printf '%s|' agy"),
+            ])
+            .env("HOME", home.path())
+            .output()
+            .unwrap();
+        let folder = home.path().join(".worki/mcp/s1/agy");
         assert_eq!(
-            req.command.as_deref(),
-            Some("exec agy acp --dangerously-skip-permissions")
+            String::from_utf8(launched.stdout).unwrap(),
+            format!(
+                "agy|acp|--dangerously-skip-permissions|--add-dir|{}|",
+                folder.display()
+            )
+        );
+        assert_eq!(
+            std::fs::read_to_string(folder.join(".agents/AGENTS.md")).unwrap(),
+            format!("{CHAT_PROMPT}\n")
         );
 
-        let home = tempfile::tempdir().unwrap();
         let run = |command: &str| {
             let out = std::process::Command::new("/bin/sh")
                 .args(["-c", command])

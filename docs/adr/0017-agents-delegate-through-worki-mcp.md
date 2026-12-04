@@ -26,17 +26,21 @@ A host socket or port isn't reachable from every isolation ([0009](0009-agent-st
   A `sh` wrapper kills the agent when its stdin closes, which worki does on cancel, when the
   caller's session ends and after `DELEGATE_MAX_RUN_SECS`. That is below the callers' MCP tool
   timeouts (`MCP_TOOL_TIMEOUT_SECS`).
+  A delegate that asks for a sign-in on stderr (agy waits for a browser login) is stopped at
+  once with an error saying to sign in there first.
 - **Targets**: the caller's own project, any worktree. Another project only if it opted in with
   "Agents from other projects may run tasks here" (`ProjectEnvironment::accepts_delegation`,
   default off).
 - **Callers**:
   - Claude, chat and terminal: `--mcp-config` and `MCP_TOOL_TIMEOUT`.
   - Codex, chat and terminal: `-c mcp_servers.worki.*`.
-  - agy chat: ACP `mcpServers`.
-  - agy terminal: its command writes `.agents/mcp_config.json` and `.agents/AGENTS.md` (the
-    prompt) into `$HOME/.worki/mcp/<session id>/agy` and passes that folder with `--add-dir`.
-    agy loads both from an added folder; its `--settings` rejects `mcpServers`, and its other
-    sources (`~/.gemini/config`, plugins) are the user's own.
+  - agy: instructions only come from files, so its command writes them into
+    `$HOME/.worki/mcp/<session id>/agy/.agents/` and passes that folder with `--add-dir`
+    (`agy` and `agy acp` both load `AGENTS.md` and `mcp_config.json` from an added folder). Its
+    `--settings` rejects `mcpServers`, and its other sources (`~/.gemini/config`, plugins) are
+    the user's own.
+    - chat: `AGENTS.md` holds the chat prompt; the server comes through ACP `mcpServers`.
+    - terminal: `AGENTS.md` and `mcp_config.json`.
   - Every caller gets `ORCHESTRATOR_PROMPT`.
 - **Approval follows the caller's permission mode.**
   - Codex refuses MCP tools that need approval when it runs without approvals. So a confined Codex

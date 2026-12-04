@@ -32,6 +32,8 @@ alternative.
 - **Antigravity (`agy`)**: ACP (`agy acp` + profile flags). Prompts are serialized (a second
   `session/prompt` would cancel the first). worki can't choose the session id, so it records it in
   `~/.gemini/antigravity-cli/worki-sessions/<id>`; `session/load` replays it.
+  Its chat prompt is an `AGENTS.md` in a folder of the session's own, added with `--add-dir`
+  ([0017](0017-agents-delegate-through-worki-mcp.md)).
 - **Attachments** are read by worki itself (text ≤ 512 KB, images ≤ 5 MB) so they reach agents in
   any isolation. Images are kept out of replay history; events reference them by index
   (`chat_image` command).
