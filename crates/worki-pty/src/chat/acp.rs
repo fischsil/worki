@@ -36,6 +36,8 @@ pub struct AcpProtocol {
     /// The ACP sign-in method to choose before opening a session, such as `gemini-api-key`.
     auth: Option<String>,
     in_container: bool,
+    /// MCP servers the agent gets in each session it opens or loads.
+    mcp_servers: Vec<Value>,
     cwd: String,
     /// The agent's id for the conversation: recorded once known, loaded when the chat continues.
     session: Option<String>,
@@ -73,6 +75,7 @@ impl AcpProtocol {
         Self {
             auth: None,
             in_container: false,
+            mcp_servers: Vec::new(),
             cwd: cwd.into(),
             session: None,
             loading: false,
@@ -104,6 +107,11 @@ impl AcpProtocol {
         self
     }
 
+    pub fn with_mcp_server(mut self, server: Value) -> Self {
+        self.mcp_servers.push(server);
+        self
+    }
+
     /// The agent runs in a container or sandbox, where it signs in differently than on the Mac.
     pub fn in_container(mut self) -> Self {
         self.in_container = true;
@@ -118,7 +126,7 @@ impl AcpProtocol {
     }
 
     fn new_session(&mut self) -> String {
-        let params = json!({ "cwd": self.cwd, "mcpServers": [] });
+        let params = json!({ "cwd": self.cwd, "mcpServers": self.mcp_servers });
         self.request(Asked::Session, "session/new", params)
     }
 
@@ -494,7 +502,7 @@ impl ChatProtocol for AcpProtocol {
         let session = match self.session.clone() {
             Some(session) => {
                 self.loading = true;
-                let params = json!({ "sessionId": session, "cwd": self.cwd, "mcpServers": [] });
+                let params = json!({ "sessionId": session, "cwd": self.cwd, "mcpServers": self.mcp_servers });
                 self.request(Asked::Session, "session/load", params)
             }
             None => self.new_session(),
@@ -685,6 +693,15 @@ fn tool(call: &Value) -> (String, Value) {
         }
         (Some("search"), None) => ("Grep".into(), json!({ "pattern": title })),
         (Some("fetch"), None) => ("WebFetch".into(), json!({ "url": title })),
+        (_, None)
+            if call["name"].as_str().is_some_and(|n| n.starts_with("mcp_"))
+                && call["rawInput"].is_object() =>
+        {
+            (
+                call["name"].as_str().unwrap_or_default().to_owned(),
+                call["rawInput"].clone(),
+            )
+        }
         (kind, None) => {
             let name = match kind {
                 Some("think") => "Agent",
@@ -747,6 +764,32 @@ mod tests {
         p.take_replies();
         p.take_state();
         p
+    }
+
+    #[test]
+    fn names_mcp_tools_with_their_input() {
+        let (name, input) = tool(&json!({
+            "name": "mcp_worki_run_agent",
+            "kind": "other",
+            "title": "Run mcp_worki_run_agent",
+            "rawInput": { "agent": "claude", "task": "ping" },
+        }));
+        assert_eq!(name, "mcp_worki_run_agent");
+        assert_eq!(input, json!({ "agent": "claude", "task": "ping" }));
+        let (name, _) = tool(&json!({ "name": "subagent", "kind": "think", "rawInput": {} }));
+        assert_eq!(name, "Agent");
+    }
+
+    #[test]
+    fn gives_each_session_its_mcp_servers() {
+        let server = json!({ "name": "worki", "command": "sh", "args": [], "env": [] });
+        let mut p = AcpProtocol::new("/w").with_mcp_server(server.clone());
+        let start = sent(&p.start());
+        assert_eq!(start[1]["params"]["mcpServers"], json!([server]));
+        assert_eq!(
+            sent(&AcpProtocol::new("/w").start())[1]["params"]["mcpServers"],
+            json!([])
+        );
     }
 
     #[test]

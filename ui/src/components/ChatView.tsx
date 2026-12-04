@@ -53,6 +53,7 @@ import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
 import {
+  type AgentProfile,
   type AgentStatusKind,
   api,
   type ChatAttachment,
@@ -67,10 +68,11 @@ import {
 } from "../lib/api";
 import { type Chat, type ChatItem, useChat } from "../lib/chat";
 import { useDictation } from "../lib/dictation";
-import { keys } from "../lib/queries";
+import { keys, useAgentSettings } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { elapsed, useNow } from "../lib/time";
 import { useAsyncAction } from "../lib/useAsyncAction";
+import { AgentIcon } from "./AgentIcon";
 import { PERMISSION_MODES } from "./AgentStatus";
 import { ChatVisual, ImageViewer, VISUAL_LANGUAGES } from "./ChatVisual";
 import { CodeBlock, RunTargetContext, SnippetScope } from "./CodeBlock";
@@ -334,8 +336,7 @@ const STATUS_LABELS: Partial<Record<AgentStatusKind, string>> = {
   compacting: "Compacting the conversation",
 };
 
-function activityLabel(chat: Chat, root: string): string {
-  const tools = runningTools(chat.items);
+function activityLabel(chat: Chat, tools: Tool[], root: string): string {
   if (tools.length > 0)
     return tools.map((t) => [t.name, summary(t.name, t.input, root)].filter(Boolean).join(" ")).join(" › ");
   const status = chat.status;
@@ -344,12 +345,45 @@ function activityLabel(chat: Chat, root: string): string {
   return STATUS_LABELS[status.status] ?? status.status.charAt(0).toUpperCase() + status.status.slice(1);
 }
 
+/** A `run_agent` call of worki's MCP server: another agent working on a task for this one. */
+interface Delegation {
+  command: string;
+  name: string;
+  task: string;
+  /** The project and worktree, when it isn't this one's. */
+  where: string | null;
+}
+
+const RUN_AGENT_TOOLS = new Set(["mcp__worki__run_agent", "worki.run_agent", "mcp_worki_run_agent"]);
+
+function delegation(tool: Tool, profiles: AgentProfile[] | undefined): Delegation | null {
+  if (!RUN_AGENT_TOOLS.has(tool.name)) return null;
+  const str = (key: string) => (typeof tool.input[key] === "string" ? (tool.input[key] as string) : "");
+  const profile = profiles?.find((p) => p.id === str("agent"));
+  const where = [str("project"), str("worktree")].filter(Boolean).join("/");
+  return {
+    command: profile?.command ?? str("agent"),
+    name: profile?.name ?? str("agent"),
+    task: str("task"),
+    where: str("project") ? where : null,
+  };
+}
+
+function useDelegation(tool: Tool | undefined): Delegation | null {
+  const profiles = useAgentSettings().data?.profiles;
+  return tool ? delegation(tool, profiles) : null;
+}
+
 function Activity({ chat, root }: { chat: Chat; root: string }) {
   const now = useNow(true);
+  const tools = runningTools(chat.items);
+  const delegated = useDelegation(tools.at(-1));
   return (
     <div className="flex min-w-0 items-center gap-2 fs-chat-xs text-muted">
-      <Spinner seed={chat.turnStarted ?? 0} />
-      <span className="shimmer min-w-0 truncate">{activityLabel(chat, root)}…</span>
+      {delegated ? <AgentIcon command={delegated.command} /> : <Spinner seed={chat.turnStarted ?? 0} />}
+      <span className="shimmer min-w-0 truncate">
+        {delegated ? `${delegated.name} is working on: ${delegated.task}` : activityLabel(chat, tools, root)}…
+      </span>
       {chat.turnStarted && <span className="shrink-0 text-faint tabular-nums">{elapsed(chat.turnStarted, now)}</span>}
     </div>
   );
@@ -455,6 +489,48 @@ function summary(name: string, input: Record<string, unknown>, root: string): st
 }
 
 function ToolCall({ tool, session }: { tool: Tool; session: SessionInfo }) {
+  if (RUN_AGENT_TOOLS.has(tool.name)) return <DelegatedCall tool={tool} />;
+  return <PlainToolCall tool={tool} session={session} />;
+}
+
+function DelegatedCall({ tool }: { tool: Tool }) {
+  const delegated = useDelegation(tool)!;
+  const [open, setOpen] = useState(false);
+  const failed = tool.result?.isError;
+  return (
+    <div className="flex flex-col">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="flex min-w-0 items-center gap-1.5 rounded px-1 py-0.5 text-left fs-chat-xs text-muted hover:bg-hover hover:text-fg"
+      >
+        <ChevronRight size={12} className={clsx("shrink-0 transition-transform", open && "rotate-90")} />
+        <AgentIcon command={delegated.command} size={13} />
+        <span className={clsx("shrink-0 font-medium", failed ? "text-removed" : "text-fg")}>{delegated.name}</span>
+        <span className="min-w-0 truncate">{delegated.task}</span>
+        {!tool.result && (
+          <span className="flex shrink-0 items-center gap-1 text-faint">
+            <LoaderCircle size={11} className="animate-spin" />
+            Working in {delegated.name}
+            {delegated.where && ` · ${delegated.where}`}
+          </span>
+        )}
+      </button>
+      {open && (
+        <div className="ml-4 flex flex-col gap-2 border-l border-line py-1 pl-3">
+          <MarkdownText text={delegated.task} />
+          {tool.result &&
+            (failed ? (
+              <Output text={tool.result.output} error />
+            ) : (
+              <MarkdownText text={tool.result.output} />
+            ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PlainToolCall({ tool, session }: { tool: Tool; session: SessionInfo }) {
   const root = session.worktreePath;
   const [open, setOpen] = useState(false);
   const failed = tool.result?.isError;

@@ -72,6 +72,7 @@ struct OpenRequest {
 
 enum RequestKind {
     Approval,
+    Elicitation,
     Permissions(Value),
     /// Question ids by question text.
     Questions(HashMap<String, String>),
@@ -497,6 +498,21 @@ impl CodexProtocol {
                 RequestKind::Permissions(params["permissions"].clone()),
                 Vec::new(),
             ),
+            Some("mcpServer/elicitation/request")
+                if params["_meta"]["codex_approval_kind"] == "mcp_tool_call" =>
+            {
+                let meta = &params["_meta"];
+                (
+                    format!(
+                        "{}.{}",
+                        params["serverName"].as_str().unwrap_or_default(),
+                        meta["tool_name"].as_str().unwrap_or_default()
+                    ),
+                    meta["tool_params"].clone(),
+                    RequestKind::Elicitation,
+                    Vec::new(),
+                )
+            }
             Some("item/tool/requestUserInput") => {
                 let asked = params["questions"].as_array().cloned().unwrap_or_default();
                 let ids = asked
@@ -629,6 +645,10 @@ impl ChatProtocol for CodexProtocol {
                 json!({ "decision": "decline" })
             }
             (RequestKind::Approval, _) => json!({ "decision": "accept" }),
+            (RequestKind::Elicitation, PermissionAnswer::Deny { .. }) => {
+                json!({ "action": "decline" })
+            }
+            (RequestKind::Elicitation, _) => json!({ "action": "accept", "content": {} }),
             (RequestKind::Permissions(_), PermissionAnswer::Deny { .. }) => {
                 json!({ "permissions": {}, "scope": "turn" })
             }
@@ -1248,6 +1268,30 @@ mod tests {
                     .unwrap()
             ),
             vec![json!({ "id": 7, "result": { "answers": { "lang": { "answers": ["Rust"] } } } })]
+        );
+    }
+
+    #[test]
+    fn asks_before_an_mcp_tool_runs() {
+        let mut p = started();
+        let events = parse_all(
+            &mut p,
+            &[
+                r#"{"method": "mcpServer/elicitation/request", "id": 4, "params": {"serverName": "worki", "mode": "form", "_meta": {"codex_approval_kind": "mcp_tool_call", "tool_name": "run_agent", "tool_params": {"agent": "agy", "task": "ping"}}, "message": "Allow?", "requestedSchema": {"type": "object", "properties": {}}}}"#,
+            ],
+        );
+        assert_eq!(
+            events,
+            vec![ChatEvent::Permission {
+                request_id: "4".into(),
+                tool: "worki.run_agent".into(),
+                input: json!({ "agent": "agy", "task": "ping" }),
+                questions: Vec::new(),
+            }]
+        );
+        assert_eq!(
+            sent(&p.answer("4", &PermissionAnswer::Allow).unwrap()),
+            vec![json!({ "id": 4, "result": { "action": "accept", "content": {} } })]
         );
     }
 

@@ -1,0 +1,69 @@
+# 0017 — Agents delegate tasks through worki's MCP server
+
+Status: Accepted, **work in progress** (uncommitted `worki-pty/src/mcp.rs`, `src-tauri/src/delegate.rs`).
+
+## Context
+
+Told to "do X with agy", Claude has no way to reach another agent and reads "agy" as a person. Agents
+only take new tools as MCP servers they start themselves, inside their own environment. Only worki
+can start an agent in another worktree's or project's environment (`prepare` + `Backend::launch`).
+A host socket or port isn't reachable from every isolation ([0009](0009-agent-status-in-band.md)).
+
+## Decision
+
+- **One tool, `run_agent(agent, task, project?, worktree?)`**: runs another agent headless on a
+  task and returns its final answer. The target defaults to the caller's worktree.
+- **The link is two named pipes per session**, `$HOME/.worki/mcp/<session id>/{up,down}` inside
+  the environment. worki holds one end with `mcp_link_command`, a `sh` it starts with
+  `Backend::launch` before the agent launches. The agent's MCP server is `MCP_SERVER_COMMAND`, a
+  `sh` one-liner that joins the pipes and finds them by `$WORKI_SESSION_ID`. No binary, no port,
+  no token. A request on a session's pipes can only come from that session.
+- **worki speaks MCP on its end** (`worki-pty/src/mcp.rs`). `initialize` is answered at any time,
+  so an agent that restarts its server reconnects. Each call runs on its own thread.
+- **Delegates** (`src-tauri/src/delegate.rs`) go through `prepare` and `delegate_request`. They
+  print only their final answer (`claude -p`, `codex exec -o`, `agy -p`). Their autonomy follows
+  the target's isolation, the same as Codex chats: confined skips permissions, None may only edit.
+  A `sh` wrapper kills the agent when its stdin closes, which worki does on cancel, when the
+  caller's session ends and after `DELEGATE_MAX_RUN_SECS`. That is below the callers' MCP tool
+  timeouts (`MCP_TOOL_TIMEOUT_SECS`).
+- **Targets**: the caller's own project, any worktree. Another project only if it opted in with
+  "Agents from other projects may run tasks here" (`ProjectEnvironment::accepts_delegation`,
+  default off).
+- **Callers**:
+  - Claude, chat and terminal: `--mcp-config` and `MCP_TOOL_TIMEOUT`.
+  - Codex, chat and terminal: `-c mcp_servers.worki.*`.
+  - agy chat: ACP `mcpServers`.
+  - agy terminal: its command writes `.agents/mcp_config.json` and `.agents/AGENTS.md` (the
+    prompt) into `$HOME/.worki/mcp/<session id>/agy` and passes that folder with `--add-dir`.
+    agy loads both from an added folder; its `--settings` rejects `mcpServers`, and its other
+    sources (`~/.gemini/config`, plugins) are the user's own.
+  - Every caller gets `ORCHESTRATOR_PROMPT`.
+- **Approval follows the caller's permission mode.**
+  - Codex refuses MCP tools that need approval when it runs without approvals. So a confined Codex
+    chat, or a Codex profile with `--yolo` or `-a never`, gets `run_agent` approved up front.
+  - Other Codex callers ask through `mcpServer/elicitation/request`, shown as a Permission card.
+    Approving the tool in a `-c` override of the server works; a `config` override in
+    `thread/start` replaces the whole server entry instead.
+  - agy asks like for any tool (ACP `session/request_permission` in chats). Its tool is named
+    `mcp_worki_run_agent`.
+
+## Consequences
+
+- One MCP client per session. A delegate is only visible as the tool's result; no tab opens. The
+  chat shows the delegate's icon while it works.
+- A delegate acts with the target's isolation, secrets and accounts. That's why other projects
+  must opt in.
+- A Codex chat in None isolation switched to the `never` policy can't run `run_agent`.
+- An agy terminal sees worki's folder as part of its workspace.
+- How long agy waits for an MCP tool is unknown, so a long run from an agy caller may be cut off
+  before `DELEGATE_MAX_RUN_SECS`.
+
+## Don't break
+
+- No host socket and no binary in environments.
+- The link is up before the agent launches.
+- Delegates never get the MCP config, so delegation doesn't recurse.
+- Other projects only when they opt in.
+- A delegate is killed when its caller goes away.
+- No secrets in `--mcp-config` / `-c` / agy's `mcp_config.json`.
+- Never write the user's `~/.gemini` for agy.

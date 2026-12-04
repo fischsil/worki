@@ -542,9 +542,15 @@ impl ProjectService {
     }
 
     pub fn project_environment(&self, project_id: &str) -> Result<ProjectEnvironment> {
-        let mut all: BTreeMap<String, ProjectEnvironment> =
-            self.setting(PROJECT_ENVIRONMENTS_KEY)?;
-        Ok(all.remove(project_id).unwrap_or_default())
+        Ok(self
+            .project_environments()?
+            .remove(project_id)
+            .unwrap_or_default())
+    }
+
+    /// By project id, for the projects whose environment isn't the default.
+    pub fn project_environments(&self) -> Result<BTreeMap<String, ProjectEnvironment>> {
+        self.setting(PROJECT_ENVIRONMENTS_KEY)
     }
 
     /// Takes effect in each worktree's environment at its next session start while nothing runs

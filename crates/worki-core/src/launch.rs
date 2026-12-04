@@ -35,7 +35,8 @@ pub struct ClaudeOptions {
 }
 
 /// An agent profile, or a plain shell for `None`. `exec` hands the PTY to the agent itself.
-/// `prompt` is handed to the agent as its first message.
+/// `prompt` is handed to the agent as its first message. With `mcp` the agent gets worki's MCP
+/// server, whose link [`mcp_link_command`] has set up for the session.
 pub fn session_request(
     profile: Option<&AgentProfile>,
     cwd: &Path,
@@ -43,12 +44,13 @@ pub fn session_request(
     session: Option<SessionMeta>,
     claude: &ClaudeOptions,
     prompt: Option<&str>,
+    mcp: bool,
 ) -> LaunchRequest {
     LaunchRequest {
         cwd: cwd.into(),
         command: profile.map(|p| {
             let id = session.as_ref().map(|s| s.id.as_str());
-            agent_command(p, id, claude, prompt)
+            agent_command(p, id, claude, prompt, mcp)
         }),
         interactive: true,
         stdin: false,
@@ -89,6 +91,8 @@ pub fn chat_request(
     env: Vec<(String, String)>,
     session_id: &str,
     claude: &ClaudeOptions,
+    mcp: bool,
+    confined: bool,
 ) -> Option<(ChatAgent, LaunchRequest)> {
     let agent = ChatAgent::of(profile)?;
     let command = match agent {
@@ -101,20 +105,30 @@ pub fn chat_request(
                     shell_quote(&serde_json::Value::from(claude.settings.clone()).to_string())
                 )
             };
+            let (export, mcp_config, prompt) = if mcp {
+                (claude_mcp_export(), claude_mcp_config(), chat_prompt(true))
+            } else {
+                (String::new(), String::new(), chat_prompt(false))
+            };
             format!(
-                "{} exec {}{} -p --input-format stream-json --output-format stream-json --verbose \
---include-partial-messages --replay-user-messages --permission-prompt-tool stdio --append-system-prompt {}{settings} \"$@\"",
+                "{export}{} exec {}{} -p --input-format stream-json --output-format stream-json --verbose \
+--include-partial-messages --replay-user-messages --permission-prompt-tool stdio --append-system-prompt {}{settings}{mcp_config} \"$@\"",
                 claude_conversation(session_id),
                 profile.command,
                 claude_name(&claude.name),
-                shell_quote(CHAT_PROMPT),
+                shell_quote(&prompt),
             )
         }
         // Flags in the profile are for Codex's terminal UI; the app server takes its settings
         // from worki over the protocol.
         ChatAgent::Codex => format!(
-            "exec {} app-server",
-            profile.executable().unwrap_or("codex")
+            "exec {} app-server{}",
+            profile.executable().unwrap_or("codex"),
+            if mcp {
+                codex_mcp_flags(confined)
+            } else {
+                String::new()
+            }
         ),
         ChatAgent::Antigravity => {
             let mut words = profile.command.splitn(2, char::is_whitespace);
@@ -286,16 +300,197 @@ fn agent_command(
     session_id: Option<&str>,
     claude: &ClaudeOptions,
     prompt: Option<&str>,
+    mcp: bool,
 ) -> String {
     let prompt = prompt
         .filter(|p| !p.trim().is_empty())
         .map(|p| format!(" {}", shell_quote(p)))
         .unwrap_or_default();
     match profile.executable() {
-        Some("claude") => claude_command(profile, session_id, claude, &prompt),
-        Some("codex") => codex_command(profile, session_id, &prompt),
+        Some("claude") => claude_command(profile, session_id, claude, &prompt, mcp),
+        Some("codex") => codex_command(profile, session_id, &prompt, mcp),
+        Some("agy") if mcp => agy_command(profile, &prompt),
         _ => format!("exec {}{prompt}", profile.command),
     }
+}
+
+/// agy's terminal takes MCP servers and rules only from files, so worki writes them into a folder
+/// of the session's own and adds it to agy's workspace, rather than into the user's `~/.gemini`.
+fn agy_command(profile: &AgentProfile, prompt: &str) -> String {
+    let config = serde_json::json!({ "mcpServers": mcp_servers() }).to_string();
+    format!(
+        "d={MCP_DIR}/agy; if mkdir -p \"$d/.agents\" \
+&& printf '%s\\n' {} > \"$d/.agents/mcp_config.json\" \
+&& printf '%s\\n' {} > \"$d/.agents/AGENTS.md\"; \
+then set -- --add-dir \"$d\"; else set --; fi; exec {} \"$@\"{prompt}",
+        shell_quote(&config),
+        shell_quote(ORCHESTRATOR_PROMPT),
+        profile.command
+    )
+}
+
+/// How long a caller's MCP client waits for `run_agent`. worki stops a delegate before that
+/// ([`DELEGATE_MAX_RUN_SECS`]), so the caller gets worki's answer rather than its own timeout.
+pub const MCP_TOOL_TIMEOUT_SECS: u64 = 3600;
+
+/// The longest worki lets a delegated agent run.
+pub const DELEGATE_MAX_RUN_SECS: u64 = 3300;
+
+/// Tells an agent that has worki's MCP server to orchestrate the other agents.
+pub const ORCHESTRATOR_PROMPT: &str = "Other coding agents (Claude Code, Codex, Antigravity \
+`agy`) are available through the `run_agent` tool of the `worki` MCP server; it runs one on a \
+task, in this worktree or another the tool lists, and returns its final answer. You are the \
+orchestrator: plan the work, split it into self-contained tasks with all the context they need, \
+delegate implementation, research and review to the agent that fits, and check what comes back. \
+Keep your own edits to integrating their results and fixing what's left.";
+
+/// What a chat's agent is told besides its own system prompt.
+pub fn chat_prompt(mcp: bool) -> String {
+    if mcp {
+        format!("{CHAT_PROMPT}\n\n{ORCHESTRATOR_PROMPT}")
+    } else {
+        CHAT_PROMPT.to_owned()
+    }
+}
+
+/// The folder in the agent's environment holding the session's two named pipes to worki: `up`
+/// carries what the agent's MCP client sends, `down` worki's answers.
+const MCP_DIR: &str = "\"$HOME/.worki/mcp/$WORKI_SESSION_ID\"";
+
+/// The agent's side of the link: the MCP server the agent starts, joining its stdin and stdout to
+/// the session's pipes. The pipes exist only once worki's side runs (see [`mcp_link_command`]);
+/// without them it fails rather than writing a plain file.
+pub const MCP_SERVER_COMMAND: &str = "d=\"$HOME/.worki/mcp/$WORKI_SESSION_ID\"; \
+[ -p \"$d/up\" ] && [ -p \"$d/down\" ] || { echo 'worki is not connected' >&2; exit 1; }; \
+exec 3<&0; cat <&3 > \"$d/up\" & exec cat \"$d/down\"";
+
+/// worki's side of the session's link to its MCP server, run where the agent runs and kept open by
+/// worki: makes the pipes (kept for a reconnect), prints `ready`, then passes what the agent sends
+/// to its stdout and its stdin to the agent until worki closes it. Holding each pipe open for
+/// reading and writing keeps a restarted MCP client from seeing an end or a broken pipe.
+pub fn mcp_link_command(session_id: &str) -> String {
+    format!(
+        "WORKI_SESSION_ID={}; d={MCP_DIR}; mkdir -p \"$d\" && chmod 700 \"$d\" || exit 1; \
+for f in up down; do [ -p \"$d/$f\" ] || mkfifo -m 600 \"$d/$f\" || exit 1; done; \
+exec 3<>\"$d/up\" 4<>\"$d/down\"; echo ready; cat <&3 & r=$!; \
+trap 'kill $r 2>/dev/null' EXIT; trap 'exit 1' HUP INT TERM; cat >&4",
+        shell_quote(session_id)
+    )
+}
+
+/// worki's MCP server as Claude's `--mcp-config` and agy's `mcp_config.json` name it.
+fn mcp_servers() -> serde_json::Value {
+    serde_json::json!({ "worki": { "command": "sh", "args": ["-c", MCP_SERVER_COMMAND] } })
+}
+
+/// worki's MCP server for an ACP `session/new`, which passes no environment of its own.
+pub fn acp_mcp_server(session_id: &str) -> serde_json::Value {
+    serde_json::json!({
+        "name": "worki",
+        "command": "sh",
+        "args": ["-c", MCP_SERVER_COMMAND],
+        "env": [{ "name": "WORKI_SESSION_ID", "value": session_id }],
+    })
+}
+
+fn claude_mcp_export() -> String {
+    format!("export MCP_TOOL_TIMEOUT={}; ", MCP_TOOL_TIMEOUT_SECS * 1000)
+}
+
+fn claude_mcp_config() -> String {
+    let config = serde_json::json!({ "mcpServers": mcp_servers() });
+    format!(" --mcp-config {}", shell_quote(&config.to_string()))
+}
+
+/// Codex refuses MCP tools that need approval when it runs without approvals, so a caller that
+/// never asks has `run_agent` approved up front; the others ask before each run.
+fn codex_mcp_flags(approved: bool) -> String {
+    let args = toml::Value::Array(vec!["-c".into(), MCP_SERVER_COMMAND.into()]);
+    let mut settings = vec![
+        "mcp_servers.worki.command=\"sh\"".to_owned(),
+        format!("mcp_servers.worki.args={args}"),
+        "mcp_servers.worki.env_vars=[\"WORKI_SESSION_ID\"]".to_owned(),
+        format!("mcp_servers.worki.tool_timeout_sec={MCP_TOOL_TIMEOUT_SECS}"),
+    ];
+    if approved {
+        settings.push("mcp_servers.worki.default_tools_approval_mode=\"approve\"".to_owned());
+    }
+    settings
+        .iter()
+        .map(|setting| format!(" -c {}", shell_quote(setting)))
+        .collect()
+}
+
+fn codex_never_asks(command: &str) -> bool {
+    let words: Vec<&str> = command.split_whitespace().collect();
+    words
+        .iter()
+        .any(|w| matches!(*w, "--yolo" | "--dangerously-bypass-approvals-and-sandbox"))
+        || words
+            .windows(2)
+            .any(|w| matches!(w[0], "-a" | "--ask-for-approval") && w[1] == "never")
+        || words.contains(&"--ask-for-approval=never")
+}
+
+pub fn takes_mcp(profile: &AgentProfile) -> bool {
+    ChatAgent::of(profile).is_some()
+}
+
+/// Runs `profile`'s agent once on `task` without a terminal, for another agent's `run_agent`:
+/// it prints only its final answer. Confined, it may do anything; on the Mac itself only edit
+/// files. Closing its stdin stops it: killing `docker exec` or `sbx exec` alone would leave it
+/// running. `None` for agents worki can't run that way.
+pub fn delegate_request(
+    profile: &AgentProfile,
+    confined: bool,
+    cwd: &Path,
+    env: Vec<(String, String)>,
+    task: &str,
+) -> Option<LaunchRequest> {
+    let task = shell_quote(task);
+    let agent = ChatAgent::of(profile)?;
+    let mode = if confined {
+        worki_isolation::BuiltInAgent::of(profile.executable()?)?.skip_permissions
+    } else {
+        match agent {
+            ChatAgent::Claude => "--permission-mode acceptEdits",
+            ChatAgent::Codex => "-s workspace-write",
+            ChatAgent::Antigravity => "--mode accept-edits",
+        }
+    };
+    let (before, agent, after) = match agent {
+        ChatAgent::Claude => (
+            String::new(),
+            format!("{} -p {mode} {task}", profile.command),
+            String::new(),
+        ),
+        // Codex prints its progress too; only the last message is the answer.
+        ChatAgent::Codex => (
+            "f=$(mktemp) || exit 1; ".to_owned(),
+            format!(
+                "{} exec {mode} --skip-git-repo-check -o \"$f\" {task} >/dev/null",
+                profile.executable().unwrap_or("codex")
+            ),
+            "[ \"$c\" -eq 0 ] && cat \"$f\"; rm -f \"$f\"; ".to_owned(),
+        ),
+        ChatAgent::Antigravity => (
+            String::new(),
+            format!("{} {mode} -p {task}", profile.command),
+            String::new(),
+        ),
+    };
+    Some(LaunchRequest {
+        cwd: cwd.into(),
+        command: Some(format!(
+            "exec 3<&0; {before}{agent} </dev/null & p=$!; \
+(cat <&3 >/dev/null; kill $p 2>/dev/null; sleep 3; kill -9 $p 2>/dev/null) & w=$!; \
+wait $p; c=$?; kill $w 2>/dev/null; {after}exit $c"
+        )),
+        interactive: false,
+        stdin: true,
+        env,
+        session: None,
+    })
 }
 
 /// Agents whose conversation continues when a saved session starts again.
@@ -313,6 +508,7 @@ fn claude_command(
     session_id: Option<&str>,
     claude: &ClaudeOptions,
     prompt: &str,
+    mcp: bool,
 ) -> String {
     let hooks = shell_quote(&claude_settings(claude));
     let name = claude_name(&claude.name);
@@ -320,8 +516,20 @@ fn claude_command(
         Some(id) => (format!("{} ", claude_conversation(id)), " \"$@\""),
         None => (String::new(), ""),
     };
+    let (export, mcp_flags) = if mcp {
+        (
+            claude_mcp_export(),
+            format!(
+                "{} --append-system-prompt {}",
+                claude_mcp_config(),
+                shell_quote(ORCHESTRATOR_PROMPT)
+            ),
+        )
+    } else {
+        (String::new(), String::new())
+    };
     format!(
-        "export WORKI_TTY=\"$(tty)\"; {conversation}exec {}{name} --settings {hooks}{args}{prompt}",
+        "export WORKI_TTY=\"$(tty)\"; {export}{conversation}exec {}{name} --settings {hooks}{mcp_flags}{args}{prompt}",
         profile.command
     )
 }
@@ -334,7 +542,12 @@ fn claude_name(name: &str) -> String {
     }
 }
 
-fn codex_command(profile: &AgentProfile, session_id: Option<&str>, prompt: &str) -> String {
+fn codex_command(
+    profile: &AgentProfile,
+    session_id: Option<&str>,
+    prompt: &str,
+    mcp: bool,
+) -> String {
     let resume = session_id
         .map(|id| {
             format!(
@@ -343,9 +556,19 @@ fn codex_command(profile: &AgentProfile, session_id: Option<&str>, prompt: &str)
             )
         })
         .unwrap_or_default();
+    let mcp_flags = if mcp {
+        let instructions = toml::Value::String(ORCHESTRATOR_PROMPT.into());
+        format!(
+            "{} -c {}",
+            codex_mcp_flags(codex_never_asks(&profile.command)),
+            shell_quote(&format!("developer_instructions={instructions}"))
+        )
+    } else {
+        String::new()
+    };
     format!(
         "export WORKI_TTY=\"$(tty)\" WORKI_CODEX_SESSIONS={CODEX_SESSIONS}; \
-{resume}exec {} \"$@\" -c {}{prompt}",
+{resume}exec {} \"$@\" -c {}{mcp_flags}{prompt}",
         profile.command,
         shell_quote(&codex_notify_setting())
     )
@@ -632,6 +855,7 @@ mod tests {
             None,
             &ClaudeOptions::default(),
             None,
+            false,
         );
         assert_eq!(req.command.as_deref(), Some("exec aider --verbose"));
         let with_prompt = session_request(
@@ -641,6 +865,7 @@ mod tests {
             None,
             &ClaudeOptions::default(),
             Some("fix it's tests"),
+            false,
         );
         let out = std::process::Command::new("/bin/sh")
             .args([
@@ -661,7 +886,8 @@ mod tests {
                 vec![],
                 None,
                 &ClaudeOptions::default(),
-                None
+                None,
+                false
             )
             .command,
             None
@@ -785,7 +1011,8 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
             command: "codex".into(),
             install: None,
         };
-        let command = super::agent_command(&profile, Some("s1"), &ClaudeOptions::default(), None);
+        let command =
+            super::agent_command(&profile, Some("s1"), &ClaudeOptions::default(), None, false);
         let ok = std::process::Command::new("/bin/sh")
             .args(["-c", &command])
             .env("PATH", format!("{}:/usr/bin:/bin", home.display()))
@@ -823,6 +1050,8 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
             vec![],
             "s1",
             &ClaudeOptions::default(),
+            false,
+            false,
         )
         .unwrap();
         assert_eq!(agent, ChatAgent::Codex);
@@ -872,6 +1101,8 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
             vec![],
             "s1",
             &ClaudeOptions::default(),
+            false,
+            false,
         )
         .unwrap();
         assert_eq!(agent, ChatAgent::Antigravity);
@@ -925,7 +1156,9 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
             Path::new("/w"),
             vec![],
             "abc",
-            &ClaudeOptions::default()
+            &ClaudeOptions::default(),
+            false,
+            false
         )
         .is_none());
         let (agent, req) = chat_request(
@@ -938,6 +1171,8 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
                 settings: crate::model::default_claude_settings(),
                 ..ClaudeOptions::default()
             },
+            false,
+            false,
         )
         .unwrap();
         assert_eq!(agent, ChatAgent::Claude);
@@ -983,6 +1218,7 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
             Some(meta),
             &ClaudeOptions::default(),
             None,
+            false,
         )
         .command
         .unwrap();
@@ -1021,6 +1257,7 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
             None,
             &ClaudeOptions::default(),
             None,
+            false,
         )
         .command
         .unwrap();
@@ -1029,7 +1266,7 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
             name: "acme/w".into(),
             ..ClaudeOptions::default()
         };
-        let named = session_request(Some(&p), Path::new("/w"), vec![], None, &named, None);
+        let named = session_request(Some(&p), Path::new("/w"), vec![], None, &named, None, false);
         assert!(named
             .command
             .unwrap()
@@ -1120,5 +1357,253 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
             run(r#"{"tool_name": "AskUserQuestion"}"#),
             b"\x1b]777;worki;waiting\x07"
         );
+    }
+
+    fn sh(command: &str, home: &Path) -> std::process::Child {
+        std::process::Command::new("/bin/sh")
+            .args(["-c", command])
+            .env("HOME", home)
+            .env("WORKI_SESSION_ID", "s1")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .spawn()
+            .unwrap()
+    }
+
+    fn line(reader: &mut impl std::io::BufRead) -> String {
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        line
+    }
+
+    #[test]
+    fn mcp_link_joins_the_agent_to_worki_across_restarts() {
+        use std::io::{BufReader, Write};
+        let home = tempfile::tempdir().unwrap();
+        let unlinked = sh(MCP_SERVER_COMMAND, home.path())
+            .wait_with_output()
+            .unwrap();
+        assert!(!unlinked.status.success());
+        assert!(!home.path().join(".worki/mcp/s1/up").exists());
+
+        let mut link = sh(&mcp_link_command("s1"), home.path());
+        let mut from_agent = BufReader::new(link.stdout.take().unwrap());
+        let mut to_agent = link.stdin.take().unwrap();
+        assert_eq!(line(&mut from_agent), "ready\n");
+        for round in ["1", "2"] {
+            let mut server = sh(MCP_SERVER_COMMAND, home.path());
+            let mut from_worki = BufReader::new(server.stdout.take().unwrap());
+            writeln!(server.stdin.as_mut().unwrap(), "ask {round}").unwrap();
+            assert_eq!(line(&mut from_agent), format!("ask {round}\n"));
+            writeln!(to_agent, "answer {round}").unwrap();
+            assert_eq!(line(&mut from_worki), format!("answer {round}\n"));
+            server.kill().unwrap();
+            server.wait().unwrap();
+        }
+
+        let server = sh(MCP_SERVER_COMMAND, home.path());
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        drop(to_agent);
+        assert!(link.wait().unwrap().success());
+        assert!(server.wait_with_output().unwrap().status.success());
+    }
+
+    #[test]
+    fn agy_terminals_find_worki_in_a_folder_of_their_session() {
+        let home = tempfile::tempdir().unwrap();
+        let command = agent_command(
+            &profile("agy --model m"),
+            None,
+            &ClaudeOptions::default(),
+            Some("hi"),
+            true,
+        )
+        .replace("exec agy", "exec printf '%s|' agy");
+        let out = sh(&command, home.path()).wait_with_output().unwrap();
+        let dir = home.path().join(".worki/mcp/s1/agy");
+        assert_eq!(
+            String::from_utf8(out.stdout).unwrap(),
+            format!("agy|--model|m|--add-dir|{}|hi|", dir.display())
+        );
+        let config: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(dir.join(".agents/mcp_config.json")).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(config["mcpServers"], mcp_servers());
+        assert_eq!(
+            std::fs::read_to_string(dir.join(".agents/AGENTS.md")).unwrap(),
+            format!("{ORCHESTRATOR_PROMPT}\n")
+        );
+        let plain = agent_command(
+            &profile("agy"),
+            None,
+            &ClaudeOptions::default(),
+            None,
+            false,
+        );
+        assert_eq!(plain, "exec agy");
+    }
+
+    fn profile(command: &str) -> AgentProfile {
+        AgentProfile {
+            id: "p".into(),
+            name: "P".into(),
+            command: command.into(),
+            install: None,
+        }
+    }
+
+    #[test]
+    fn delegates_get_autonomy_by_isolation_and_no_mcp_server() {
+        let command = |cmd: &str, confined: bool| {
+            delegate_request(&profile(cmd), confined, Path::new("/w"), vec![], "fix it")
+                .unwrap()
+                .command
+                .unwrap()
+        };
+        assert!(
+            command("claude", true).contains("claude -p --dangerously-skip-permissions 'fix it'")
+        );
+        assert!(
+            command("claude", false).contains("claude -p --permission-mode acceptEdits 'fix it'")
+        );
+        assert!(command("codex --yolo", true).contains(
+            "codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check"
+        ));
+        assert!(command("codex", false).contains("codex exec -s workspace-write"));
+        assert!(command("agy", true).contains("agy --dangerously-skip-permissions -p 'fix it'"));
+        assert!(command("agy", false).contains("agy --mode accept-edits -p 'fix it'"));
+        for cmd in ["claude", "codex", "agy"] {
+            assert!(!command(cmd, true).contains("mcp"));
+        }
+        assert!(delegate_request(&profile("aider"), true, Path::new("/w"), vec![], "x").is_none());
+    }
+
+    fn delegate_with(fake: &str, task: &str) -> std::process::Child {
+        let dir = tempfile::tempdir().unwrap().keep();
+        let bin = dir.join("claude");
+        std::fs::write(&bin, format!("#!/bin/sh\n{fake}\n")).unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        let req = delegate_request(&profile("claude"), true, &dir, vec![], task).unwrap();
+        std::process::Command::new("/bin/sh")
+            .args(["-c", &req.command.unwrap()])
+            .env("PATH", format!("{}:/usr/bin:/bin", dir.display()))
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .spawn()
+            .unwrap()
+    }
+
+    #[test]
+    fn a_delegate_answers_on_stdout_and_keeps_its_exit_code() {
+        use std::io::Read;
+        let mut child = delegate_with("echo \"done: $3\"; exit 3", "it's done");
+        let _open = child.stdin.take();
+        let mut out = String::new();
+        child
+            .stdout
+            .take()
+            .unwrap()
+            .read_to_string(&mut out)
+            .unwrap();
+        assert_eq!(child.wait().unwrap().code(), Some(3));
+        assert_eq!(out, "done: it's done\n");
+    }
+
+    #[test]
+    fn closing_a_delegates_stdin_stops_it() {
+        let mut child = delegate_with("sleep 30", "wait");
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        drop(child.stdin.take());
+        let started = std::time::Instant::now();
+        let status = child.wait().unwrap();
+        assert!(!status.success());
+        assert!(started.elapsed() < std::time::Duration::from_secs(5));
+    }
+
+    #[test]
+    fn callers_get_worki_mcp_server_without_secrets() {
+        let claude = session_request(
+            Some(&profile("claude")),
+            Path::new("/w"),
+            vec![("ANTHROPIC_API_KEY".into(), "sk-secret".into())],
+            None,
+            &ClaudeOptions::default(),
+            None,
+            true,
+        )
+        .command
+        .unwrap();
+        assert!(claude.contains("--mcp-config") && claude.contains("MCP_TOOL_TIMEOUT=3600000"));
+        assert!(claude.contains("--append-system-prompt"));
+        let codex = agent_command(
+            &profile("codex"),
+            None,
+            &ClaudeOptions::default(),
+            None,
+            true,
+        );
+        assert!(codex.contains("mcp_servers.worki.env_vars=[\"WORKI_SESSION_ID\"]"));
+        assert!(codex.contains("developer_instructions="));
+        assert!(takes_mcp(&profile("agy")) && !takes_mcp(&profile("aider")));
+        let (_, chat) = chat_request(
+            &profile("codex"),
+            Path::new("/w"),
+            vec![],
+            "s1",
+            &ClaudeOptions::default(),
+            true,
+            false,
+        )
+        .unwrap();
+        assert!(chat
+            .command
+            .unwrap()
+            .starts_with("exec codex app-server -c "));
+        for command in [&claude, &codex] {
+            assert!(!command.contains("sk-secret"));
+        }
+    }
+
+    #[test]
+    fn codex_callers_that_never_ask_have_run_agent_approved() {
+        let approved = "default_tools_approval_mode";
+        let terminal = |command| {
+            agent_command(
+                &profile(command),
+                None,
+                &ClaudeOptions::default(),
+                None,
+                true,
+            )
+        };
+        assert!(!terminal("codex").contains(approved));
+        for command in [
+            "codex --yolo",
+            "codex -a never",
+            "codex --ask-for-approval=never",
+        ] {
+            assert!(terminal(command).contains(approved), "{command}");
+        }
+        let chat = |confined| {
+            let (_, req) = chat_request(
+                &profile("codex"),
+                Path::new("/w"),
+                vec![],
+                "s1",
+                &ClaudeOptions::default(),
+                true,
+                confined,
+            )
+            .unwrap();
+            req.command.unwrap()
+        };
+        assert!(chat(true).contains(approved));
+        assert!(!chat(false).contains(approved));
     }
 }

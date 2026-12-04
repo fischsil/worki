@@ -1,5 +1,6 @@
 mod activity;
 pub mod chat;
+pub mod mcp;
 
 use std::collections::{HashMap, VecDeque};
 use std::io::{Read, Write};

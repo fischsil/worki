@@ -215,6 +215,13 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
                   placeholder={scripts?.repoFile ?? 'cp "$WORKI_ROOT_PATH/.env" .env\npnpm install'}
                 />
               </Field>
+              <Checkbox
+                checked={environment?.acceptsDelegation ?? false}
+                onChange={(acceptsDelegation) => updateEnvironment.mutate({ acceptsDelegation })}
+                hint="Agents in other projects can then give an agent a task in this project's worktrees, with this project's isolation, secrets and accounts. Agents in this project always can."
+              >
+                Agents from other projects may run tasks here
+              </Checkbox>
             </div>
           )}
           {page === "isolation" && (

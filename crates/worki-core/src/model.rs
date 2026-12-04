@@ -465,6 +465,9 @@ pub struct ProjectEnvironment {
     /// Over the global default, field by field.
     #[serde(default)]
     pub resources: worki_isolation::Resources,
+    /// Agents of other projects may run tasks in this project's worktrees.
+    #[serde(default)]
+    pub accepts_delegation: bool,
 }
 
 /// Who shares a set of files: the whole project, or each worktree its own.

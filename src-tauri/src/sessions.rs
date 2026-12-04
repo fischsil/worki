@@ -6,8 +6,8 @@ use std::sync::Mutex;
 use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{Emitter, Manager, State};
 use worki_core::launch::{
-    chat_history_command, chat_request, continue_command, record_acp_session_command, resumes,
-    session_env, session_request, ChatAgent, ClaudeOptions, CHAT_PROMPT,
+    acp_mcp_server, chat_history_command, chat_prompt, chat_request, continue_command,
+    record_acp_session_command, resumes, session_env, session_request, ChatAgent, ClaudeOptions,
 };
 use worki_core::{
     secrets, AccountSignIn, AgentProfile, AgentSettings, Host, Isolation, JsonObject, Project,
@@ -22,6 +22,7 @@ use worki_pty::chat::{
 use worki_pty::{ChatSpec, OnConversation, SessionInfo, SessionState, SpawnSpec};
 
 use crate::activity::{track, Log, Scope};
+use crate::delegate::{start_link, McpLinks};
 use crate::{blocking, err, AppState, CmdResult};
 
 #[tauri::command]
@@ -83,6 +84,7 @@ pub async fn spawn_worktree_shell(
         None,
         &ClaudeOptions::default(),
         None,
+        false,
     );
     let backend_isolation = isolation.clone();
     let launch = blocking(move || backend_isolation.backend().launch(&req)).await?;
@@ -154,6 +156,15 @@ async fn start_session(
         token_name,
         login_dir,
     );
+    let mcp = start_link(
+        state,
+        &project,
+        &worktree_path,
+        &isolation,
+        profile.as_ref(),
+        &id,
+    )
+    .await;
     let req = session_request(
         profile.as_ref(),
         &worktree_path,
@@ -165,6 +176,7 @@ async fn start_session(
             settings: claude_settings,
         },
         prompt.as_deref(),
+        mcp,
     );
     let backend_isolation = isolation.clone();
     let launch = blocking(move || backend_isolation.backend().launch(&req)).await?;
@@ -392,14 +404,14 @@ fn session_name(project: &Project, worktree_path: &Path) -> String {
     }
 }
 
-struct Prepared {
+pub(crate) struct Prepared {
     project: Project,
     profile: Option<AgentProfile>,
-    isolation: Isolation,
+    pub isolation: Isolation,
     id: String,
     title: String,
-    env: Vec<(String, String)>,
-    confined: bool,
+    pub env: Vec<(String, String)>,
+    pub confined: bool,
     remote_control: bool,
     /// Claude Code settings for the session: the user's in isolated environments, else none.
     claude_settings: JsonObject,
@@ -485,7 +497,7 @@ async fn ready_agent(
 }
 
 /// Gets the worktree's environment and agent ready for a session, as an activity.
-async fn prepare(
+pub(crate) async fn prepare(
     state: &AppState,
     project_id: &str,
     worktree_path: &Path,
@@ -834,10 +846,37 @@ pub async fn reconnect_session(
     if !exists {
         return Err("The session has ended on the host.".into());
     }
-    state
+    let info = state
         .sessions
         .spawn(attach_spec(&host, &project, info, cols, rows))
-        .map_err(err)
+        .map_err(err)?;
+    relink(&state, &project, &info).await;
+    Ok(info)
+}
+
+/// Starts the link to worki's MCP server again for a remote session worki attached to again;
+/// the agent kept running and finds the same pipes.
+async fn relink(state: &AppState, project: &Project, info: &SessionInfo) {
+    let settings = state.projects.agent_settings().ok();
+    let profile = info
+        .profile_id
+        .as_deref()
+        .and_then(|id| settings.as_ref()?.profile(id).cloned());
+    let Ok(isolation) = state
+        .projects
+        .isolation_for_worktree(project, &info.worktree_path)
+    else {
+        return;
+    };
+    start_link(
+        state,
+        project,
+        &info.worktree_path,
+        &isolation,
+        profile.as_ref(),
+        &info.id,
+    )
+    .await;
 }
 
 fn project_for(state: &AppState, path: &Path) -> CmdResult<Project> {
@@ -916,11 +955,11 @@ pub async fn restore_remote_sessions(state: State<'_, AppState>) -> CmdResult<us
                 account: None,
                 created_at: 0,
             };
-            if state
+            if let Ok(info) = state
                 .sessions
                 .spawn(attach_spec(&host, project, info, 120, 32))
-                .is_ok()
             {
+                relink(&state, project, &info).await;
                 attached += 1;
             }
         }
@@ -1008,8 +1047,17 @@ async fn start_chat(
             .iter()
             .any(|(name, value)| name == worki_core::agents::GEMINI_API_KEY && !value.is_empty())
         && linked_account.is_none();
-    let (agent, req) =
-        chat_request(&profile, &worktree_path, env, &id, &claude).ok_or_else(|| {
+    let mcp = start_link(
+        state,
+        &project,
+        &worktree_path,
+        &isolation,
+        Some(&profile),
+        &id,
+    )
+    .await;
+    let (agent, req) = chat_request(&profile, &worktree_path, env, &id, &claude, mcp, confined)
+        .ok_or_else(|| {
             format!(
                 "{} can't run as a chat yet; start it in a terminal",
                 profile.name
@@ -1024,7 +1072,7 @@ async fn start_chat(
         ChatAgent::Codex => Box::new(CodexProtocol::new(
             id.clone(),
             CodexOptions {
-                developer_instructions: Some(CHAT_PROMPT.into()),
+                developer_instructions: Some(chat_prompt(mcp)),
                 confined,
             },
         )),
@@ -1035,6 +1083,9 @@ async fn start_chat(
             }
             if with_api_key {
                 protocol = protocol.with_auth("gemini-api-key");
+            }
+            if mcp {
+                protocol = protocol.with_mcp_server(acp_mcp_server(&id));
             }
             Box::new(protocol)
         }
@@ -1332,6 +1383,7 @@ pub fn dismiss_attention(state: State<'_, AppState>, id: String) -> CmdResult<()
 #[tauri::command]
 pub fn kill_session(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     end_remote(&state, &id);
+    state.app.state::<McpLinks>().end(&id);
     state.projects.forget_session(&id).ok();
     state.sessions.kill(&id).map_err(err)
 }
@@ -1339,6 +1391,7 @@ pub fn kill_session(state: State<'_, AppState>, id: String) -> CmdResult<()> {
 #[tauri::command]
 pub fn close_session(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     end_remote(&state, &id);
+    state.app.state::<McpLinks>().end(&id);
     state.projects.forget_session(&id).ok();
     state.sessions.close(&id).map_err(err)
 }

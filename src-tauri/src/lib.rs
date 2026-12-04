@@ -3,6 +3,7 @@ mod activity;
 mod agents;
 mod awake;
 mod commands;
+mod delegate;
 mod dictation;
 mod isolation;
 mod openers;
@@ -17,7 +18,7 @@ use tauri::menu::Menu;
 use tauri::menu::{AboutMetadata, MenuItem, PredefinedMenuItem};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 use worki_core::ProjectService;
-use worki_pty::{SessionHost, SessionInfo};
+use worki_pty::{SessionHost, SessionInfo, SessionState};
 
 pub struct AppState {
     pub projects: Arc<ProjectService>,
@@ -131,8 +132,12 @@ pub fn run() {
             let on_change = awake.clone();
             let sessions = SessionHost::new(Arc::new(move |info: &SessionInfo| {
                 on_change.session_changed(info);
+                if matches!(info.state, SessionState::Exited { .. }) {
+                    handle.state::<delegate::McpLinks>().end(&info.id);
+                }
                 handle.emit("session-changed", info).ok();
             }));
+            app.manage(delegate::McpLinks::default());
             app.manage(activity::Activities::default());
             app.manage(accounts::Logins::default());
             app.manage(sessions::AccountChecks::default());

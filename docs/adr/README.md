@@ -28,5 +28,6 @@ under a "Changed" heading, or add a new ADR and mark the old one superseded.
 | [0014](0014-activities-and-tracing.md) | Activities and command tracing | Long work runs in `activity::track`; every command is traced, secrets redacted |
 | [0015](0015-frontend-ipc-and-state.md) | Frontend, IPC and state | `api.ts` is the only `invoke`; TanStack for backend state, zustand for UI; demo mocks |
 | [0016](0016-release-and-ci.md) | Release, versioning and CI | Tag = version in three files; fmt, clippy `-D warnings`, tests, typecheck |
+| [0017](0017-agents-delegate-through-worki-mcp.md) | Agents delegate through worki's MCP server | Per-session pipes joined by worki's own process; delegates via `prepare` + `Backend::launch`; other projects opt in |
 
 ADRs marked **work in progress** describe uncommitted code and may still change.

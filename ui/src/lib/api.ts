@@ -422,6 +422,8 @@ export interface ProjectEnvironment {
   claudeFiles: FilesScope;
   /** Over the global resources, field by field. */
   resources: Resources;
+  /** Agents of other projects may run tasks in this project's worktrees. */
+  acceptsDelegation: boolean;
 }
 
 export type LoginEvent =

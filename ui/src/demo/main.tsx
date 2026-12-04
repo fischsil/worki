@@ -303,6 +303,20 @@ const chatEvents: object[] = [
   },
   { type: "toolResult", id: "t2", parent: null, isError: false, output: "The file was updated." },
   {
+    type: "toolCall",
+    id: "t3",
+    name: "mcp__worki__run_agent",
+    parent: null,
+    input: { agent: "agy", task: "Review the change to `Summary.tsx` for carts with only free items." },
+  },
+  {
+    type: "toolResult",
+    id: "t3",
+    parent: null,
+    isError: false,
+    output: "Looks right. A cart with only free items still has items, so the summary shows **$0.00**, which is correct.",
+  },
+  {
     type: "text",
     id: "m2:0",
     parent: null,
@@ -461,6 +475,7 @@ const activities = [
   },
 ];
 
+
 function handle(cmd: string, args: Record<string, any>): unknown {
   switch (cmd) {
     case "list_projects":
@@ -577,7 +592,7 @@ function handle(cmd: string, args: Record<string, any>): unknown {
     case "project_agent_dir":
       return `/Users/dev/Library/Application Support/worki/projects/${args.projectId}/${args.agent}`;
     case "project_environment":
-      return projectEnvironments[args.projectId] ?? { sharedFolder: false, claudeFiles: "project" };
+      return projectEnvironments[args.projectId] ?? { sharedFolder: false, claudeFiles: "project", acceptsDelegation: false };
     case "set_project_environment":
       projectEnvironments[args.projectId] = args.environment;
       return null;
