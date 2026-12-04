@@ -193,29 +193,19 @@ impl Delegation {
             .collect()
     }
 
-    fn describe(&self, target: &Target) -> String {
-        let folder = target
-            .worktree
+    fn describe(&self, worktree: &Worktree) -> String {
+        let mut text = worktree
             .path
             .file_name()
             .map(|f| f.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let mut text = format!("{}/{folder}", target.project.name);
-        if let Some(branch) = &target.worktree.branch {
+        if let Some(branch) = &worktree.branch {
             text.push_str(&format!(" (branch {branch})"));
         }
-        if target.worktree.path == self.worktree {
+        if worktree.path == self.worktree {
             text.push_str(" — yours");
         }
         text
-    }
-
-    fn describe_all(&self, targets: &[Target]) -> String {
-        targets
-            .iter()
-            .map(|t| self.describe(t))
-            .collect::<Vec<_>>()
-            .join("; ")
     }
 
     fn target(&self, project: Option<&str>, worktree: Option<&str>) -> Result<Target, String> {
@@ -239,10 +229,35 @@ impl Delegation {
         .cloned()
         .ok_or_else(|| {
             format!(
-                "No such worktree you may run tasks in. These are: {}",
-                self.describe_all(&self.targets(allowed))
+                "No such worktree you may run tasks in. These are:\n{}",
+                self.list_projects()
             )
         })
+    }
+
+    fn list_projects(&self) -> String {
+        let projects = self.allowed_projects();
+        let targets = self.targets(projects.clone());
+        let mut text = String::new();
+        for project in &projects {
+            let worktrees = targets
+                .iter()
+                .filter(|t| t.project.id == project.id)
+                .map(|t| self.describe(&t.worktree))
+                .collect::<Vec<_>>()
+                .join("; ");
+            let whose = if project.id == self.project_id {
+                "yours"
+            } else {
+                "another project"
+            };
+            text.push_str(&format!("- {} ({whose}): {worktrees}\n", project.name));
+        }
+        text.push_str(
+            "Other projects aren't in your environment: to see or change their code, call \
+`run_agent` with their name as `project`.",
+        );
+        text
     }
 
     fn run_agent(&self, args: &Value, cancel: &Cancel) -> Result<ToolOutcome, String> {
@@ -301,33 +316,43 @@ impl Tools for Delegation {
             .map(|p| format!("`{}` ({})", p.id, p.name))
             .collect::<Vec<_>>()
             .join(", ");
-        let targets = self.describe_all(&self.targets(self.allowed_projects()));
-        vec![ToolSpec {
-            name: "run_agent".into(),
-            description: format!(
+        vec![
+            ToolSpec {
+                name: "run_agent".into(),
+                description: format!(
                 "Runs another coding agent once on a task and returns its final answer. It works \
 on its own, without this conversation, so give it everything it needs. Agents: {names}. \
-Worktrees it can run in: {targets}."
+`list_projects` names the projects and worktrees it can run in."
             ),
-            input_schema: json!({
-                "type": "object",
-                "properties": {
-                    "agent": { "type": "string", "enum": ids, "description": "The agent to run." },
-                    "task": { "type": "string", "description": "What to do, with all the context it needs." },
-                    "project": { "type": "string", "description": "Project to run in, by name. Default: yours." },
-                    "worktree": { "type": "string", "description": "Worktree folder, branch or path. Default: yours, or the project's main checkout." },
-                },
-                "required": ["agent", "task"],
-            }),
-        }]
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {
+                        "agent": { "type": "string", "enum": ids, "description": "The agent to run." },
+                        "task": { "type": "string", "description": "What to do, with all the context it needs." },
+                        "project": { "type": "string", "description": "Project to run in, by name. Default: yours." },
+                        "worktree": { "type": "string", "description": "Worktree folder, branch or path. Default: yours, or the project's main checkout." },
+                    },
+                    "required": ["agent", "task"],
+                }),
+            },
+            ToolSpec {
+                name: "list_projects".into(),
+                description: "Lists the projects and worktrees `run_agent` can run in: yours and \
+the other projects that let your agents in."
+                    .into(),
+                input_schema: json!({ "type": "object", "properties": {} }),
+            },
+        ]
     }
 
     fn call(&self, name: &str, args: Value, cancel: &Cancel) -> ToolOutcome {
-        if name != "run_agent" {
-            return ToolOutcome::error(format!("worki has no tool {name}"));
+        match name {
+            "run_agent" => self
+                .run_agent(&args, cancel)
+                .unwrap_or_else(ToolOutcome::error),
+            "list_projects" => ToolOutcome::ok(self.list_projects()),
+            _ => ToolOutcome::error(format!("worki has no tool {name}")),
         }
-        self.run_agent(&args, cancel)
-            .unwrap_or_else(ToolOutcome::error)
     }
 }
 

@@ -353,8 +353,10 @@ pub const DELEGATE_MAX_RUN_SECS: u64 = 3300;
 /// Tells an agent that has worki's MCP server to orchestrate the other agents.
 pub const ORCHESTRATOR_PROMPT: &str = "Other coding agents (Claude Code, Codex, Antigravity \
 `agy`) are available through the `run_agent` tool of the `worki` MCP server; it runs one on a \
-task, in this worktree or another the tool lists, and returns its final answer. You are the \
-orchestrator: plan the work, split it into self-contained tasks with all the context they need, \
+task, in this worktree or another, and returns its final answer. Its sibling `list_projects` names \
+the projects and worktrees you can reach: call it whenever a question involves another project. \
+Other projects aren't in your environment, so to see or change their code, run an agent there. \
+You are the orchestrator: plan the work, split it into self-contained tasks with all the context they need, \
 delegate implementation, research and review to the agent that fits, and check what comes back. \
 Keep your own edits to integrating their results and fixing what's left.";
 

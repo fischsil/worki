@@ -12,7 +12,7 @@ A host socket or port isn't reachable from every isolation ([0009](0009-agent-st
 
 ## Decision
 
-- **One tool, `run_agent(agent, task, project?, worktree?)`**: runs another agent headless on a
+- **`run_agent(agent, task, project?, worktree?)`**: runs another agent headless on a
   task and returns its final answer. The target defaults to the caller's worktree.
 - **The link is two named pipes per session**, `$HOME/.worki/mcp/<session id>/{up,down}` inside
   the environment. worki holds one end with `mcp_link_command`, a `sh` it starts with
@@ -33,6 +33,11 @@ A host socket or port isn't reachable from every isolation ([0009](0009-agent-st
   caller's project in under "Agents from other projects may run tasks here"
   (`ProjectEnvironment::delegation`): no other project (the default), every project, or only the
   projects it names.
+- **`list_projects`** lists the projects and worktrees `run_agent` can reach, read when it's
+  called, so it follows worktree and access changes during a session. `ORCHESTRATOR_PROMPT`, which
+  every caller gets, says other projects' code is only reachable through an agent there and to call
+  `list_projects`. That sentence is what makes agents look: with the list only in a tool
+  description, which Claude loads on demand, Claude said it couldn't see another project's code.
 - **Callers**:
   - Claude, chat and terminal: `--mcp-config` and `MCP_TOOL_TIMEOUT`.
   - Codex, chat and terminal: `-c mcp_servers.worki.*`.
