@@ -1083,10 +1083,9 @@ if (scene === "agents") {
     [...document.querySelectorAll("button")].filter(
       (b) => b.textContent?.includes("empty-cart change") || b.textContent?.includes("Write Playwright tests"),
     );
-  const keepOpen = setInterval(() => {
+  setInterval(() => {
     for (const row of rows()) if (row.parentElement?.childElementCount === 1) row.click();
   }, 300);
-  setTimeout(() => clearInterval(keepOpen), 8000);
 }
 if (scene === "isolation") {
   const open = () => {
