@@ -134,10 +134,7 @@ pub fn chat_request(
             let mut words = profile.command.splitn(2, char::is_whitespace);
             let executable = words.next().unwrap_or("agy");
             let flags = words.next().map(|f| format!(" {f}")).unwrap_or_default();
-            let folder = agy_folder(
-                &format!("\"$HOME/.worki/mcp/\"{}/agy", shell_quote(session_id)),
-                &[("AGENTS.md", &chat_prompt(mcp))],
-            );
+            let folder = agy_folder(&[("AGENTS.md", &chat_prompt(mcp))]);
             format!("{folder}exec {executable} acp{flags} \"$@\"")
         }
     };
@@ -319,9 +316,9 @@ fn agent_command(
 }
 
 /// agy takes instructions, and in its terminal MCP servers, only from files, so worki writes them
-/// into a folder of the session's own, `dir`, rather than into the user's `~/.gemini`. Sets the
+/// into a folder of the session's own rather than into the user's `~/.gemini`. Sets the
 /// positional arguments to the flags that add it to agy's workspace.
-fn agy_folder(dir: &str, files: &[(&str, &str)]) -> String {
+fn agy_folder(files: &[(&str, &str)]) -> String {
     let writes: String = files
         .iter()
         .map(|(name, text)| {
@@ -332,20 +329,17 @@ fn agy_folder(dir: &str, files: &[(&str, &str)]) -> String {
         })
         .collect();
     format!(
-        "d={dir}; if mkdir -p \"$d/.agents\"{writes}; \
+        "d={MCP_DIR}/agy; if mkdir -p \"$d/.agents\"{writes}; \
 then set -- --add-dir \"$d\"; else set --; fi; "
     )
 }
 
 fn agy_command(profile: &AgentProfile, prompt: &str) -> String {
     let config = serde_json::json!({ "mcpServers": mcp_servers() }).to_string();
-    let folder = agy_folder(
-        &format!("{MCP_DIR}/agy"),
-        &[
-            ("mcp_config.json", &config),
-            ("AGENTS.md", ORCHESTRATOR_PROMPT),
-        ],
-    );
+    let folder = agy_folder(&[
+        ("mcp_config.json", &config),
+        ("AGENTS.md", ORCHESTRATOR_PROMPT),
+    ]);
     format!("{folder}exec {} \"$@\"{prompt}", profile.command)
 }
 
@@ -478,10 +472,17 @@ pub fn delegate_request(
             ChatAgent::Antigravity => "--mode accept-edits",
         }
     };
+    let with_mode = |command: &str| {
+        if command.contains(mode) {
+            command.to_owned()
+        } else {
+            format!("{command} {mode}")
+        }
+    };
     let (before, agent, after) = match agent {
         ChatAgent::Claude => (
             String::new(),
-            format!("{} -p {mode} {task}", profile.command),
+            format!("{} -p {task}", with_mode(&profile.command)),
             String::new(),
         ),
         // Codex prints its progress too; only the last message is the answer.
@@ -495,7 +496,7 @@ pub fn delegate_request(
         ),
         ChatAgent::Antigravity => (
             String::new(),
-            format!("{} {mode} -p {task}", profile.command),
+            format!("{} -p {task}", with_mode(&profile.command)),
             String::new(),
         ),
     };
@@ -503,7 +504,8 @@ pub fn delegate_request(
         cwd: cwd.into(),
         command: Some(format!(
             "exec 3<&0; {before}{agent} </dev/null & p=$!; \
-(cat <&3 >/dev/null; kill $p 2>/dev/null; sleep 3; kill -9 $p 2>/dev/null) & w=$!; \
+(trap 'kill $r 2>/dev/null; exit' TERM; cat <&3 & r=$!; wait $r; \
+kill $p 2>/dev/null; sleep 3; kill -9 $p 2>/dev/null) >/dev/null 2>&1 & w=$!; \
 wait $p; c=$?; kill $w 2>/dev/null; {after}exit $c"
         )),
         interactive: false,
@@ -1135,6 +1137,7 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
                     .replace("exec agy", "exec printf '%s|' agy"),
             ])
             .env("HOME", home.path())
+            .env("WORKI_SESSION_ID", "s1")
             .output()
             .unwrap();
         let folder = home.path().join(".worki/mcp/s1/agy");
@@ -1501,10 +1504,10 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
                 .unwrap()
         };
         assert!(
-            command("claude", true).contains("claude -p --dangerously-skip-permissions 'fix it'")
+            command("claude", true).contains("claude --dangerously-skip-permissions -p 'fix it'")
         );
         assert!(
-            command("claude", false).contains("claude -p --permission-mode acceptEdits 'fix it'")
+            command("claude", false).contains("claude --permission-mode acceptEdits -p 'fix it'")
         );
         assert!(command("codex --yolo", true).contains(
             "codex exec --dangerously-bypass-approvals-and-sandbox --skip-git-repo-check"
@@ -1512,6 +1515,8 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
         assert!(command("codex", false).contains("codex exec -s workspace-write"));
         assert!(command("agy", true).contains("agy --dangerously-skip-permissions -p 'fix it'"));
         assert!(command("agy", false).contains("agy --mode accept-edits -p 'fix it'"));
+        assert!(command("agy --dangerously-skip-permissions", true)
+            .contains("agy --dangerously-skip-permissions -p 'fix it'"));
         for cmd in ["claude", "codex", "agy"] {
             assert!(!command(cmd, true).contains("mcp"));
         }
@@ -1533,6 +1538,7 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
             .env("PATH", format!("{}:/usr/bin:/bin", dir.display()))
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
             .spawn()
             .unwrap()
     }
@@ -1540,8 +1546,20 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
     #[test]
     fn a_delegate_answers_on_stdout_and_keeps_its_exit_code() {
         use std::io::Read;
-        let mut child = delegate_with("echo \"done: $3\"; exit 3", "it's done");
+        let mut child = delegate_with("sleep 0.3; echo \"done: $3\"; exit 3", "it's done");
         let _open = child.stdin.take();
+        let mut stderr = child.stderr.take().unwrap();
+        let (closed, is_closed) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            stderr.read_to_end(&mut Vec::new()).ok();
+            closed.send(()).ok();
+        });
+        assert!(
+            is_closed
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .is_ok(),
+            "nothing may keep the output open once the agent is done"
+        );
         let mut out = String::new();
         child
             .stdout

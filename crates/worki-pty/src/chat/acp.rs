@@ -24,7 +24,7 @@ enum Asked {
 /// What the chat calls the agent.
 const NAME: &str = "Antigravity";
 
-fn sign_in_hint(in_container: bool) -> &'static str {
+pub fn sign_in_hint(in_container: bool) -> &'static str {
     if in_container {
         "Sign an Antigravity account in under Settings › Accounts, or add a GEMINI_API_KEY secret."
     } else {

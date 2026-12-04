@@ -9,7 +9,7 @@ mod host;
 
 use std::collections::BTreeMap;
 
-pub use acp::AcpProtocol;
+pub use acp::{sign_in_hint as antigravity_sign_in_hint, AcpProtocol};
 pub use claude::ClaudeProtocol;
 pub use codex::{CodexOptions, CodexProtocol};
 pub(crate) use host::Chat;

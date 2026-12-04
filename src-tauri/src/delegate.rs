@@ -12,9 +12,12 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Manager};
-use worki_core::launch::{delegate_request, mcp_link_command, takes_mcp, DELEGATE_MAX_RUN_SECS};
+use worki_core::launch::{
+    delegate_request, mcp_link_command, takes_mcp, ChatAgent, DELEGATE_MAX_RUN_SECS,
+};
 use worki_core::{AgentProfile, Isolation, Project, Worktree};
 use worki_isolation::LaunchRequest;
+use worki_pty::chat::antigravity_sign_in_hint;
 use worki_pty::mcp::{Cancel, McpLink, ToolOutcome, ToolSpec, Tools};
 
 use crate::sessions::{prepare, Prepared};
@@ -268,10 +271,18 @@ impl Delegation {
         let req = delegate_request(&profile, confined, &target.worktree.path, env, task)
             .ok_or_else(|| format!("{} can't take tasks from other agents", profile.name))?;
         let launch = isolation.backend().launch(&req).map_err(err)?;
+        let signed_out = (ChatAgent::of(&profile) == Some(ChatAgent::Antigravity)).then(|| {
+            format!(
+                "{} isn't signed in where it runs, so it was stopped. {}",
+                profile.name,
+                antigravity_sign_in_hint(isolation.is_container())
+            )
+        });
         run(
             launch.command(),
             Duration::from_secs(DELEGATE_MAX_RUN_SECS),
             cancel,
+            signed_out.as_deref(),
         )
     }
 }
@@ -315,15 +326,18 @@ Worktrees it can run in: {targets}."
     }
 }
 
-/// What agents print when they wait for a sign-in they can't get without a terminal.
-const SIGN_IN_PROMPTS: &[&str] = &["Authentication required", "Please visit the URL to log in"];
-
-const SIGNED_OUT: &str = "The agent isn't signed in where it runs, so it was stopped. Start it \
-once in a terminal in that worktree, sign in, then try again.";
+/// agy prints these and waits for a browser sign-in it can't get without a terminal.
+const AGY_SIGN_IN_PROMPTS: &[&str] = &["Authentication required", "Please visit the URL to log in"];
 
 /// Runs a delegated agent until it answers, the caller cancels or it runs out of time. Closing
-/// its stdin tells it to stop (see [`delegate_request`]); it is killed if it doesn't.
-fn run(mut command: Command, limit: Duration, cancel: &Cancel) -> Result<ToolOutcome, String> {
+/// its stdin tells it to stop (see [`delegate_request`]); it is killed if it doesn't. With
+/// `signed_out`, an agent that asks for a sign-in is stopped with that error.
+fn run(
+    mut command: Command,
+    limit: Duration,
+    cancel: &Cancel,
+    signed_out: Option<&str>,
+) -> Result<ToolOutcome, String> {
     command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
@@ -337,12 +351,13 @@ fn run(mut command: Command, limit: Duration, cancel: &Cancel) -> Result<ToolOut
         stdout.read_to_string(&mut out).ok();
         out
     });
-    let signed_out = Arc::new(AtomicBool::new(false));
-    let saw_sign_in = signed_out.clone();
+    let asked_to_sign_in = Arc::new(AtomicBool::new(false));
+    let saw_sign_in = asked_to_sign_in.clone();
+    let watch_sign_in = signed_out.is_some();
     let errors = std::thread::spawn(move || {
         let mut tail = VecDeque::new();
         for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-            if SIGN_IN_PROMPTS.iter().any(|p| line.contains(p)) {
+            if watch_sign_in && AGY_SIGN_IN_PROMPTS.iter().any(|p| line.contains(p)) {
                 saw_sign_in.store(true, Ordering::Relaxed);
             }
             if tail.len() == 20 {
@@ -364,8 +379,8 @@ fn run(mut command: Command, limit: Duration, cancel: &Cancel) -> Result<ToolOut
                 Some("It was cancelled.")
             } else if Instant::now() > deadline {
                 Some("It ran out of time and was stopped.")
-            } else if signed_out.load(Ordering::Relaxed) {
-                Some(SIGNED_OUT)
+            } else if asked_to_sign_in.load(Ordering::Relaxed) {
+                signed_out
             } else {
                 None
             };
@@ -484,7 +499,7 @@ mod tests {
     fn sh(script: &str, limit: Duration, cancel: &Cancel) -> ToolOutcome {
         let mut command = Command::new("/bin/sh");
         command.args(["-c", script]);
-        run(command, limit, cancel).unwrap()
+        run(command, limit, cancel, Some("signed out")).unwrap()
     }
 
     const LONG: Duration = Duration::from_secs(30);
@@ -527,7 +542,7 @@ mod tests {
             LONG,
             &Cancel::default(),
         );
-        assert_eq!(signed_out.text, SIGNED_OUT);
+        assert_eq!(signed_out.text, "signed out");
         assert!(started.elapsed() < Duration::from_secs(5));
     }
 }

@@ -26,8 +26,8 @@ A host socket or port isn't reachable from every isolation ([0009](0009-agent-st
   A `sh` wrapper kills the agent when its stdin closes, which worki does on cancel, when the
   caller's session ends and after `DELEGATE_MAX_RUN_SECS`. That is below the callers' MCP tool
   timeouts (`MCP_TOOL_TIMEOUT_SECS`).
-  A delegate that asks for a sign-in on stderr (agy waits for a browser login) is stopped at
-  once with an error saying to sign in there first.
+  An agy delegate that asks for a sign-in on stderr (it waits for a browser login) is stopped at
+  once with the chat's sign-in hint.
 - **Targets**: the caller's own project, any worktree. Another project only if it opted in with
   "Agents from other projects may run tasks here" (`ProjectEnvironment::accepts_delegation`,
   default off).
@@ -69,5 +69,7 @@ A host socket or port isn't reachable from every isolation ([0009](0009-agent-st
 - Delegates never get the MCP config, so delegation doesn't recurse.
 - Other projects only when they opt in.
 - A delegate is killed when its caller goes away.
+- Once the agent ends, nothing in the delegate's wrapper holds its output open: `sbx exec` and
+  `docker exec` only return when all of it is closed, and worki closes stdin only after that.
 - No secrets in `--mcp-config` / `-c` / agy's `mcp_config.json`.
 - Never write the user's `~/.gemini` for agy.
