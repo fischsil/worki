@@ -168,13 +168,19 @@ const session = (id: string, path: string, activity: string, extra: object = {})
 });
 
 const sessions = [
-  session("s1", checkout, "working", { account: { email: "me@example.com", plan: "pro", organization: null, token: false, tokenName: null } }),
-  session("s2", login, "waiting", { attention: "Claude needs your permission to use Bash" }),
+  ...(scene === "agents" ? [] : [session("s1", checkout, "working", { account: { email: "me@example.com", plan: "pro", organization: null, token: false, tokenName: null } })]),
+  session("s2", login, "waiting", {
+    attention: "Claude needs your permission to use Bash",
+    ...(scene === "agents" && { profileId: "codex", title: "Codex", attention: "Codex wants to run pnpm install" }),
+  }),
   session("s3", refunds, "working"),
-  session("s4", staging, "waiting", { attention: "Which region should the staging cluster use?" }),
-  session("s5", checkout, scene === "hero" ? "working" : "waiting", {
+  session("s4", staging, "waiting", {
+    attention: "Which region should the staging cluster use?",
+    ...(scene === "agents" && { profileId: "agy", title: "Antigravity" }),
+  }),
+  session("s5", checkout, scene === "hero" || scene === "agents" ? "working" : "waiting", {
     kind: "chat",
-    attention: scene === "hero" ? null : "Allow Bash?",
+    attention: scene === "hero" || scene === "agents" ? null : "Allow Bash?",
     createdAt: now + 1,
     agent: {
       model: "Opus 5.5",
@@ -191,6 +197,12 @@ const sessions = [
           : { state: "off", url: null },
     },
   }),
+  ...(scene === "agents"
+    ? [
+        session("s6", checkout, "working", { kind: "chat", profileId: "codex", title: "Codex", createdAt: now + 2, agent: null, usage: [] }),
+        session("s7", checkout, "working", { profileId: "agy", title: "Antigravity", createdAt: now + 3, agent: null, usage: [] }),
+      ]
+    : []),
 ];
 
 const bash = (id: string, description: string, command: string, output: string | null, background = false) => [
@@ -343,6 +355,81 @@ const chatEvents: object[] = [
     questions: [],
   },
 ];
+/** The multi-agent screenshot: Claude makes a change while Codex reviews it and Antigravity writes
+ * its end-to-end tests, each in its own sandbox. Stamped like the hero's steps. */
+const delegate = (id: string, agent: string, task: string, answer: string | null) => [
+  { type: "toolCall", id, name: "mcp__worki__run_agent", parent: null, input: { agent, task } },
+  ...(answer === null ? [] : [{ type: "toolResult", id, parent: null, isError: false, output: answer }]),
+];
+
+const agentsSteps: [number, object[]][] = [
+  [
+    420,
+    [
+      { type: "session", model: "claude-opus-5-5", permissionMode: "acceptEdits", effort: "high" },
+      {
+        type: "user",
+        text: "Hide the checkout summary for an empty cart. Have Codex review it and Antigravity write the end-to-end tests while you work.",
+        attachments: [],
+      },
+      {
+        type: "text",
+        id: "a1:0",
+        parent: null,
+        text: "I'll make the change, then hand the review to **Codex** and the end-to-end tests to **Antigravity**. They work in their own sandboxes at the same time.",
+      },
+      {
+        type: "toolCall",
+        id: "a2",
+        name: "Edit",
+        parent: null,
+        input: {
+          file_path: `${checkout}/src/checkout/Summary.tsx`,
+          old_string: "export function Summary({ cart }: Props) {",
+          new_string: "export function Summary({ cart }: Props) {\n  if (cart.items.length === 0) return null;",
+        },
+      },
+      { type: "toolResult", id: "a2", parent: null, isError: false, output: "The file was updated." },
+    ],
+  ],
+  [
+    300,
+    [
+      ...delegate(
+        "a3",
+        "codex",
+        "Review the empty-cart change to the checkout summary.",
+        "**One issue.** `cart.items` is `undefined` while the cart loads, so the check throws. Guard it with `cart.items?.length`.",
+      ),
+      ...delegate(
+        "a4",
+        "agy",
+        "Write Playwright tests for the checkout summary with an empty and a full cart.",
+        "Added `e2e/checkout-summary.spec.ts`:\n\n- ✓ hides the summary for an empty cart\n- ✓ shows subtotal, shipping and total for a full cart\n\nBoth pass in Chromium and WebKit.",
+      ),
+      {
+        type: "text",
+        id: "a5:0",
+        parent: null,
+        text: "Codex caught a real one: **the cart is `undefined` while it loads**. I'll guard it and ask Codex to check the fix against Antigravity's tests.",
+      },
+      {
+        type: "toolCall",
+        id: "a6",
+        name: "Edit",
+        parent: null,
+        input: {
+          file_path: `${checkout}/src/checkout/Summary.tsx`,
+          old_string: "if (cart.items.length === 0) return null;",
+          new_string: "if (!cart.items?.length) return null;",
+        },
+      },
+      { type: "toolResult", id: "a6", parent: null, isError: false, output: "The file was updated." },
+    ],
+  ],
+  [48, delegate("a7", "codex", "Check the fix and run the unit and end-to-end tests once more.", null)],
+];
+
 type DemoChannel = { onmessage?: (data: number[]) => void };
 let chatSettings: Record<string, string> = { model: "claude-opus-5-5", permissionMode: "default", effort: "high" };
 let chatChannel: DemoChannel | null = null;
@@ -790,7 +877,11 @@ function handle(cmd: string, args: Record<string, any>): unknown {
           ...chatEvents.slice(0, 1),
           ...heroSteps.flatMap(([ago, events]) => events.map((e) => ({ ...e, at: Date.now() - ago * 1000 }))),
         ];
-        setTimeout(() => sendTo(channel, scene === "hero" ? hero : chatEvents), 50);
+        const agents = [
+          ...chatEvents.slice(0, 1),
+          ...agentsSteps.flatMap(([ago, events]) => events.map((e) => ({ ...e, at: Date.now() - ago * 1000 }))),
+        ];
+        setTimeout(() => sendTo(channel, scene === "hero" ? hero : scene === "agents" ? agents : chatEvents), 50);
       }
       return 1;
     }
@@ -965,7 +1056,7 @@ const ui = {
   rounded: true,
   terminalFontSize: 13,
   reopenSessions: true,
-  activeSession: { [checkout]: scene === "chat" || scene === "hero" ? "s5" : "s1" },
+  activeSession: { [checkout]: scene === "chat" || scene === "hero" || scene === "agents" ? "s5" : "s1" },
 };
 localStorage.setItem("worki-ui", JSON.stringify({ state: ui, version: 0 }));
 localStorage.removeItem("worki-review");
@@ -983,6 +1074,19 @@ if (scene === "activity") {
     else setTimeout(open, 100);
   };
   open();
+}
+if (scene === "agents") {
+  const still = document.createElement("style");
+  still.textContent = "*, *::before, *::after { transition: none !important; }";
+  document.head.append(still);
+  const rows = () =>
+    [...document.querySelectorAll("button")].filter(
+      (b) => b.textContent?.includes("empty-cart change") || b.textContent?.includes("Write Playwright tests"),
+    );
+  const keepOpen = setInterval(() => {
+    for (const row of rows()) if (row.parentElement?.childElementCount === 1) row.click();
+  }, 300);
+  setTimeout(() => clearInterval(keepOpen), 8000);
 }
 if (scene === "isolation") {
   const open = () => {

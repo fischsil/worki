@@ -5,7 +5,7 @@
 <h1 align="center">worki</h1>
 
 <p align="center">
-  <b>Run coding agents in parallel, each in its own git worktree, each locked in its own sandbox.</b>
+  <b>Run Claude Code, Codex and Antigravity in parallel, each in its own git worktree, each locked in its own sandbox. And let them hand each other tasks.</b>
 </p>
 
 <p align="center">
@@ -33,8 +33,40 @@ try again. That's exactly when you don't want them anywhere near your SSH keys, 
 profile or your other repositories.
 
 worki is a native macOS app that gives every task its own git worktree and its own isolated
-environment, and shows all your agents side by side. Isolation isn't a plugin or a wrapper
-script; it's how worki starts every agent.
+environment, and shows all your agents side by side: Claude Code, Codex, Antigravity or any other
+command-line agent. Isolation isn't a plugin or a wrapper script; it's how worki starts every
+agent.
+
+## Claude Code, Codex and Antigravity, side by side
+
+<p align="center">
+  <img src="docs/screenshots/agents.png" alt="A Claude Code chat that handed a review to Codex and end-to-end tests to Antigravity, with Codex and Antigravity open in tabs next to it" width="900">
+</p>
+
+Use the agent that fits the task, or several at once. worki treats Claude Code, Codex and
+Antigravity the same way: each runs in any isolation, as a chat or in its terminal, in tabs next
+to each other, and signs in with [accounts of its own](#several-accounts-for-every-agent). worki
+installs them where they run. Any other command-line agent, such as Aider, runs in a terminal.
+
+### Agents that hand off to other agents
+
+Tell Claude to "have Codex review this" or "ask Antigravity to write the tests", and it does:
+Claude Code, Codex and Antigravity each get a `run_agent` tool through worki's own MCP server,
+in chats and terminals alike.
+
+- **Any agent, any worktree.** The task runs in the caller's worktree, another worktree of the
+  project, or another project's. The other agent works headless and hands back its final answer;
+  the chat shows its icon while it works.
+- **The target's isolation, not the caller's.** A delegate runs in the target worktree's
+  environment, with that project's secrets and accounts. Isolated, it may do anything there;
+  with isolation None it may only edit files.
+- **You decide who gets in.** An agent may always hand tasks to its own project. Another project
+  is open to it only if that project lets it in, under Project settings › General: no other
+  project (the default), every project, or only the ones you tick.
+- **Nothing runs on.** A delegate stops when you cancel it, when its caller's session ends, or
+  after a time limit. Delegates can't delegate again.
+- **Approval follows the caller.** An agent that asks before using tools asks before handing off,
+  too.
 
 ## Isolation, built in
 
@@ -66,12 +98,12 @@ checks it and cleans it up again.
   read files in your home folder") with one-click fixes: create the agent user, start the
   sandbox daemon, Podman machine or Apple's container services, install the Linux kernel Apple
   containers boot, build the image.
-- **Agents ready inside the sandbox.** Claude Code, Codex or any other agent is installed in a
-  worktree's environment the first time you start it there, and the agent trusts the worktree
-  without asking. Claude Code gets the settings you define for isolated sessions and signs in
-  with one of your [accounts](#several-claude-accounts-side-by-side) (with User Isolation, a token
-  that uses your subscription), while your own login stays untouched. Codex signs in per
-  environment with a code you approve in the browser.
+- **Agents ready inside the sandbox.** Claude Code, Codex, Antigravity or any other agent is
+  installed in a worktree's environment the first time you start it there, and the agent trusts
+  the worktree without asking. Claude Code gets the settings you define for isolated sessions.
+  Each agent signs in with one of your [accounts](#several-accounts-for-every-agent) (Claude Code
+  with User Isolation: a token that uses your subscription), while your own logins stay
+  untouched. Without an account, an agent signs in inside each environment by itself.
 - **Secrets stay in your Keychain.** Set them for every agent or for one project; sessions get
   them as environment variables, the project's over the global ones.
 - **Snapshots.** Install what a project needs (a JDK, system packages) once, save the worktree's
@@ -91,26 +123,28 @@ checks it and cleans it up again.
   <img src="docs/screenshots/settings.png" alt="Isolation settings: Docker (sbx) starting from a snapshot, with passing checks" width="900">
 </p>
 
-## Several Claude accounts, side by side
+## Several accounts, for every agent
 
-Use your company's Claude subscription for work projects and your own for side projects, at the
-same time, without signing out and in again.
+Use your company's Claude, ChatGPT or Google subscription for work projects and your own for side
+projects, at the same time, without signing out and in again. Claude Code, Codex and Antigravity
+each get their own accounts.
 
 <p align="center">
   <img src="docs/screenshots/accounts.png" alt="Two Claude Code accounts in the Accounts settings, one marked as default and shared by two projects" width="900">
 </p>
 
 - **Sign in once per account.** Add accounts under Settings › Accounts and approve each one in your
-  browser. worki keeps every login in its own folder, apart from your own Claude Code login.
-- **One account per project.** Mark one account as the default; any project can pick another.
-  The sidebar shows each project's account, and every session shows the account it's actually
-  signed in as.
+  browser. worki keeps every login in its own folder, apart from your own logins.
+- **One account per agent and project.** Mark one account of each agent as the default; any
+  project can pick another, agent by agent. Hover a project in the sidebar to see which account
+  each of its agents uses, or filter the sidebar down to one account's projects. Every Claude
+  Code session shows the account it's actually signed in as.
 - **Real subscription logins.** Not API keys: the login renews itself, and Remote Control works.
   Every project on the account shares it, so you sign in once per account. To switch who an
   account is, sign in again under Settings › Accounts; `/login` is off inside those sessions,
   since it would switch every project.
 - **Projects share a login, nothing else.** Each project (or each worktree, if you like) has its
-  own Claude Code folder: settings, `CLAUDE.md`, skills, history and memory. Projects on one
+  own folder for each agent: settings, `CLAUDE.md`, skills, history and memory. Projects on one
   account share only its login. Or a project signs in with the account's `claude setup-token`
   token instead; such tokens only run the model, so Remote Control doesn't work with them. Or it
   uses no account at all: each worktree's sessions sign in themselves with `/login`, and that
@@ -118,7 +152,9 @@ same time, without signing out and in again.
 - **Switching is safe.** When a project changes account, each worktree's sandbox or container
   moves over the next time an agent starts there while none is running.
 
-Accounts work in Docker (sbx), Docker, Podman and Apple containers.
+Accounts work in Docker (sbx), Docker, Podman and Apple containers. On the Mac itself (isolation
+None), Codex and Antigravity use the account a project picks, with folders of the project's own,
+and Claude Code can sign in with an account's token.
 
 ## Nothing happens out of sight
 
@@ -143,7 +179,8 @@ the background, you can watch it happen.
   <img src="docs/screenshots/chat.png" alt="Claude Code as a chat: a diagram, a chart and a permission request" width="900">
 </p>
 
-Run Claude Code or Codex in its terminal, or as a chat that worki draws itself:
+Run Claude Code, Codex or Antigravity in its terminal, or as a chat that worki draws itself. When
+a worktree has no session yet, it lists your agents with a Chat and a Terminal button each.
 
 - **The conversation, readable.** Answers stream in as Markdown, tool calls fold into one line
   each and open to show the command, the diff or the output.
@@ -154,7 +191,9 @@ Run Claude Code or Codex in its terminal, or as a chat that worki draws itself:
   isolation.
 - **Visuals in place.** Diagrams (Mermaid), drawings (SVG) and charts (HTML, in a sandboxed frame)
   match worki's theme and open full-window. Diagrams and drawings zoom and save as SVG or PNG;
-  charts save as HTML.
+  charts save as HTML. Images that tools return show up in the conversation.
+- **Run the snippets.** Copy any code block from an answer, or run a shell snippet in the
+  worktree's isolation.
 - **Picks up where you left off.** Chats reopen with their history when worki starts.
 - **Continue on your phone.** Turn on Remote Control below the message box and carry on in the
   Claude app or on claude.ai/code; what you send from there shows up in worki. Under Settings ›
@@ -167,10 +206,11 @@ Run Claude Code or Codex in its terminal, or as a chat that worki draws itself:
 
 Choose the default under Settings › General; the **+** menu offers both.
 
-**Codex** runs as a chat or in a terminal, in any isolation. worki installs it with OpenAI's
-installer, signs it in per environment with a code you approve in the browser, lists it under
-**Needs you** when it asks for approval or finishes a turn, and resumes its conversation when
-worki starts again. The status bar details (model, context, token usage) are Claude Code only.
+**Codex** and **Antigravity** run as a chat or in a terminal, in any isolation. worki installs
+them, signs them in with an account or a code you approve in the browser, and resumes their
+conversations when worki starts again. Codex shows up under **Needs you** when it asks for
+approval or finishes a turn. The status bar details (model, context, token usage) are Claude Code
+only.
 
 ## From task to pull request
 
@@ -202,6 +242,8 @@ lists under Settings › General. Pull requests need
 
 - **Parallel worktrees.** Branch off any existing branch in one step, with an optional setup
   script (`pnpm install`, copying `.env` files) that runs in the same isolation as the agent.
+- **Your sidebar, your order.** Drag projects into the order you like, and hover one for its
+  path and accounts.
 - **See who needs you.** Agents waiting for an answer are listed under **Needs you**, across all
   projects, the moment they ask, with a notification and a Dock badge.
 - **Real terminals.** Agent and shell sessions in GPU-rendered terminals that keep running when

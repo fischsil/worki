@@ -213,6 +213,18 @@ main {
   vertical-align: 1px;
 }
 
+.backends.agents {
+  margin-bottom: 10px;
+}
+
+.backends.agents li {
+  color: var(--fg);
+}
+
+.backends.agents li::before {
+  background: var(--accent);
+}
+
 .reach {
   display: grid;
   grid-template-columns: 1fr 1fr;

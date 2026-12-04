@@ -21,6 +21,7 @@ import { type PendingSignIn, useSignIns } from "../lib/signIns";
 import { keys, rememberSession, useAgentSettings, useSessions } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { ActivityDot, sessionState, stateLabel } from "./ActivityDot";
+import { AgentIcon } from "./AgentIcon";
 import { AgentStatus } from "./AgentStatus";
 import { ChatView } from "./ChatView";
 import { TerminalView } from "./TerminalView";
@@ -199,7 +200,7 @@ export function SessionArea({ project, worktree }: { project: Project; worktree:
             <SessionTab
               key={s.id}
               session={s}
-              yolo={isYolo(profiles.find((p) => p.id === s.profileId)?.command)}
+              command={profiles.find((p) => p.id === s.profileId)?.command}
               selected={s.id === active?.id}
               onSelect={() => setActive(worktree.path, s.id)}
               onClose={() => close(s)}
@@ -291,18 +292,19 @@ function Kbd({ children }: { children: ReactNode }) {
 
 function SessionTab({
   session,
-  yolo,
+  command,
   selected,
   onSelect,
   onClose,
 }: {
   session: SessionInfo;
-  yolo: boolean;
+  command: string | undefined;
   selected: boolean;
   onSelect: () => void;
   onClose: () => void;
 }) {
   const running = session.state.kind === "running";
+  const yolo = isYolo(command);
   return (
     <div
       onClick={onSelect}
@@ -321,6 +323,7 @@ function SessionTab({
           <MessageSquare size={11} />
         </Hint>
       )}
+      {command && <AgentIcon command={command} size={12} />}
       <span className="max-w-44 truncate">{session.title}</span>
       {yolo && (
         <span

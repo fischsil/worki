@@ -6,7 +6,7 @@
   <title>worki — coding agents, each locked in its own sandbox</title>
   <meta name="description" content="A native macOS app that runs every coding agent in its own sandbox and its own git worktree, away from your keys, your browser and your other repositories.">
   <meta property="og:title" content="worki">
-  <meta property="og:description" content="Run coding agents in parallel, each locked in its own sandbox and its own git worktree.">
+  <meta property="og:description" content="Run Claude Code, Codex and Antigravity in parallel, each locked in its own sandbox and its own git worktree.">
   <meta property="og:image" content="screenshots/hero.png">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="favicon.png">
@@ -16,6 +16,7 @@
   <header class="nav">
     <a class="brand" href="#top"><img src="icon.png" alt="" width="32" height="32">worki</a>
     <nav>
+      <a href="#agents">Agents</a>
       <a href="#isolation">Isolation</a>
       <a href="#accounts">Accounts</a>
       <a href="#activity">Activity</a>
@@ -31,10 +32,15 @@
       <img class="hero-icon" src="icon.png" alt="worki icon" width="144" height="144">
       <h1>Let coding agents run free.<br><span>Locked in their own sandbox.</span></h1>
       <p class="lead">
-        worki runs every coding agent in its own sandbox and its own git worktree. It reaches the
-        code you gave it, and nothing else: not your SSH keys, not your browser, not your other
-        repositories.
+        worki runs every coding agent (Claude Code, Codex, Antigravity or your own) in its own
+        sandbox and its own git worktree. It reaches the code you gave it, and nothing else: not
+        your SSH keys, not your browser, not your other repositories.
       </p>
+      <ul class="backends agents" aria-label="Agents">
+        <li>Claude Code</li>
+        <li>Codex</li>
+        <li>Antigravity</li>
+      </ul>
       <ul class="backends" aria-label="Isolation backends">
         <li>User Isolation</li>
         <li>Docker (sbx)</li>
@@ -93,6 +99,23 @@ brew install --cask worki</code></pre>
       </p>
     </section>
 
+    <section id="agents" class="feature">
+      <div class="heading">
+        <p class="eyebrow">Every agent, side by side</p>
+        <h2>Claude Code, Codex and Antigravity. In parallel, and handing each other tasks.</h2>
+        <p>Each runs in any isolation, as a chat or in its terminal, with accounts of its own. Tell Claude to "have Codex review this", and it does.</p>
+      </div>
+      <figure class="shot">
+        <img src="screenshots/agents.png" width="3200" height="2000" loading="lazy"
+             alt="A Claude Code chat that handed a review to Codex and end-to-end tests to Antigravity, with Codex and Antigravity open in tabs next to it">
+      </figure>
+      <div class="grid">
+        <article><h3>Any agent, any worktree</h3><p>Every agent gets a <code>run_agent</code> tool through worki's own MCP server. The task runs in the caller's worktree, another one of the project, or another project's, and the answer comes back.</p></article>
+        <article><h3>The target's isolation</h3><p>A hand-off runs in the target worktree's environment, with that project's secrets and accounts, never the caller's. It stops when its caller does.</p></article>
+        <article><h3>You decide who gets in</h3><p>Agents always reach their own project. Another project lets in no one, everyone, or only the projects you tick.</p></article>
+      </div>
+    </section>
+
     <section id="isolation" class="feature">
       <div class="heading">
         <p class="eyebrow">Isolation, built in</p>
@@ -114,7 +137,7 @@ brew install --cask worki</code></pre>
       <ul class="points">
         <li><b>Only the worktree.</b> It appears at the same path as on your Mac. Git hooks and config stay read-only, so an agent can't plant anything that later runs as you.</li>
         <li><b>A doctor for every backend.</b> Plain-language checks with one-click fixes: create the agent user, start the sandbox daemon, Podman machine or Apple's container services, build the image.</li>
-        <li><b>Agents ready inside.</b> Agents are installed where they run the first time you start them, get the Claude Code settings you define, and sign in with your subscription. Codex works too.</li>
+        <li><b>Agents ready inside.</b> Claude Code, Codex and Antigravity are installed where they run the first time you start them, and sign in with your subscription. Claude Code gets the settings you define.</li>
         <li><b>Secrets stay in your Keychain</b> and reach sessions as environment variables.</li>
         <li><b>Snapshots.</b> Install a JDK or system packages once and save the sandbox or container; new worktrees of the project start from it.</li>
         <li><b>CPUs and memory.</b> Set what each sandbox or container gets, globally or per project.</li>
@@ -124,13 +147,13 @@ brew install --cask worki</code></pre>
 
     <section id="accounts" class="feature">
       <div class="heading">
-        <p class="eyebrow">Several Claude accounts</p>
+        <p class="eyebrow">Several accounts, for every agent</p>
         <h2>Your work subscription for work projects, your own for the rest. Side by side.</h2>
-        <p>No signing out and in again. In Docker (sbx), Docker, Podman and Apple containers.</p>
+        <p>Claude Code, Codex and Antigravity, each with their own accounts. No signing out and in again.</p>
       </div>
       <div class="grid">
         <article><h3>Sign in once per account</h3><p>Add accounts in the settings and approve each in your browser. Your own Claude Code login stays untouched.</p></article>
-        <article><h3>One account per project</h3><p>Mark a default; any project can pick another. The sidebar and every session show which account is in use. Projects share the login, nothing else: each keeps its own settings, CLAUDE.md, skills and history.</p></article>
+        <article><h3>One account per agent and project</h3><p>Mark a default for each agent; any project can pick another. Hover a project to see each agent's account, or filter the sidebar by account. Projects share the login, nothing else: each keeps its own settings, CLAUDE.md, skills and history.</p></article>
         <article><h3>Real subscription logins</h3><p>Not API keys: logins renew themselves and Remote Control works. Every project on an account shares its login, so you sign in once.</p></article>
       </div>
       <figure class="shot">
@@ -159,7 +182,7 @@ brew install --cask worki</code></pre>
     <section id="chat" class="feature">
       <div class="heading">
         <p class="eyebrow">Chat or terminal</p>
-        <h2>Run Claude Code or Codex in its terminal, or as a chat worki draws itself.</h2>
+        <h2>Run Claude Code, Codex or Antigravity in its terminal, or as a chat worki draws itself.</h2>
       </div>
       <div class="pair">
         <figure class="shot">
@@ -176,6 +199,7 @@ brew install --cask worki</code></pre>
       <ul class="points">
         <li><b>See what it's doing.</b> The step it's on, its background jobs, and how long the turn has run.</li>
         <li><b>Switch while you talk.</b> Model, effort and permission mode sit under the message box.</li>
+        <li><b>Run the snippets.</b> Copy any code block, or run a shell snippet in the worktree's isolation.</li>
         <li><b>Attach text files and images, or paste screenshots.</b> worki reads them itself, so they reach agents in any isolation.</li>
         <li><b>Picks up where you left off.</b> Conversations reopen with their history.</li>
         <li><b>Continue on your phone.</b> Turn on Remote Control and carry on in the Claude app or on claude.ai/code. What you send from there shows up in worki.</li>
