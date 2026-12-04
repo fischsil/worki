@@ -4,7 +4,6 @@ import clsx from "clsx";
 import {
   ArrowDownToLine,
   BellRing,
-  Check,
   CircleCheck,
   CircleX,
   Coffee,
@@ -23,17 +22,19 @@ import {
   Server,
   Settings,
   Settings2,
-  UserRound,
 } from "lucide-react";
 import { useRef, useState } from "react";
 
 import {
+  type AccountAgent,
   accountsOf,
+  agentTitle,
   api,
+  builtInAgents,
   errorMessage,
   type OpenPullRequest,
   type Project,
-  projectAccountId,
+  projectAccounts,
   projectOfWorktree,
   type PullRequest,
   type Worktree,
@@ -60,7 +61,9 @@ import { plural } from "../lib/text";
 import { toast } from "../lib/toast";
 import { installUpdate, useUpdates } from "../lib/updates";
 import { ActivityDot, summarize } from "./ActivityDot";
+import { accountName } from "./Accounts";
 import { ActivityButton } from "./ActivityPanel";
+import { AgentIcon } from "./AgentIcon";
 import { PrStateIcon } from "./BranchPanel";
 import { ResizeHandle } from "./ResizeHandle";
 import { ContextMenu, ErrorText, Hint, IconButton, Menu } from "./ui";
@@ -86,8 +89,11 @@ export function Sidebar() {
           {filter.hasAccounts && (
             <Menu
               trigger={(toggle) => (
-                <IconButton label={filter.active ? "Showing one account's projects" : "Filter by account"} onClick={toggle}>
-                  <ListFilter size={14} className={clsx(filter.active && "text-accent")} />
+                <IconButton
+                  label={filter.label ? `Showing projects on ${filter.label}` : "Filter by account"}
+                  onClick={toggle}
+                >
+                  <ListFilter size={14} className={clsx(filter.label && "text-accent")} />
                 </IconButton>
               )}
               items={filter.items}
@@ -173,14 +179,43 @@ export function StatusBar({ fullWidth = false }: { fullWidth?: boolean }) {
   );
 }
 
-/** The email of the Claude Code account the project's agents use, when its isolation uses one. */
-function useProjectAccount(project: Project): string | null {
+/** An account and the project's agents that sign in with it. */
+type AccountUse = { name: string; agents: AccountAgent[] };
+
+/** The accounts the project's agents sign in with, agents on the same account together. */
+function useProjectAccounts(project: Project): AccountUse[] {
   const { data: agents } = useAgentSettings();
   const { data: isolation } = useIsolationSettings();
-  if (!agents || !isolation) return null;
-  const id = projectAccountId(project, agents, isolation);
-  const account = agents.accounts.find((a) => a.id === id);
-  return account ? (account.email ?? "not signed in") : null;
+  if (!agents || !isolation) return [];
+  const groups = new Map<string, AccountUse>();
+  for (const { agent, account } of projectAccounts(project, agents, isolation)) {
+    const key = account.email ?? account.id;
+    if (!groups.has(key)) groups.set(key, { name: accountName(agents.accounts, account), agents: [] });
+    groups.get(key)!.agents.push(agent);
+  }
+  return [...groups.values()];
+}
+
+function ProjectCard({ path, accounts }: { path: string; accounts: AccountUse[] }) {
+  return (
+    <div className="pointer-events-none absolute top-full right-1 left-6 z-30 hidden flex-col gap-0.5 rounded-md border border-line bg-elevated px-2 py-1 fs-sidebar-xs text-muted shadow-lg group-hover:flex">
+      <span className="break-all">{path}</span>
+      {accounts.length > 0 && (
+        <span className="flex flex-wrap gap-x-3">
+          {accounts.map(({ name, agents }) => (
+            <span key={agents[0]} className="flex max-w-full min-w-0 items-center gap-1">
+              <span className="flex shrink-0 gap-0.5">
+                {agents.map((a) => (
+                  <AgentIcon key={a} command={a} size={11} />
+                ))}
+              </span>
+              <span className="truncate">{name}</span>
+            </span>
+          ))}
+        </span>
+      )}
+    </div>
+  );
 }
 
 /** The filter's value for projects whose agents use no account. */
@@ -192,27 +227,41 @@ function useAccountFilter(projects: Project[]) {
   const { data: isolation } = useIsolationSettings();
   const filter = useUi((s) => s.accountFilter);
   const setFilter = useUi((s) => s.setAccountFilter);
-  const accounts = accountsOf(agents, "claude");
+  const accounts = agents?.accounts ?? [];
   if (!agents || !isolation || accounts.length === 0) {
-    return { visible: projects, active: false, items: [], hasAccounts: false };
+    return { visible: projects, label: null, items: [], hasAccounts: false };
   }
-  const accountOfProject = new Map(
-    projects.map((p) => [p, projectAccountId(p, agents, isolation) ?? NO_ACCOUNT] as const),
+  const accountsOfProject = new Map(
+    projects.map((p) => [p, projectAccounts(p, agents, isolation).map((a) => a.account.id)] as const),
   );
+  const matches = (p: Project, value: string) => {
+    const ids = accountsOfProject.get(p)!;
+    return value === NO_ACCOUNT ? ids.length === 0 : ids.includes(value);
+  };
   const known = filter === NO_ACCOUNT || accounts.some((a) => a.id === filter);
   const selected = known ? filter : null;
-  const visible = selected === null ? projects : projects.filter((p) => accountOfProject.get(p) === selected);
-  const choice = (value: string | null, label: string) => ({
+  const visible = selected === null ? projects : projects.filter((p) => matches(p, selected));
+  const choice = (value: string | null, label: string, icon?: React.ReactNode) => ({
+    key: value ?? "all",
     label,
-    icon: selected === value ? <Check size={13} /> : undefined,
+    icon,
+    checked: selected === value,
     onSelect: () => setFilter(value),
   });
   const items = [
-    choice(null, "All accounts"),
-    ...accounts.map((a) => choice(a.id, a.email ?? "Not signed in")),
-    ...([...accountOfProject.values()].includes(NO_ACCOUNT) ? [choice(NO_ACCOUNT, "Without account")] : []),
+    choice(null, "All projects"),
+    ...builtInAgents()
+      .flatMap(({ executable }) => accountsOf(agents, executable))
+      .map((a) => choice(a.id, accountName(accounts, a), <AgentIcon command={a.agent} size={13} />)),
+    ...(projects.some((p) => matches(p, NO_ACCOUNT)) ? [choice(NO_ACCOUNT, "Without account")] : []),
   ];
-  return { visible, active: selected !== null, items, hasAccounts: true };
+  const account = accounts.find((a) => a.id === selected);
+  const label = account
+    ? `${agentTitle(account.agent)}: ${accountName(accounts, account)}`
+    : selected === NO_ACCOUNT
+      ? "Without account"
+      : null;
+  return { visible, label, items, hasAccounts: true };
 }
 
 /** Reorders the shown `projects` by dragging; projects the filter hides keep their places in `all`. */
@@ -305,7 +354,7 @@ function ProjectNode({
   const toggle = useUi((s) => s.toggleCollapsed);
   const openDialog = useUi((s) => s.openDialog);
   const { data: worktrees = [], error } = useWorktrees(project.id);
-  const account = useProjectAccount(project);
+  const accounts = useProjectAccounts(project);
   const showPullRequests = useUi((s) => s.showPullRequests);
   const onlyRequestedReviews = useUi((s) => s.onlyRequestedReviews);
   const { data: prs = [] } = useOpenPullRequests(project.id, onlyRequestedReviews, showPullRequests);
@@ -344,8 +393,12 @@ function ProjectNode({
       {dropAfter && <DropLine className="-bottom-2" />}
       <div
         {...dragProps}
-        className="group flex h-7 items-center gap-1 rounded-md pr-1 pl-1 select-none hover:bg-hover"
+        className="group relative flex h-7 items-center gap-1 rounded-md pr-1 pl-1 select-none hover:bg-hover"
       >
+        <ProjectCard
+          path={project.remote ? `${project.remote.host}:${project.repoPath}` : project.repoPath}
+          accounts={accounts}
+        />
         <button className="flex min-w-0 flex-1 items-center gap-1" onClick={() => toggle(project.id)}>
           <ChevronRight size={13} className={clsx("shrink-0 text-faint transition-transform", !collapsed && "rotate-90")} />
           {project.remote ? (
@@ -357,20 +410,9 @@ function ProjectNode({
               <FolderGit2 size={14} />
             </Hint>
           )}
-          <span className="max-w-[75%] shrink-0 truncate font-semibold" title={project.remote ? `${project.remote.host}:${project.repoPath}` : project.repoPath}>
-            {project.name}
-          </span>
-          {account && (
-            <span
-              className="flex min-w-0 flex-1 items-center justify-end gap-1 pr-1 fs-sidebar-xs text-faint group-hover:hidden group-has-disabled:hidden"
-              title={`Claude Code account: ${account}`}
-            >
-              <UserRound size={11} className="shrink-0" />
-              <span className="truncate">{account}</span>
-            </span>
-          )}
+          <span className="min-w-0 truncate font-semibold">{project.name}</span>
         </button>
-        <div className={clsx("flex", account ? "hidden group-hover:flex has-disabled:flex" : "opacity-0 group-hover:opacity-100 has-disabled:opacity-100")}>
+        <div className="flex opacity-0 group-hover:opacity-100 has-disabled:opacity-100">
           <IconButton label="Fetch (git fetch --all)" onClick={fetchAll} disabled={fetching}>
             <RefreshCw size={13} className={clsx(fetching && "animate-spin")} />
           </IconButton>

@@ -274,6 +274,9 @@ export const builtInAgents = (): readonly BuiltInAgent[] => builtIns;
 
 const builtInOf = (command: string) => builtIns.find((a) => a.executable === command.trim().split(/\s+/)[0]);
 
+/** A built-in agent's name, or the executable itself for others. */
+export const agentTitle = (executable: string) => builtInOf(executable)?.title ?? executable;
+
 /** Agents worki can run as a chat instead of in a terminal. */
 export function canChat(profile: AgentProfile): boolean {
   return builtInOf(profile.command)?.canChat ?? false;
@@ -396,11 +399,34 @@ export const signInOf = (settings: AgentSettings, projectId: string): AccountSig
 export const macSignInOf = (settings: AgentSettings, projectId: string): AccountSignIn =>
   claudeAccountOf(settings, projectId) && settings.projectSignIn[projectId] === "token" ? "token" : "session";
 
-/** The account the project's agents use, when its isolation uses one: `null` without. */
-export function projectAccountId(project: Project, agents: AgentSettings, isolation: IsolationSettings): string | null {
-  if (!isContainer(projectIsolation(project, isolation.default))) return null;
-  if (signInOf(agents, project.id) === "session") return null;
-  return claudeAccountOf(agents, project.id);
+/** The account `agent` signs the project's sessions in with at `place`; on the Mac only one the project
+ * picked itself, since the default would replace the agent's own login there. */
+export function usedAccountOf(
+  settings: AgentSettings,
+  agent: AccountAgent,
+  projectId: string,
+  place: AccountPlace,
+): string | null {
+  if (agent === "claude") {
+    const signIn = place === "mac" ? macSignInOf(settings, projectId) : signInOf(settings, projectId);
+    return signIn === "session" ? null : claudeAccountOf(settings, projectId);
+  }
+  return place === "mac" ? chosenAccountOf(settings, agent, projectId) : accountOf(settings, agent, projectId);
+}
+
+/** The account each of the project's agents signs in with, in built-in order, leaving out agents without one. */
+export function projectAccounts(
+  project: Project,
+  agents: AgentSettings,
+  isolation: IsolationSettings,
+): { agent: AccountAgent; account: AgentAccount }[] {
+  const place = accountPlace(projectIsolation(project, isolation.default));
+  if (!place) return [];
+  return builtIns.flatMap(({ executable: agent }) => {
+    const id = usedAccountOf(agents, agent, project.id, place);
+    const account = agents.accounts.find((a) => a.id === id);
+    return account ? [{ agent, account }] : [];
+  });
 }
 
 /** The project `worktree` (a path) belongs to: its main checkout or one of its worktrees. */

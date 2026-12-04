@@ -45,6 +45,7 @@ let agentSettings = {
     { id: "work", agent: "claude", email: "dev@acme.com", plan: "max", organization: "Acme" },
     { id: "side", agent: "claude", email: "me@example.com", plan: "pro", organization: null },
     { id: "c-work", agent: "codex", email: "dev@acme.com" },
+    { id: "g-me", agent: "agy", email: "me@gmail.com" },
   ] as {
     id: string;
     agent: "claude" | "codex" | "agy";
@@ -52,7 +53,7 @@ let agentSettings = {
     plan?: string | null;
     organization?: string | null;
   }[],
-  defaultAccounts: { claude: "work", codex: "c-work" } as Record<string, string>,
+  defaultAccounts: { claude: "work", codex: "c-work", agy: "g-me" } as Record<string, string>,
   accountChoices: { claude: { "acme-web": "side" } } as Record<string, Record<string, string | null>>,
   projectSignIn: {} as Record<string, "folder" | "token">,
 };

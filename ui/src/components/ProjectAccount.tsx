@@ -27,6 +27,7 @@ import {
   useUpdateProjectEnvironment,
 } from "../lib/queries";
 import { AccountSelect, ProjectAgentAccount, SignInDialog } from "./Accounts";
+import { AgentIcon } from "./AgentIcon";
 import { Button, ErrorText, Field, Group, Input, Select, SharedBadge } from "./ui";
 
 /** How the project's agents sign in, with the accounts added under Accounts in the settings. */
@@ -80,7 +81,7 @@ function ProjectAccount({ projectId, place }: { projectId: string; place: Accoun
 
   return (
     <>
-      <Group title="Claude Code" boxed>
+      <Group title="Claude Code" icon={<AgentIcon command="claude" />} boxed>
         <Field
           label={
             <>

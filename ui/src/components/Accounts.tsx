@@ -8,17 +8,18 @@ import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   type AccountAgent,
   type AccountPlace,
-  accountOf,
   accountsOf,
+  agentTitle,
   builtInAgents,
-  chosenAccountOf,
   type AgentAccount,
   api,
   errorMessage,
   loginSharers,
+  usedAccountOf,
   type LoginEvent,
 } from "../lib/api";
 import { keys, useAgentSettings, useProjects, useSaveAgentSettings } from "../lib/queries";
+import { AgentIcon } from "./AgentIcon";
 import {
   Button,
   DefaultMark,
@@ -35,9 +36,9 @@ import {
 
 /** What an agent's account lists and pickers say. */
 function agentMeta(agent: AccountAgent) {
-  const { title, provider } = builtInAgents().find((a) => a.executable === agent) ?? { title: agent, provider: null };
+  const provider = builtInAgents().find((a) => a.executable === agent)?.provider;
   return {
-    title,
+    title: agentTitle(agent),
     empty: provider
       ? `No accounts yet. Sign one in with ${provider} once, and its projects' containers share the login.`
       : "No accounts yet. Sign in once per account.",
@@ -81,6 +82,7 @@ export function AccountList({ agent }: { agent: AccountAgent }) {
   return (
     <ListCard
       title={meta.title}
+      icon={<AgentIcon command={agent} />}
       action={
         <Button
           className="h-6 px-2 text-[12px]"
@@ -234,7 +236,7 @@ export function ProjectAgentAccount({
   if (!settings) return null;
   const meta = agentMeta(agent);
   const onMac = place === "mac";
-  const usedId = onMac ? chosenAccountOf(settings, agent, projectId) : accountOf(settings, agent, projectId);
+  const usedId = usedAccountOf(settings, agent, projectId, place);
   const used = settings.accounts.find((a) => a.id === usedId);
   const any = accountsOf(settings, agent).length > 0;
 
@@ -249,7 +251,7 @@ export function ProjectAgentAccount({
       : `${meta.title} signs in inside each container by itself.`;
 
   return (
-    <Group title={meta.title} boxed>
+    <Group title={meta.title} icon={<AgentIcon command={agent} />} boxed>
       <Field
         label="Account"
         hint={hint}

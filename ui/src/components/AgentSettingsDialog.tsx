@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Bot, MessageSquare, Pencil, Plus, SlidersHorizontal, SquareTerminal, Trash2 } from "lucide-react";
+import { MessageSquare, Pencil, Plus, SlidersHorizontal, SquareTerminal, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import {
@@ -8,12 +8,14 @@ import {
   type AgentSettings,
   api,
   errorMessage,
+  agentTitle,
   builtInAgents,
   skipPermissionsFlag,
   withSkipPermissions,
 } from "../lib/api";
 import { keys } from "../lib/queries";
 import { useUi } from "../lib/store";
+import { AgentIcon } from "./AgentIcon";
 import { ClaudeSettingsDialog } from "./ClaudeSettingsDialog";
 import { Button, Checkbox, DefaultMark, Dialog, ErrorText, Field, Group, IconButton, Input, NestedDialog } from "./ui";
 
@@ -28,7 +30,6 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
   const codex = profiles.find((p) => p.id === "codex");
   const antigravity = profiles.find((p) => p.id === "agy");
   const others = profiles.filter((p) => !builtInAgents().some((a) => a.executable === p.id));
-  const title = (agent: AgentProfile) => builtInAgents().find((a) => a.executable === agent.id)?.title ?? agent.name;
 
   const update = (agent: AgentProfile) =>
     setProfiles((ps) =>
@@ -57,7 +58,7 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
 
       <Group title="Built in">
         {claude && (
-          <AgentBox title={title(claude)} isDefault={claude.id === defaultId} aside={defaultMark(claude)}>
+          <AgentBox agent={claude} isDefault={claude.id === defaultId} aside={defaultMark(claude)}>
             <CommandField agent={claude} placeholder="claude --model opus" onChange={setCommand(claude)} />
             <Yolo agent={claude} onChange={setCommand(claude)} />
             <Checkbox
@@ -79,13 +80,13 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
           </AgentBox>
         )}
         {codex && (
-          <AgentBox title={title(codex)} isDefault={codex.id === defaultId} aside={defaultMark(codex)}>
+          <AgentBox agent={codex} isDefault={codex.id === defaultId} aside={defaultMark(codex)}>
             <CommandField agent={codex} placeholder="codex --model o3" onChange={setCommand(codex)} />
             <Yolo agent={codex} onChange={setCommand(codex)} />
           </AgentBox>
         )}
         {antigravity && (
-          <AgentBox title={title(antigravity)} isDefault={antigravity.id === defaultId} aside={defaultMark(antigravity)}>
+          <AgentBox agent={antigravity} isDefault={antigravity.id === defaultId} aside={defaultMark(antigravity)}>
             <CommandField agent={antigravity} placeholder="agy --sandbox" onChange={setCommand(antigravity)} />
             <Yolo agent={antigravity} onChange={setCommand(antigravity)} />
             <span className="text-[13px] leading-relaxed text-faint">
@@ -101,7 +102,7 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
           <div className="flex flex-col divide-y divide-line rounded-lg border border-line">
             {others.map((p) => (
               <div key={p.id} className="flex items-center gap-3 px-3 py-2">
-                <Bot size={14} className="shrink-0 text-faint" />
+                <AgentIcon command={p.command} className="text-faint" />
                 <div className="min-w-0 flex-1">
                   <div className="truncate text-[13px]">{p.name}</div>
                   <div className="truncate font-mono text-[11px] text-faint">{p.command}</div>
@@ -212,12 +213,12 @@ function OpenAs() {
 }
 
 function AgentBox({
-  title,
+  agent,
   isDefault,
   aside,
   children,
 }: {
-  title: string;
+  agent: AgentProfile;
   isDefault: boolean;
   aside: ReactNode;
   children: ReactNode;
@@ -230,7 +231,10 @@ function AgentBox({
       )}
     >
       <div className="flex items-center justify-between gap-2">
-        <span className="text-[13px] font-semibold">{title}</span>
+        <span className="flex items-center gap-2 text-[13px] font-semibold">
+          <AgentIcon command={agent.command} />
+          {agentTitle(agent.id)}
+        </span>
         {aside}
       </div>
       {children}

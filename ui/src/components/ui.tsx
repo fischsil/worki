@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { createPortal } from "react-dom";
-import { Info, Star, Users, X } from "lucide-react";
+import { Check, Info, Star, Users, X } from "lucide-react";
 import {
   type ButtonHTMLAttributes,
   type InputHTMLAttributes,
@@ -237,14 +237,26 @@ export function SharedBadge({ children }: { children: ReactNode }) {
 }
 
 /** Related settings under a small heading; `boxed` sets them apart from the page's other groups. */
-export function Group({ title, boxed, children }: { title: string; boxed?: boolean; children: ReactNode }) {
+export function Group({
+  title,
+  icon,
+  boxed,
+  children,
+}: {
+  title: string;
+  icon?: ReactNode;
+  boxed?: boolean;
+  children: ReactNode;
+}) {
   return (
     <div className={clsx("flex flex-col gap-3", boxed && "rounded-lg border border-line p-4")}>
       <h3
         className={clsx(
+          "flex items-center gap-2",
           boxed ? "text-[13px] font-semibold text-fg" : "text-[11px] font-semibold tracking-wide text-faint uppercase",
         )}
       >
+        {icon}
         {title}
       </h3>
       {children}
@@ -253,11 +265,24 @@ export function Group({ title, boxed, children }: { title: string; boxed?: boole
 }
 
 /** A list in a bordered card under a header row with its title and an action, such as adding to it. */
-export function ListCard({ title, action, children }: { title: string; action?: ReactNode; children: ReactNode }) {
+export function ListCard({
+  title,
+  icon,
+  action,
+  children,
+}: {
+  title: string;
+  icon?: ReactNode;
+  action?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <div className="flex flex-col divide-y divide-line rounded-lg border border-line">
       <div className="flex h-11 items-center justify-between gap-3 px-3">
-        <h3 className="text-[13px] font-semibold text-fg">{title}</h3>
+        <h3 className="flex items-center gap-2 text-[13px] font-semibold text-fg">
+          {icon}
+          {title}
+        </h3>
         {action}
       </div>
       {children}
@@ -373,8 +398,10 @@ export function NestedDialog(props: ComponentProps<typeof Dialog>) {
 }
 
 interface MenuItem {
+  key?: string;
   label: string;
   icon?: ReactNode;
+  checked?: boolean;
   danger?: boolean;
   onSelect: () => void;
 }
@@ -416,7 +443,7 @@ export function Menu({ trigger, items }: { trigger: (open: () => void) => ReactN
 function MenuItems({ items, onDone }: { items: MenuItem[]; onDone: () => void }) {
   return items.map((item) => (
     <button
-      key={item.label}
+      key={item.key ?? item.label}
       onClick={(e) => {
         e.stopPropagation();
         onDone();
@@ -428,7 +455,8 @@ function MenuItems({ items, onDone }: { items: MenuItem[]; onDone: () => void })
       )}
     >
       <span className="flex w-4 justify-center">{item.icon}</span>
-      {item.label}
+      <span className="flex-1">{item.label}</span>
+      {item.checked && <Check size={13} />}
     </button>
   ));
 }
