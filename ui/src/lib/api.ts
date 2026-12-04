@@ -448,9 +448,11 @@ export interface ProjectEnvironment {
   claudeFiles: FilesScope;
   /** Over the global resources, field by field. */
   resources: Resources;
-  /** Agents of other projects may run tasks in this project's worktrees. */
-  acceptsDelegation: boolean;
+  delegation: DelegationAccess;
 }
+
+/** Which other projects' agents may run tasks in a project's worktrees. Its own agents always may. */
+export type DelegationAccess = { kind: "none" } | { kind: "all" } | { kind: "projects"; projects: string[] };
 
 export type LoginEvent =
   | { kind: "url"; url: string }

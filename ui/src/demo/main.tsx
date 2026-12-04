@@ -593,7 +593,7 @@ function handle(cmd: string, args: Record<string, any>): unknown {
     case "project_agent_dir":
       return `/Users/dev/Library/Application Support/worki/projects/${args.projectId}/${args.agent}`;
     case "project_environment":
-      return projectEnvironments[args.projectId] ?? { sharedFolder: false, claudeFiles: "project", acceptsDelegation: false };
+      return projectEnvironments[args.projectId] ?? { sharedFolder: false, claudeFiles: "project", delegation: { kind: "none" } };
     case "set_project_environment":
       projectEnvironments[args.projectId] = args.environment;
       return null;

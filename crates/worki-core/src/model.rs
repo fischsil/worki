@@ -452,7 +452,8 @@ pub struct AgentSettings {
     legacy_default_account: Option<String>,
 }
 
-/// What a project's containers and sandboxes get besides its worktree.
+/// What a project's containers and sandboxes get besides its worktree, and which other projects'
+/// agents may run tasks in it.
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectEnvironment {
@@ -465,9 +466,30 @@ pub struct ProjectEnvironment {
     /// Over the global default, field by field.
     #[serde(default)]
     pub resources: worki_isolation::Resources,
-    /// Agents of other projects may run tasks in this project's worktrees.
     #[serde(default)]
-    pub accepts_delegation: bool,
+    pub delegation: DelegationAccess,
+}
+
+/// Which other projects' agents may run tasks in a project's worktrees. Its own agents always may.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum DelegationAccess {
+    #[default]
+    None,
+    All,
+    Projects {
+        projects: Vec<String>,
+    },
+}
+
+impl DelegationAccess {
+    pub fn lets_in(&self, project_id: &str) -> bool {
+        match self {
+            Self::None => false,
+            Self::All => true,
+            Self::Projects { projects } => projects.iter().any(|p| p == project_id),
+        }
+    }
 }
 
 /// Who shares a set of files: the whole project, or each worktree its own.
@@ -771,6 +793,16 @@ pub struct IsolationSettings {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn delegation_lets_in_only_the_chosen_projects() {
+        let chosen: DelegationAccess =
+            serde_json::from_str(r#"{"kind":"projects","projects":["a"]}"#).unwrap();
+        assert!(chosen.lets_in("a"));
+        assert!(!chosen.lets_in("b"));
+        assert!(DelegationAccess::All.lets_in("b"));
+        assert!(!DelegationAccess::default().lets_in("a"));
+    }
 
     #[test]
     fn replaces_the_old_codex_installer_only() {

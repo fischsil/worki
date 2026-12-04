@@ -15,7 +15,7 @@ use tauri::{AppHandle, Manager};
 use worki_core::launch::{
     delegate_request, mcp_link_command, takes_mcp, ChatAgent, DELEGATE_MAX_RUN_SECS,
 };
-use worki_core::{AgentProfile, Isolation, Project, Worktree};
+use worki_core::{AgentProfile, DelegationAccess, Isolation, Project, Worktree};
 use worki_isolation::LaunchRequest;
 use worki_pty::chat::antigravity_sign_in_hint;
 use worki_pty::mcp::{Cancel, McpLink, ToolOutcome, ToolSpec, Tools};
@@ -107,15 +107,15 @@ struct Target {
     worktree: Worktree,
 }
 
-/// The caller's own project first, then the projects that let other projects' agents in.
+/// The caller's own project first, then the projects that let the caller's agents in.
 fn allowed_projects(
     projects: Vec<Project>,
     own: &str,
-    accepts: impl Fn(&str) -> bool,
+    access: impl Fn(&str) -> DelegationAccess,
 ) -> Vec<Project> {
     let mut allowed: Vec<Project> = projects
         .into_iter()
-        .filter(|p| p.id == own || accepts(&p.id))
+        .filter(|p| p.id == own || access(&p.id).lets_in(own))
         .collect();
     allowed.sort_by_key(|p| p.id != own);
     allowed
@@ -169,7 +169,12 @@ impl Delegation {
         allowed_projects(
             projects.list_projects().unwrap_or_default(),
             &self.project_id,
-            |id| environments.get(id).is_some_and(|e| e.accepts_delegation),
+            |id| {
+                environments
+                    .get(id)
+                    .map(|e| e.delegation.clone())
+                    .unwrap_or_default()
+            },
         )
     }
 
@@ -456,14 +461,23 @@ mod tests {
     }
 
     #[test]
-    fn other_projects_are_targets_only_once_they_opt_in() {
+    fn other_projects_are_targets_only_once_they_let_the_caller_in() {
         let all = || vec![project("a"), project("b"), project("c")];
         let ids = |projects: Vec<Project>| projects.into_iter().map(|p| p.id).collect::<Vec<_>>();
-        assert_eq!(ids(allowed_projects(all(), "b", |_| false)), ["b"]);
         assert_eq!(
-            ids(allowed_projects(all(), "b", |id| id == "a")),
-            ["b", "a"]
+            ids(allowed_projects(all(), "b", |_| DelegationAccess::None)),
+            ["b"]
         );
+        let access = |id: &str| match id {
+            "a" => DelegationAccess::Projects {
+                projects: vec!["b".into()],
+            },
+            "c" => DelegationAccess::Projects {
+                projects: vec!["a".into()],
+            },
+            _ => DelegationAccess::None,
+        };
+        assert_eq!(ids(allowed_projects(all(), "b", access)), ["b", "a"]);
     }
 
     #[test]

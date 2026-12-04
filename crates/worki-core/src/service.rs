@@ -208,7 +208,15 @@ impl ProjectService {
             s.project_sign_in.remove(id);
             s.secrets.remove(&scope);
         })?;
-        self.set_project_environment(id, ProjectEnvironment::default())?;
+        let mut environments = self.project_environments()?;
+        environments.remove(id);
+        for environment in environments.values_mut() {
+            if let DelegationAccess::Projects { projects } = &mut environment.delegation {
+                projects.retain(|p| p != id);
+            }
+        }
+        self.store
+            .set_setting(PROJECT_ENVIRONMENTS_KEY, &environments)?;
         let own = paths::project_dir(id);
         if own.exists() {
             std::fs::remove_dir_all(&own)?;
@@ -553,8 +561,8 @@ impl ProjectService {
         self.setting(PROJECT_ENVIRONMENTS_KEY)
     }
 
-    /// Takes effect in each worktree's environment at its next session start while nothing runs
-    /// in it (see [`Self::grant_access_with`]).
+    /// The environment takes effect in each worktree at its next session start while nothing
+    /// runs in it (see [`Self::grant_access_with`]); who may run tasks there, at once.
     pub fn set_project_environment(&self, project_id: &str, env: ProjectEnvironment) -> Result<()> {
         env.resources.validate().map_err(Error::isolation)?;
         let mut all: BTreeMap<String, ProjectEnvironment> =

@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 
 import {
   api,
+  type DelegationAccess,
   errorMessage,
   type Isolation,
   isContainer,
@@ -20,6 +21,7 @@ import {
   keys,
   useIsolationSettings,
   useProjectEnvironment,
+  useProjects,
   useSetupScripts,
   useSshPasswordSet,
   useUpdateProjectEnvironment,
@@ -43,6 +45,7 @@ import {
   InfoText,
   Input,
   PageTitle,
+  Select,
   SharedBadge,
   Textarea,
 } from "./ui";
@@ -215,13 +218,13 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
                   placeholder={scripts?.repoFile ?? 'cp "$WORKI_ROOT_PATH/.env" .env\npnpm install'}
                 />
               </Field>
-              <Checkbox
-                checked={environment?.acceptsDelegation ?? false}
-                onChange={(acceptsDelegation) => updateEnvironment.mutate({ acceptsDelegation })}
-                hint="Agents in other projects can then give an agent a task in this project's worktrees, with this project's isolation, secrets and accounts. Agents in this project always can."
-              >
-                Agents from other projects may run tasks here
-              </Checkbox>
+              {environment && (
+                <DelegationField
+                  projectId={project.id}
+                  value={environment.delegation}
+                  onChange={(delegation) => updateEnvironment.mutate({ delegation })}
+                />
+              )}
             </div>
           )}
           {page === "isolation" && (
@@ -295,5 +298,54 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
         </div>
       </section>
     </SettingsWindow>
+  );
+}
+
+/** Which other projects' agents may give this project's worktrees a task. */
+function DelegationField({
+  projectId,
+  value,
+  onChange,
+}: {
+  projectId: string;
+  value: DelegationAccess;
+  onChange: (value: DelegationAccess) => void;
+}) {
+  const { data: projects = [] } = useProjects();
+  const others = projects.filter((p) => p.id !== projectId);
+  const chosen = value.kind === "projects" ? value.projects : [];
+  const toggle = (id: string, on: boolean) =>
+    onChange({ kind: "projects", projects: on ? [...chosen, id] : chosen.filter((p) => p !== id) });
+
+  return (
+    <div className="flex flex-col gap-2">
+      <Field
+        label="Agents from other projects may run tasks here"
+        hint="An agent in a project let in here can give an agent a task in this project's worktrees, with this project's isolation, secrets and accounts. Agents in this project always can."
+      >
+        <Select
+          className="h-8 text-[13px]"
+          value={value.kind}
+          onChange={(e) => {
+            const kind = e.target.value as DelegationAccess["kind"];
+            onChange(kind === "projects" ? { kind, projects: chosen } : { kind });
+          }}
+        >
+          <option value="none">No other project</option>
+          <option value="projects">Only the projects chosen below</option>
+          <option value="all">Every project</option>
+        </Select>
+      </Field>
+      {value.kind === "projects" && (
+        <div className="flex flex-col gap-1.5 pl-1">
+          {others.map((p) => (
+            <Checkbox key={p.id} checked={chosen.includes(p.id)} onChange={(on) => toggle(p.id, on)}>
+              <span className="text-[13px]">{p.name}</span>
+            </Checkbox>
+          ))}
+          {others.length === 0 && <InfoText>There are no other projects yet.</InfoText>}
+        </div>
+      )}
+    </div>
   );
 }
