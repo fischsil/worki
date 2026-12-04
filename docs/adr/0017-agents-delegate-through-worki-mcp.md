@@ -1,6 +1,7 @@
 # 0017 — Agents delegate tasks through worki's MCP server
 
-Status: Accepted, **work in progress** (uncommitted `worki-pty/src/mcp.rs`, `src-tauri/src/delegate.rs`).
+Status: Accepted. Tried in the app: a Claude chat in an sbx sandbox running agy. Docker, None and
+SSH, cancelling a run and other projects are untried.
 
 ## Context
 
@@ -50,6 +51,30 @@ A host socket or port isn't reachable from every isolation ([0009](0009-agent-st
     `thread/start` replaces the whole server entry instead.
   - agy asks like for any tool (ACP `session/request_permission` in chats). Its tool is named
     `mcp_worki_run_agent`.
+
+## What the agents do (learned by trying them)
+
+- **Claude** names the tool `mcp__worki__run_agent`.
+- **Codex** names it `worki.run_agent`.
+  - It passes MCP servers only the variables in `env_vars`.
+  - `codex exec` waits on stdin, so delegates get `</dev/null`. Its stdout carries progress, so
+    the answer is read from `-o <file>`.
+  - Without approvals, an MCP tool is approved only by
+    `default_tools_approval_mode="approve"`; `"auto"` still refuses.
+- **agy** names the tool `mcp_worki_run_agent`; in ACP it's a tool call of kind `other` with
+  `rawInput`.
+  - `-p` takes the prompt as its value, so flags go before it.
+  - Headless, it denies MCP tools unless `--dangerously-skip-permissions` or a
+    `permissions.allow` rule allows them.
+  - It passes its environment to MCP servers from `mcp_config.json`, but an ACP `session/new`
+    passes none, so worki gives the server `WORKI_SESSION_ID` there.
+  - It loads `AGENTS.md` from an added folder's `.agents/`, not from `.agents/rules/`.
+  - Not signed in, it prints a Google sign-in URL, waits 60 s and fails with "authentication
+    timed out".
+  - `--mode auto` isn't available to every account.
+- **`sbx exec` and `docker exec`** return only once every process holding the run's output has
+  closed it. Killing a subshell leaves its children running, so the wrapper kills its watcher's
+  `cat` itself. A leftover `cat` was why delegates in sandboxes never returned.
 
 ## Consequences
 
