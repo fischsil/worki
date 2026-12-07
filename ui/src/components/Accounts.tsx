@@ -27,6 +27,7 @@ import {
   Field,
   Group,
   IconButton,
+  InfoTip,
   Input,
   ListCard,
   NestedDialog,
@@ -81,8 +82,16 @@ export function AccountList({ agent }: { agent: AccountAgent }) {
 
   return (
     <ListCard
-      title={meta.title}
-      icon={<AgentIcon command={agent} />}
+      title={
+        <>
+          Accounts
+          <InfoTip>
+            Logins of worki's own for agents in containers and sandboxes, and for Claude Code also on this Mac for
+            projects that pick one. Projects use the default account unless they pick another in their settings.
+          </InfoTip>
+        </>
+      }
+      icon={<UserRound size={13} className="text-muted" />}
       action={
         <Button
           className="h-6 px-2 text-[12px]"
@@ -245,7 +254,7 @@ export function ProjectAgentAccount({
       ? onMac
         ? `Sessions use the account's login, renewed wherever it's used, and ${meta.title} files of the project's own. They switch over when they next start.`
         : "Containers share the account's login, renewed wherever it's used. A worktree's container switches over at its next session start while no agent runs in it."
-      : "The account isn't signed in yet: sign it in under Accounts in the settings."
+      : "The account isn't signed in yet: sign it in under Settings › Agents."
     : onMac
       ? `${meta.title} uses your own login and files on this Mac.`
       : `${meta.title} signs in inside each container by itself.`;
@@ -255,7 +264,7 @@ export function ProjectAgentAccount({
       <Field
         label="Account"
         hint={hint}
-        note={!any && `Add ${meta.title} accounts under Accounts in the settings to share one's login.`}
+        note={!any && `Add ${meta.title} accounts under Settings › Agents to share one's login.`}
       >
         <AccountSelect
           projectId={projectId}

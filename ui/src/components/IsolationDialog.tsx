@@ -59,8 +59,8 @@ export function IsolationDialog({ current, onClose }: { current: Isolation; onCl
 
   return (
     <Dialog
-      title="Isolation"
-      info="Choose where agents run by default. Projects can override this in their settings. Setup scripts run in the same place as the agents."
+      title="Default isolation"
+      info="Where agents run unless a project or worktree picks another. Setup scripts run in the same place as the agents."
       onClose={onClose}
       width={560}
       footer={
@@ -72,15 +72,15 @@ export function IsolationDialog({ current, onClose }: { current: Isolation; onCl
         )
       }
     >
-      <IsolationPicker label="Default for all projects" value={isolation} onChange={setIsolation} />
+      <IsolationPicker label="Where agents run" value={isolation} onChange={setIsolation} />
       {valid ? (
         <>
           <DoctorPanel isolation={isolation} projectId={null} />
           {ready && isolation.kind === "macUser" && <AgentsPanel isolation={isolation} />}
           {ready && isContainer(isolation) && !accountsOf(agentSettings, "claude").length && (
             <p className="text-[13px] leading-relaxed text-faint">
-              Agents are installed in a worktree's environment the first time they start there. Claude Code signs in
-              with an account: add one under Accounts.
+              Agents are installed in a worktree's container or sandbox the first time they start there. Claude Code signs in
+              with an account: add one under Settings › Agents.
             </p>
           )}
         </>

@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Plus, RotateCcw, X } from "lucide-react";
+import { PanelBottom, Plus, RotateCcw, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import { api, errorMessage, type Project, type SessionInfo, type Worktree } from "../lib/api";
@@ -9,6 +9,7 @@ import { useUi } from "../lib/store";
 import { ResizeHandle } from "./ResizeHandle";
 import { TerminalView } from "./TerminalView";
 import { Button, ErrorText, IconButton } from "./ui";
+import { useEffectiveIsolation } from "./WorktreeIsolation";
 
 /** Your own shells in the worktree, as tabs below its sessions; they run outside the worktree's
  * isolation. */
@@ -54,26 +55,36 @@ export function TerminalPanel({ project, worktree }: { project: Project; worktre
     if (isFetched && shells.length === 0 && !error) start();
   }, [isFetched, shells.length, error, start]);
 
-  const where = project.remote ? `on ${shell?.runAs ?? "the remote host"}` : "on this Mac, not isolated";
+  const environment = useEffectiveIsolation(project, worktree);
+  const isolated = environment !== undefined && environment.kind !== "none";
+  const name = terminalPanelName(project);
+  const where = project.remote
+    ? `Runs as you on ${shell?.runAs ?? project.remote.host}`
+    : isolated
+      ? "Runs as you on this Mac, outside the worktree's isolation"
+      : "Runs as you on this Mac";
 
   return (
     <div className="shell-pane relative flex max-h-[80%] shrink-0 flex-col border-t border-line" style={{ height }}>
       <ResizeHandle panel="terminal" edge="top" />
       <div className="flex h-7 shrink-0 items-center gap-0.5 border-b border-line bg-bar pr-1 pl-1.5">
+        <PanelBottom size={12} className="mx-1 shrink-0 text-faint" />
         {shells.map((s, i) => (
           <ShellTab
             key={s.id}
-            label={i === 0 ? "Terminal" : `Terminal ${i + 1}`}
+            label={i === 0 ? name : `${name} ${i + 1}`}
             selected={s.id === shell?.id}
             onSelect={() => setActive(worktree.path, s.id)}
             onClose={() => close(s)}
           />
         ))}
-        <IconButton label="New terminal" onClick={start}>
+        <IconButton label={`New ${name}`} onClick={start}>
           <Plus size={13} />
         </IconButton>
-        <span className="min-w-0 flex-1 truncate px-2 text-[11px] text-faint">{where}</span>
-        <IconButton label="Hide terminal (⌃`)" onClick={toggleTerminal}>
+        <span className={clsx("min-w-0 flex-1 truncate px-2 text-[11px]", isolated && !project.remote ? "text-warn" : "text-faint")}>
+          {where}
+        </span>
+        <IconButton label={`Hide ${name} (⌃\`)`} onClick={toggleTerminal}>
           <X size={13} />
         </IconButton>
       </div>
@@ -124,4 +135,8 @@ function ShellTab({
       </button>
     </div>
   );
+}
+
+export function terminalPanelName(project: Project): string {
+  return project.remote ? "Host terminal" : "Mac terminal";
 }

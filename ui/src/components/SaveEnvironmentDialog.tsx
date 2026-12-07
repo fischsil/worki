@@ -49,7 +49,7 @@ function SaveEnvironmentForm({ project, worktree, onClose }: { project: Project;
       toast(
         useForProject
           ? `Saved snapshot ${tag}. New worktrees in ${project.name} start from it.`
-          : `Saved snapshot ${tag}. Pick it under Isolation › Start from to use it.`,
+          : `Saved snapshot ${tag}. Pick it as the snapshot in a project's or worktree's isolation to use it.`,
         "info",
       );
     } catch (e) {
@@ -64,9 +64,9 @@ function SaveEnvironmentForm({ project, worktree, onClose }: { project: Project;
 
   if (isolation && !isContainer(isolation)) {
     return (
-      <Dialog title="Save environment snapshot" onClose={onClose} width={480} footer={<Button onClick={onClose}>Close</Button>}>
+      <Dialog title="Save snapshot" onClose={onClose} width={480} footer={<Button onClick={onClose}>Close</Button>}>
         <p className="text-[13px] leading-relaxed">
-          Only worktrees in Docker (sbx), Docker, Podman or Apple containers have an environment that can be saved.
+          Only worktrees in Docker (sbx), Docker, Podman or Apple containers have a state that can be saved.
           Change the isolation of this worktree or project to one of those first.
         </p>
       </Dialog>
@@ -75,7 +75,7 @@ function SaveEnvironmentForm({ project, worktree, onClose }: { project: Project;
 
   return (
     <Dialog
-      title="Save environment snapshot"
+      title="Save snapshot"
       onClose={onClose}
       width={520}
       footer={

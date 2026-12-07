@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
 import clsx from "clsx";
 import {
   ArrowDownToLine,
@@ -11,11 +11,14 @@ import {
   X,
   MessageSquare,
   FolderGit2,
+  FolderOpen,
   GitBranch,
+  GitBranchPlus,
   GitPullRequest,
   House,
   ListFilter,
   LoaderCircle,
+  MoreHorizontal,
   Pencil,
   Plus,
   RefreshCw,
@@ -45,6 +48,8 @@ import {
   keys,
   useAddProject,
   useAgentSettings,
+  useFetchingProject,
+  useFetchProject,
   useIsolationSettings,
   useOpenPullRequests,
   useProjects,
@@ -56,7 +61,7 @@ import {
 } from "../lib/queries";
 import { lastStep, useWorktreeActivity } from "../lib/activities";
 import { useKeepAwake } from "../lib/awake";
-import { useUi } from "../lib/store";
+import { type DialogState, useUi } from "../lib/store";
 import { plural } from "../lib/text";
 import { toast } from "../lib/toast";
 import { installUpdate, useUpdates } from "../lib/updates";
@@ -198,7 +203,7 @@ function useProjectAccounts(project: Project): AccountUse[] {
 
 function ProjectCard({ path, accounts }: { path: string; accounts: AccountUse[] }) {
   return (
-    <div className="pointer-events-none absolute top-full right-1 left-6 z-30 hidden flex-col gap-0.5 rounded-md border border-line bg-elevated px-2 py-1 fs-sidebar-xs text-muted shadow-lg group-hover:flex">
+    <div className="pointer-events-none absolute top-full right-1 left-6 z-30 hidden flex-col gap-0.5 rounded-md border border-line bg-elevated px-2 py-1 fs-sidebar-xs text-muted shadow-lg group-hover:flex group-has-[[data-open]]:hidden">
       <span className="break-all">{path}</span>
       {accounts.length > 0 && (
         <span className="flex flex-wrap gap-x-3">
@@ -361,31 +366,8 @@ function ProjectNode({
   const openPrs = showPullRequests ? prs : [];
   const prBranches = new Set(openPrs.map((pr) => pr.branch));
   const unassigned = worktrees.filter((w) => w.isMain || !w.branch || !prBranches.has(w.branch));
-  const qc = useQueryClient();
-  const [fetching, setFetching] = useState(false);
-
-  async function fetchAll() {
-    setFetching(true);
-    try {
-      await api.fetchRemote(project.repoPath);
-      await qc.invalidateQueries({
-        predicate: ({ queryKey: [kind] }) =>
-          [
-            "branches",
-            "compareBase",
-            "branchLog",
-            "branchChanges",
-            "status",
-            "pullRequest",
-            "openPullRequests",
-          ].includes(kind as string),
-      });
-    } catch (e) {
-      toast(`Couldn't fetch ${project.name}: ${errorMessage(e)}`);
-    } finally {
-      setFetching(false);
-    }
-  }
+  const fetchProject = useFetchProject();
+  const fetching = useFetchingProject(project.id);
 
   return (
     <div data-project={project.id} className={clsx("relative mb-4", dragging && "opacity-50")}>
@@ -412,16 +394,23 @@ function ProjectNode({
           )}
           <span className="min-w-0 truncate font-semibold">{project.name}</span>
         </button>
-        <div className="flex opacity-0 group-hover:opacity-100 has-disabled:opacity-100">
-          <IconButton label="Fetch (git fetch --all)" onClick={fetchAll} disabled={fetching}>
-            <RefreshCw size={13} className={clsx(fetching && "animate-spin")} />
-          </IconButton>
-          <IconButton label="New worktree" onClick={() => openDialog({ kind: "newWorktree", projectId: project.id })}>
+        {fetching && (
+          <Hint title={`Fetching ${project.name}…`} className="text-faint">
+            <RefreshCw size={12} className="animate-spin" />
+          </Hint>
+        )}
+        <div className="flex opacity-0 group-hover:opacity-100 has-[[data-open]]:opacity-100">
+          <IconButton label="New worktree (⌘⇧N)" onClick={() => openDialog({ kind: "newWorktree", projectId: project.id })}>
             <Plus size={14} />
           </IconButton>
-          <IconButton label="Project settings" onClick={() => openDialog({ kind: "projectSettings", projectId: project.id })}>
-            <Settings2 size={13} />
-          </IconButton>
+          <Menu
+            trigger={(toggle) => (
+              <IconButton label="Project actions" onClick={toggle}>
+                <MoreHorizontal size={14} />
+              </IconButton>
+            )}
+            items={projectActions(project, openDialog, () => fetchProject.mutate(project), fetching)}
+          />
         </div>
       </div>
       {!collapsed && (
@@ -553,11 +542,9 @@ function OpenPullRequestRow({ project, pr, opening }: { project: Project; pr: Op
 
   return (
     <div
-      role="button"
-      onClick={() => !creating && create()}
-      title={`${pr.title}${pr.authored ? "" : ` by ${pr.author}`}\nClick to create a worktree`}
+      title={`${pr.title}${pr.authored ? "" : ` by ${pr.author}`}\nNo worktree yet: Check out creates one on ${pr.branch}`}
       className={clsx(
-        "flex h-7 cursor-default items-center gap-2 rounded-md pr-1 pl-7 text-faint hover:bg-hover hover:text-muted",
+        "group/pr flex h-7 cursor-default items-center gap-2 rounded-md pr-1 pl-7 text-faint hover:bg-hover hover:text-muted",
         creating && "opacity-70",
       )}
     >
@@ -567,8 +554,18 @@ function OpenPullRequestRow({ project, pr, opening }: { project: Project; pr: Op
         <GitPullRequest size={13} className="shrink-0" />
       )}
       <span className="min-w-0 flex-1 truncate">{pr.title}</span>
-      {pr.approved && <ApprovedMark />}
-      <PrNumberLink pr={pr} />
+      {!creating && (
+        <button
+          onClick={create}
+          className="hidden h-5 shrink-0 items-center rounded px-1.5 fs-sidebar-xs font-medium text-fg ring-1 ring-line group-hover/pr:flex hover:bg-selected"
+        >
+          Check out
+        </button>
+      )}
+      <span className={clsx("flex shrink-0 items-center gap-2", !creating && "group-hover/pr:hidden")}>
+        {pr.approved && <ApprovedMark />}
+        <PrNumberLink pr={pr} />
+      </span>
     </div>
   );
 }
@@ -612,6 +609,32 @@ function WorktreeRow({ project, worktree, openPr }: { project: Project; worktree
   const mine = sessions.filter((s) => s.worktreePath === worktree.path);
   const activity = summarize(mine);
   const waitingOn = mine.find((s) => s.state.kind === "running" && s.activity === "waiting");
+  const prTitle = openPr?.title ?? pr?.title;
+
+  const badge =
+    pr && checksFailed(pr) ? (
+      <Hint title={`${plural(pr.checksFailed, "check")} failed on #${pr.number}`} className="text-removed">
+        <CircleX size={12} />
+      </Hint>
+    ) : busy ? (
+      <Hint title={`${busy.title}: ${lastStep(busy) ?? "working…"}`} className="text-muted">
+        <LoaderCircle size={12} className="animate-spin" />
+      </Hint>
+    ) : dirty > 0 ? (
+      <Hint title={plural(dirty, "uncommitted file")} className="text-warn">
+        <Pencil size={11} />
+      </Hint>
+    ) : comments > 0 ? (
+      <span
+        className="flex items-center gap-0.5 fs-sidebar-xs text-accent"
+        title={`${plural(comments, "local comment")} not sent yet`}
+      >
+        <MessageSquare size={11} />
+        {comments}
+      </span>
+    ) : openPr?.approved ? (
+      <ApprovedMark />
+    ) : null;
 
   return (
     <div
@@ -623,50 +646,65 @@ function WorktreeRow({ project, worktree, openPr }: { project: Project; worktree
         e.preventDefault();
         setMenuAt({ x: e.clientX, y: e.clientY });
       }}
-      title="Right-click for worktree actions"
-      className={clsx("flex h-7 items-center gap-2 rounded-md pr-1 pl-7", selected ? "bg-selected" : "hover:bg-hover")}
+      title={prTitle ? `${prTitle}\n${worktree.path}` : worktree.path}
+      data-open={menuAt ? "" : undefined}
+      className={clsx(
+        "group/row flex h-7 items-center gap-2 rounded-md pr-1 pl-7",
+        selected ? "bg-selected" : "hover:bg-hover",
+      )}
     >
       <WorktreeIcon worktree={worktree} pr={pr} />
       <span className={clsx("min-w-0 flex-1 truncate", worktree.prunable && "text-faint line-through")}>
-        {openPr?.title ?? worktreeLabel(worktree)}
+        {worktreeLabel(worktree)}
       </span>
-      {dirty > 0 && (
-        <Hint title={plural(dirty, "uncommitted file")} className="text-warn">
-          <Pencil size={11} />
-        </Hint>
-      )}
-      {pr && checksFailed(pr) && (
-        <Hint title={`${plural(pr.checksFailed, "check")} failed on #${pr.number}`} className="text-removed">
-          <CircleX size={12} />
-        </Hint>
-      )}
-      {busy && (
-        <Hint title={`${busy.title}: ${lastStep(busy) ?? "working…"}`} className="text-muted">
-          <LoaderCircle size={12} className="animate-spin" />
-        </Hint>
-      )}
+      <span className="flex shrink-0 items-center gap-2 group-hover/row:hidden group-data-open/row:hidden">
+        {badge}
+      </span>
       {activity && activity !== "exited" && (
         <ActivityDot
           state={activity}
           title={waitingOn ? `${waitingOn.title} is waiting${waitingOn.attention ? `: ${waitingOn.attention}` : ""}` : undefined}
         />
       )}
-      {comments > 0 && (
-        <span
-          className="flex items-center gap-0.5 fs-sidebar-xs text-accent"
-          title={`${plural(comments, "local comment")} not sent yet`}
-        >
-          <MessageSquare size={11} />
-          {comments}
+      {openPr && (
+        <span className="flex shrink-0 group-hover/row:hidden group-data-open/row:hidden">
+          <PrNumberLink pr={openPr} />
         </span>
       )}
-      {openPr?.approved && <ApprovedMark />}
-      {openPr && <PrNumberLink pr={openPr} />}
+      <span className="hidden group-hover/row:flex group-data-open/row:flex">
+        <IconButton
+          label="Worktree actions"
+          onClick={(e) => {
+            e.stopPropagation();
+            const r = e.currentTarget.getBoundingClientRect();
+            setMenuAt({ x: r.left, y: r.bottom + 2 });
+          }}
+          className="size-5"
+        >
+          <MoreHorizontal size={13} />
+        </IconButton>
+      </span>
       {menuAt && (
         <ContextMenu at={menuAt} items={worktreeActions(project, worktree, openDialog)} onClose={() => setMenuAt(null)} />
       )}
     </div>
   );
+}
+
+function projectActions(
+  project: Project,
+  openDialog: (d: DialogState) => void,
+  fetch: () => void,
+  fetching: boolean,
+) {
+  return [
+    { label: "New worktree…", icon: <GitBranchPlus size={13} />, detail: "⌘⇧N", onSelect: () => openDialog({ kind: "newWorktree", projectId: project.id }) },
+    ...(fetching ? [] : [{ label: "Fetch from remote", icon: <RefreshCw size={13} />, onSelect: fetch }]),
+    ...(project.remote
+      ? []
+      : [{ label: "Reveal in Finder", icon: <FolderOpen size={13} />, onSelect: () => revealItemInDir(project.repoPath) }]),
+    { label: "Project settings…", icon: <Settings2 size={13} />, onSelect: () => openDialog({ kind: "projectSettings", projectId: project.id }) },
+  ];
 }
 
 /** The main checkout's house, the pull request's state, or a plain branch. */

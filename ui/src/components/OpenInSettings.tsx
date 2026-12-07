@@ -6,7 +6,7 @@ import { useState } from "react";
 import { api, errorMessage, type OpenerSettings } from "../lib/api";
 import { keys, useOpenerSettings } from "../lib/queries";
 import { AppIcon } from "./OpenInMenu";
-import { Button, ErrorText, IconButton, PageTitle } from "./ui";
+import { Button, ErrorText, IconButton, SettingsSection } from "./ui";
 
 /** Apps worktrees can be opened in. Changes are saved immediately. */
 export function OpenInSettings() {
@@ -44,12 +44,11 @@ export function OpenInSettings() {
   if (!settings) return null;
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col">
-      <PageTitle
-        title="Open in"
-        info="Apps listed in the worktree header to open the worktree with. The default app is the main button. Apps run as you, not as the agent user."
-      />
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-6 pb-6">
+    <SettingsSection
+      title="Open in"
+      info="Apps listed in the worktree header to open the worktree with. The default app is the main button. Apps run as you, not as the agent user."
+    >
+      <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
           <div className="grid grid-cols-[52px_1fr_24px] gap-2 px-1 text-[11px] font-medium text-faint">
             <span>Default</span>
@@ -89,6 +88,6 @@ export function OpenInSettings() {
         </Button>
         <ErrorText>{error}</ErrorText>
       </div>
-    </section>
+    </SettingsSection>
   );
 }

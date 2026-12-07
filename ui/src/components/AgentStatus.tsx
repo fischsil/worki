@@ -19,8 +19,9 @@ export const PERMISSION_MODES: Record<string, string> = {
   "accept-edits": "Accept edits",
 };
 
-/** Status bar below the session tabs: model, effort, permissions and context use, with
- * everything else the agent reports on click. */
+/** Status bar below the session tabs: account, cost and context use, plus model, effort and
+ * permissions for terminal sessions (chats show those under their message box), with everything
+ * else the agent reports on click. */
 export function AgentStatus({ session }: { session: SessionInfo }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
@@ -43,6 +44,7 @@ export function AgentStatus({ session }: { session: SessionInfo }) {
   const context = a.contextUsed !== null ? Math.round(a.contextUsed) : null;
   const account = accountOf(session);
   const accountLabel = account && [accountName(account), account.plan].filter(Boolean).join(" · ");
+  const settingsInRow = session.kind !== "chat";
 
   return (
     <div ref={ref} className="@container relative flex shrink-0 border-b border-line">
@@ -54,13 +56,17 @@ export function AgentStatus({ session }: { session: SessionInfo }) {
           open && "bg-hover text-fg",
         )}
       >
-        <span className="flex shrink-0 items-center gap-1.5">
-          <Gauge size={12} />
-          {a.model}
-        </span>
-        {a.effort && <span className="shrink-0">effort {a.effort}</span>}
-        {a.permissionMode && (
-          <span className="min-w-0 truncate">{PERMISSION_MODES[a.permissionMode] ?? a.permissionMode}</span>
+        {settingsInRow && (
+          <>
+            <span className="flex shrink-0 items-center gap-1.5">
+              <Gauge size={12} />
+              {a.model}
+            </span>
+            {a.effort && <span className="shrink-0">effort {a.effort}</span>}
+            {a.permissionMode && (
+              <span className="min-w-0 truncate">{PERMISSION_MODES[a.permissionMode] ?? a.permissionMode}</span>
+            )}
+          </>
         )}
         {accountLabel && (
           <span className="flex min-w-0 items-center gap-1 truncate" title={accountLabel}>
@@ -69,7 +75,6 @@ export function AgentStatus({ session }: { session: SessionInfo }) {
           </span>
         )}
         <span className="flex-1" />
-        {usage && <span className="hidden @lg:inline">{formatTokens(usage.tokens)} tokens</span>}
         {a.costUsd !== null && <span className="hidden @md:inline">${a.costUsd.toFixed(2)}</span>}
         {context !== null && <ContextMeter percent={context} />}
       </button>

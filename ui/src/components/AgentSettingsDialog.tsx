@@ -1,9 +1,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { MessageSquare, Pencil, Plus, SlidersHorizontal, SquareTerminal, Trash2 } from "lucide-react";
+import { ChevronLeft, ChevronRight, MessageSquare, Plus, SlidersHorizontal, SquareTerminal, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import {
+  accountsOf,
   type AgentProfile,
   type AgentSettings,
   api,
@@ -12,12 +13,30 @@ import {
   builtInAgents,
   skipPermissionsFlag,
   withSkipPermissions,
+  isYolo,
 } from "../lib/api";
 import { keys } from "../lib/queries";
 import { useUi } from "../lib/store";
+import { plural } from "../lib/text";
+import { AccountList } from "./Accounts";
 import { AgentIcon } from "./AgentIcon";
 import { ClaudeSettingsDialog } from "./ClaudeSettingsDialog";
-import { Button, Checkbox, DefaultMark, Dialog, ErrorText, Field, Group, IconButton, Input, NestedDialog } from "./ui";
+import {
+  Button,
+  Checkbox,
+  DefaultMark,
+  Dialog,
+  ErrorText,
+  Field,
+  Group,
+  IconButton,
+  InfoTip,
+  Input,
+  ListCard,
+  NestedDialog,
+  YoloBadge,
+} from "./ui";
+import { WritingSettings } from "./WritingSettings";
 
 /** Claude Code, Codex, Antigravity and Grok are always there; other agents are added below them. Saved as you change it. */
 export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSettings; onClose: () => void }) {
@@ -26,11 +45,9 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
   const [editingClaude, setEditingClaude] = useState(false);
   const [editing, setEditing] = useState<AgentProfile | null>(null);
 
-  const claude = profiles.find((p) => p.id === "claude");
-  const codex = profiles.find((p) => p.id === "codex");
-  const antigravity = profiles.find((p) => p.id === "agy");
-  const grok = profiles.find((p) => p.id === "grok");
-  const others = profiles.filter((p) => !builtInAgents().some((a) => a.executable === p.id));
+  const [selected, setSelected] = useState<string | null>(null);
+  const builtIns = builtInAgents().flatMap(({ executable }) => profiles.filter((p) => p.id === executable));
+  const others = profiles.filter((p) => !builtIns.includes(p));
 
   const update = (agent: AgentProfile) =>
     setProfiles((ps) =>
@@ -51,97 +68,31 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
     }
   }
 
-  return (
-    <Dialog title="Agents" onClose={onClose} width={600}>
-      <Group title="Starting agents">
-        <OpenAs />
-      </Group>
+  const notes: Record<string, ReactNode> = {
+    agy: (
+      <>
+        Google's agent CLI. On this Mac it signs in with your Google account (run <code>agy</code> once in a
+        terminal); in containers with an Antigravity account or a GEMINI_API_KEY secret.
+      </>
+    ),
+    grok: (
+      <>
+        xAI's agent CLI. On this Mac it uses your own login (run <code>grok login</code> once in a terminal); in
+        containers a Grok account or an XAI_API_KEY secret.
+      </>
+    ),
+  };
+  const placeholders: Record<string, string> = {
+    claude: "claude --model opus",
+    codex: "codex --model o3",
+    agy: "agy --sandbox",
+    grok: "grok --model grok-4.6",
+  };
 
-      <Group title="Built in">
-        {claude && (
-          <AgentBox agent={claude} isDefault={claude.id === defaultId} aside={defaultMark(claude)}>
-            <CommandField agent={claude} placeholder="claude --model opus" onChange={setCommand(claude)} />
-            <Yolo agent={claude} onChange={setCommand(claude)} />
-            <Checkbox
-              checked={settings.remoteControl}
-              onChange={setRemoteControl}
-              hint="Starts all Claude Code sessions with it, except those signing in with a token, which can't use it. For one chat only, turn it on below its message box."
-            >
-              <span className="text-[13px]">Remote Control for every session</span>
-            </Checkbox>
-            <div className="flex flex-col gap-1.5">
-              <Button className="self-start" onClick={() => setEditingClaude(true)}>
-                <SlidersHorizontal size={12} />
-                Settings for isolated sessions…
-              </Button>
-              <span className="text-[13px] leading-relaxed text-faint">
-                For User Isolation, Docker (sbx), Docker, Podman and Apple containers.
-              </span>
-            </div>
-          </AgentBox>
-        )}
-        {codex && (
-          <AgentBox agent={codex} isDefault={codex.id === defaultId} aside={defaultMark(codex)}>
-            <CommandField agent={codex} placeholder="codex --model o3" onChange={setCommand(codex)} />
-            <Yolo agent={codex} onChange={setCommand(codex)} />
-          </AgentBox>
-        )}
-        {antigravity && (
-          <AgentBox agent={antigravity} isDefault={antigravity.id === defaultId} aside={defaultMark(antigravity)}>
-            <CommandField agent={antigravity} placeholder="agy --sandbox" onChange={setCommand(antigravity)} />
-            <Yolo agent={antigravity} onChange={setCommand(antigravity)} />
-            <span className="text-[13px] leading-relaxed text-faint">
-              Google's agent CLI. On this Mac it signs in with your Google account (run <code>agy</code> once in a
-              terminal); in containers with an Antigravity account or a GEMINI_API_KEY secret.
-            </span>
-          </AgentBox>
-        )}
-        {grok && (
-          <AgentBox agent={grok} isDefault={grok.id === defaultId} aside={defaultMark(grok)}>
-            <CommandField agent={grok} placeholder="grok --model grok-4.6" onChange={setCommand(grok)} />
-            <Yolo agent={grok} onChange={setCommand(grok)} />
-            <span className="text-[13px] leading-relaxed text-faint">
-              xAI's agent CLI. On this Mac it uses your own login (run <code>grok login</code> once in a terminal); in
-              containers a Grok account or an XAI_API_KEY secret.
-            </span>
-          </AgentBox>
-        )}
-      </Group>
+  const open = builtIns.find((p) => p.id === selected);
 
-      <Group title="Other agents">
-        {others.length > 0 ? (
-          <div className="flex flex-col divide-y divide-line rounded-lg border border-line">
-            {others.map((p) => (
-              <div key={p.id} className="flex items-center gap-3 px-3 py-2">
-                <AgentIcon command={p.command} className="text-faint" />
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13px]">{p.name}</div>
-                  <div className="truncate font-mono text-[11px] text-faint">{p.command}</div>
-                </div>
-                {defaultMark(p)}
-                <IconButton label="Edit agent" onClick={() => setEditing(p)}>
-                  <Pencil size={13} />
-                </IconButton>
-                <IconButton label="Remove agent" onClick={() => setProfiles((ps) => ps.filter((x) => x.id !== p.id))}>
-                  <Trash2 size={13} />
-                </IconButton>
-              </div>
-            ))}
-          </div>
-        ) : (
-          <p className="-mt-1 text-[13px] leading-relaxed text-faint">
-            Any command-line agent, such as Aider.
-          </p>
-        )}
-        <Button
-          className="self-start"
-          onClick={() => setEditing({ id: crypto.randomUUID(), name: "", command: "", install: null })}
-        >
-          <Plus size={13} />
-          Add agent
-        </Button>
-      </Group>
-
+  const dialogs = (
+    <>
       <ErrorText>{error}</ErrorText>
       {editingClaude && (
         <ClaudeSettingsDialog settings={settings.claudeSettings} onClose={() => setEditingClaude(false)} />
@@ -157,7 +108,103 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
           onClose={() => setEditing(null)}
         />
       )}
-    </Dialog>
+    </>
+  );
+
+  if (open) {
+    return (
+      <Dialog title={agentTitle(open.id)} onClose={onClose} width={600}>
+        <div className="-mt-2 flex items-center justify-between">
+          <button
+            onClick={() => setSelected(null)}
+            className="flex items-center gap-1 text-[13px] text-muted hover:text-fg"
+          >
+            <ChevronLeft size={14} />
+            All agents
+          </button>
+          {defaultMark(open)}
+        </div>
+
+        <Group title="Command">
+          <CommandField agent={open} placeholder={placeholders[open.id] ?? ""} onChange={setCommand(open)} />
+          <Yolo agent={open} onChange={setCommand(open)} />
+          {notes[open.id] && <p className="text-xs leading-relaxed text-faint">{notes[open.id]}</p>}
+        </Group>
+
+        {open.id === "claude" && (
+          <Group title="Sessions">
+            <Checkbox
+              checked={settings.remoteControl}
+              onChange={setRemoteControl}
+              hint="Starts all Claude Code sessions with it, except those signing in with a token, which can't use it. For one chat only, turn it on below its message box."
+            >
+              <span className="text-[13px]">Remote Control for every session</span>
+            </Checkbox>
+            <div className="flex items-center gap-3">
+              <Button onClick={() => setEditingClaude(true)}>
+                <SlidersHorizontal size={12} />
+                Settings for isolated sessions…
+              </Button>
+              <span className="text-xs text-faint">User Isolation, Docker (sbx), Docker, Podman, Apple containers</span>
+            </div>
+          </Group>
+        )}
+
+        <AccountList agent={open.id} />
+        {dialogs}
+      </Dialog>
+    );
+  }
+
+  return (
+    <>
+      <Dialog title="Agents" onClose={onClose} width={600}>
+        <OpenAs />
+
+        <ListCard
+          title="Agents and accounts"
+          action={
+            <Button
+              className="h-6 px-2 text-[12px]"
+              onClick={() => setEditing({ id: crypto.randomUUID(), name: "", command: "", install: null })}
+            >
+              <Plus size={12} />
+              Add agent
+            </Button>
+          }
+        >
+          {[...builtIns, ...others].map((p) => {
+            const builtIn = builtIns.includes(p);
+            return (
+              <AgentRow
+                key={p.id}
+                agent={p}
+                accounts={builtIn ? accountsOf(settings, p.id).length : null}
+                onOpen={() => (builtIn ? setSelected(p.id) : setEditing(p))}
+                aside={
+                  <>
+                    {defaultMark(p)}
+                    {!builtIn && (
+                      <IconButton
+                        label={`Remove ${p.name}`}
+                        onClick={() => setProfiles((ps) => ps.filter((x) => x.id !== p.id))}
+                      >
+                        <Trash2 size={13} />
+                      </IconButton>
+                    )}
+                  </>
+                }
+              />
+            );
+          })}
+        </ListCard>
+        {others.length === 0 && (
+          <p className="-mt-2 text-xs text-faint">Add any other command-line agent, such as Aider.</p>
+        )}
+        {dialogs}
+      </Dialog>
+      <WritingSettings />
+    </>
   );
 }
 
@@ -200,10 +247,11 @@ function OpenAs() {
     { id: "terminal", label: "Terminal", icon: <SquareTerminal size={13} /> },
   ] as const;
   return (
-    <Field
-      label="Agents that can chat open as"
-      hint="The + menu offers both."
-    >
+    <div className="flex items-center justify-between gap-3">
+      <span className="flex items-center gap-1.5 text-[13px]">
+        Open agents as
+        <InfoTip>For agents that can chat. The + menu opens this one; ⌥-click opens the other.</InfoTip>
+      </span>
       <div className="flex w-fit rounded-md border border-line p-0.5">
         {options.map(({ id, label, icon }) => (
           <button
@@ -219,36 +267,33 @@ function OpenAs() {
           </button>
         ))}
       </div>
-    </Field>
+    </div>
   );
 }
 
-function AgentBox({
+function AgentRow({
   agent,
-  isDefault,
+  accounts,
+  onOpen,
   aside,
-  children,
 }: {
   agent: AgentProfile;
-  isDefault: boolean;
+  accounts: number | null;
+  onOpen: () => void;
   aside: ReactNode;
-  children: ReactNode;
 }) {
   return (
-    <div
-      className={clsx(
-        "flex flex-col gap-3 rounded-lg border bg-panel p-3",
-        isDefault ? "border-accent/50" : "border-line",
-      )}
-    >
-      <div className="flex items-center justify-between gap-2">
-        <span className="flex items-center gap-2 text-[13px] font-semibold">
-          <AgentIcon command={agent.command} />
-          {agentTitle(agent.id)}
+    <div className="flex items-center gap-2 px-3 py-2 hover:bg-hover">
+      <button onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+        <AgentIcon command={agent.command} />
+        <span className="truncate text-[13px] font-medium">{agent.name || agentTitle(agent.id)}</span>
+        {isYolo(agent.command) && <YoloBadge />}
+        <span className="truncate text-[11px] text-faint">
+          {accounts === null ? agent.command : accounts === 0 ? "no accounts" : plural(accounts, "account")}
         </span>
-        {aside}
-      </div>
-      {children}
+      </button>
+      {aside}
+      <ChevronRight size={13} className="shrink-0 text-faint" />
     </div>
   );
 }
@@ -279,7 +324,7 @@ function Yolo({ agent, onChange }: { agent: AgentProfile; onChange: (command: st
   if (!flag) return null;
   return (
     <Checkbox
-      checked={agent.command.split(/\s+/).includes(flag)}
+      checked={isYolo(agent.command)}
       onChange={(on) => onChange(withSkipPermissions(agent.command, on))}
       hint={
         <>
@@ -348,7 +393,7 @@ function AgentDialog({
         </Field>
         <Field
           label="Install command"
-          hint="Optional. Installs the agent in isolated environments."
+          hint="Optional. Installs the agent in sandboxes and containers."
         >
           <Input
             value={install}

@@ -680,7 +680,7 @@ async fn prepare_steps(
     })
 }
 
-/// Starts the Claude sessions that were open when worki last quit again, all at once, resuming
+/// Starts the agent sessions that were open when worki last quit again, all at once, resuming
 /// their conversations.
 #[tauri::command]
 pub async fn restore_agent_sessions(

@@ -17,7 +17,7 @@ apply. The same code must work locally and on an SSH host.
 - Tools like `gh` are resolved with `host_which` (the user's login-shell PATH, cached), because an
   app started from the Dock only has the system PATH.
 - **GitHub through `gh`** with the user's own `gh auth login`; review threads via `gh api graphql`.
-- **Writes to remotes are allowed** (user-triggered, can be turned off under Settings › Git):
+- **Writes to remotes are allowed** (always user-triggered):
   - push: `git push --force-with-lease --force-if-includes -u origin HEAD`;
   - create PR (pushes first), change PR base, `fetch --all --prune`;
   - rebase onto target: `rebase --autostash`; on conflict `rebase --abort` and return the

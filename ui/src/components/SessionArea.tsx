@@ -11,7 +11,7 @@ import {
   type Project,
   type SessionInfo,
   type SessionKind,
-  skipPermissionsFlag,
+  isYolo,
   type Worktree,
 } from "../lib/api";
 import { lastStep, useWorktreeActivity } from "../lib/activities";
@@ -25,10 +25,13 @@ import { AgentIcon } from "./AgentIcon";
 import { AgentStatus } from "./AgentStatus";
 import { ChatView } from "./ChatView";
 import { TerminalView } from "./TerminalView";
-import { Button, Dialog, ErrorText, Hint, IconButton, Menu } from "./ui";
+import { Button, Dialog, ErrorText, Hint, IconButton, Menu, YoloBadge } from "./ui";
+import { environmentShellLabel, useEffectiveIsolation } from "./WorktreeIsolation";
 
 const INITIAL_COLS = 120;
 const INITIAL_ROWS = 32;
+
+const asKind = (kind: SessionKind) => (kind === "chat" ? "a chat" : "a terminal");
 
 export function SessionArea({ project, worktree }: { project: Project; worktree: Worktree }) {
   const qc = useQueryClient();
@@ -46,6 +49,7 @@ export function SessionArea({ project, worktree }: { project: Project; worktree:
   const active = sessions.find((s) => s.id === activeId) ?? sessions[sessions.length - 1];
   const profiles = agents?.profiles ?? [];
   const defaultProfile = profiles.find((p) => p.id === agents?.defaultProfile) ?? profiles[0];
+  const shellLabel = environmentShellLabel(useEffectiveIsolation(project, worktree));
 
   const spawn = useCallback(
     async (profileId: string | null, resumeId: string | null = null, kind?: SessionKind) => {
@@ -123,21 +127,22 @@ export function SessionArea({ project, worktree }: { project: Project; worktree:
     };
   }, [spawn, sessionIds, active?.id, defaultProfile?.id, setActive, worktree.path]);
 
+  const otherKind = agentView === "chat" ? "terminal" : "chat";
   const newMenu = [
-    ...profiles.flatMap((p) =>
-      canChat(p)
-        ? [
-            { label: `${p.name} chat`, icon: <MessageSquare size={13} />, onSelect: () => spawn(p.id, null, "chat") },
-            {
-              label: `${p.name} in a terminal`,
-              icon: <Bot size={13} />,
-              onSelect: () => spawn(p.id, null, "terminal"),
-            },
-          ]
-        : [{ label: p.name, icon: <Bot size={13} />, onSelect: () => spawn(p.id, null, "terminal") }],
-    ),
-    { label: "Shell", icon: <SquareTerminal size={13} />, onSelect: () => spawn(null) },
+    ...profiles.map((p) => ({
+      key: p.id,
+      label: p.name,
+      icon: <AgentIcon command={p.command} size={13} />,
+      detail: p.id === defaultProfile?.id ? "⌘T" : undefined,
+      onSelect: ({ altKey }: { altKey: boolean }) => spawn(p.id, null, altKey ? otherKind : agentView),
+    })),
+    { key: "shell", label: shellLabel, icon: <SquareTerminal size={13} />, detail: "⌘⇧T", onSelect: () => spawn(null) },
   ];
+  const menuNote = profiles.some(canChat) && (
+    <>
+      Opens as {asKind(agentView)}; ⌥-click for {asKind(otherKind)}
+    </>
+  );
 
   const signIn = useSignIns((s) => s.byWorktree[worktree.path]);
   if (sessions.length === 0) {
@@ -150,33 +155,30 @@ export function SessionArea({ project, worktree }: { project: Project; worktree:
         <div className="w-full max-w-sm divide-y divide-line overflow-hidden rounded-lg border border-line">
           {[...(defaultProfile ? [defaultProfile] : []), ...profiles.filter((p) => p.id !== defaultProfile?.id)].map(
             (p) => {
-              const kinds: SessionKind[] = canChat(p) ? ["chat", "terminal"] : ["terminal"];
-              const isDefault = p.id === defaultProfile?.id;
+              const kind: SessionKind = canChat(p) ? agentView : "terminal";
               return (
                 <div key={p.id} className="flex items-center gap-2 px-3 py-2">
-                  <Bot size={14} className="shrink-0 text-muted" />
+                  <AgentIcon command={p.command} size={14} className="shrink-0 text-muted" />
                   <span className="min-w-0 flex-1 truncate text-[13px]">{p.name}</span>
-                  {kinds.map((kind) => (
-                    <Button
-                      key={kind}
-                      className="h-7 px-2.5 text-[12px]"
-                      variant={isDefault && kind === (canChat(p) ? agentView : "terminal") ? "primary" : "secondary"}
-                      onClick={() => spawn(p.id, null, kind)}
-                    >
-                      {kind === "chat" ? <MessageSquare size={12} /> : <SquareTerminal size={12} />}
-                      {kind === "chat" ? "Chat" : "Terminal"}
-                    </Button>
-                  ))}
+                  <Button
+                    className="h-7 px-2.5 text-[12px]"
+                    variant={p.id === defaultProfile?.id ? "primary" : "secondary"}
+                    title={canChat(p) ? `⌥-click to open as ${asKind(otherKind)}` : undefined}
+                    onClick={(e) => spawn(p.id, null, e.altKey ? otherKind : agentView)}
+                  >
+                    {kind === "chat" ? <MessageSquare size={12} /> : <SquareTerminal size={12} />}
+                    Start
+                  </Button>
                 </div>
               );
             },
           )}
           <div className="flex items-center gap-2 px-3 py-2">
             <SquareTerminal size={14} className="shrink-0 text-muted" />
-            <span className="min-w-0 flex-1 text-[13px]">Shell</span>
+            <span className="min-w-0 flex-1 text-[13px]">{shellLabel}</span>
             <Button className="h-7 px-2.5 text-[12px]" onClick={() => spawn(null)}>
               <SquareTerminal size={12} />
-              Terminal
+              Start
             </Button>
           </div>
         </div>
@@ -220,6 +222,7 @@ export function SessionArea({ project, worktree }: { project: Project; worktree:
             </IconButton>
           )}
           items={newMenu}
+          note={menuNote}
         />
       </div>
       {active?.state.kind === "running" && <AgentStatus session={active} />}
@@ -281,11 +284,6 @@ function ExitBanner({ message, children }: { message: ReactNode; children: React
   );
 }
 
-function isYolo(command: string | undefined): boolean {
-  const flag = command && skipPermissionsFlag(command);
-  return !!flag && command.split(/\s+/).includes(flag);
-}
-
 function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="rounded border border-line px-1 font-sans text-[10px] text-muted">{children}</kbd>;
 }
@@ -325,14 +323,7 @@ function SessionTab({
       )}
       {command && <AgentIcon command={command} size={12} />}
       <span className="max-w-44 truncate">{session.title}</span>
-      {yolo && (
-        <span
-          className="rounded bg-warn/15 px-1 text-[10px] font-semibold text-warn"
-          title="YOLO mode: runs commands and edits without asking"
-        >
-          YOLO
-        </span>
-      )}
+      {yolo && <YoloBadge />}
       {session.runAs && (
         <span className="rounded border border-line px-1 font-mono text-[10px] text-muted" title={`Runs as ${session.runAs}`}>
           {session.runAs}
@@ -359,7 +350,7 @@ function SignInDialog({ signIn }: { signIn: PendingSignIn }) {
   return (
     <Dialog title={`Sign in to ${signIn.agent}`} onClose={() => api.cancelLogin(signIn.id)} width={440}>
       <p className="text-[13px] leading-relaxed text-muted">
-        {signIn.agent} runs in this worktree's environment and isn't signed in there yet. It starts as soon as you've
+        {signIn.agent} runs isolated in this worktree and isn't signed in there yet. It starts as soon as you've
         approved the sign-in.
       </p>
       <ol className="flex flex-col gap-3 text-[13px]">

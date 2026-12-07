@@ -86,7 +86,7 @@ export function NewWorktreeDialog({ project, onClose }: { project: Project; onCl
           submit();
         }}
       >
-        <Field label="Start from" note={fetchError && <span className="text-removed">Couldn't fetch: {fetchError}</span>}>
+        <Field label="Base branch" note={fetchError && <span className="text-removed">Couldn't fetch: {fetchError}</span>}>
           <div className="flex gap-2">
             <div className="min-w-0 flex-1">
               <BranchPicker

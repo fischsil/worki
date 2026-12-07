@@ -235,6 +235,8 @@ pub fn run() {
             isolation::secret_status,
             isolation::set_secret,
             isolation::delete_secret,
+            isolation::set_variable,
+            isolation::delete_variable,
             sessions::list_sessions,
             sessions::spawn_session,
             sessions::spawn_worktree_shell,

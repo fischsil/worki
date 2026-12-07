@@ -207,6 +207,7 @@ impl ProjectService {
             }
             s.project_sign_in.remove(id);
             s.secrets.remove(&scope);
+            s.variables.remove(&scope);
         })?;
         let mut environments = self.project_environments()?;
         environments.remove(id);
@@ -1466,8 +1467,8 @@ impl ProjectService {
         Ok(all)
     }
 
-    /// The secrets agents of `project` in `isolation` get: the isolation's sign-in, then the
-    /// global secrets, then the project's, each over the ones before with the same name.
+    /// The variables and secrets agents of `project` in `isolation` get: the isolation's sign-in,
+    /// then the global ones, then the project's, each over the ones before with the same name.
     pub fn secret_env(
         &self,
         project_id: Option<&str>,
@@ -1478,7 +1479,11 @@ impl ProjectService {
         scopes.extend(project_id.map(secrets::project_scope));
         let mut env: Vec<(String, String)> = Vec::new();
         for scope in &scopes {
-            for (name, value) in secrets::env(scope, settings.secret_names(scope)) {
+            let variables = settings
+                .variables(scope)
+                .map(|(n, v)| (n.clone(), v.clone()));
+            for (name, value) in variables.chain(secrets::env(scope, settings.secret_names(scope)))
+            {
                 env.retain(|(n, _)| *n != name);
                 env.push((name, value));
             }

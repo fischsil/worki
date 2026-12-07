@@ -76,7 +76,7 @@ function RunButtons({
 }) {
   const qc = useQueryClient();
   const { start, stop } = useSnippetRuns.getState();
-  const inIsolation = { label: "Run in isolation", icon: <Play size={13} />, onSelect: () => start(runKey, target, command) };
+  const inIsolation = { label: "Run isolated", icon: <Play size={13} />, onSelect: () => start(runKey, target, command) };
   const onHost = () => runOnHost(qc, target, command).catch((e) => toast(errorMessage(e)));
 
   return (

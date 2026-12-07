@@ -281,6 +281,34 @@ pub fn set_secret(
 }
 
 #[tauri::command]
+pub fn set_variable(
+    state: State<'_, AppState>,
+    scope: String,
+    name: String,
+    value: String,
+) -> CmdResult<()> {
+    if !secrets::is_managed_scope(&scope) {
+        return Err(err(format!("Variables can't be set in scope {scope}")));
+    }
+    let settings = state.projects.agent_settings().map_err(err)?;
+    if settings.secret_names(&scope).contains(&name) {
+        secrets::delete(&scope, &name).map_err(err)?;
+    }
+    state
+        .projects
+        .update_agent_settings(|s| s.set_variable(&scope, &name, &value))
+        .map_err(err)
+}
+
+#[tauri::command]
+pub fn delete_variable(state: State<'_, AppState>, scope: String, name: String) -> CmdResult<()> {
+    state
+        .projects
+        .update_agent_settings(|s| s.remove_variable(&scope, &name))
+        .map_err(err)
+}
+
+#[tauri::command]
 pub fn delete_secret(state: State<'_, AppState>, scope: String, name: String) -> CmdResult<()> {
     secrets::delete(&scope, &name).map_err(err)?;
     state

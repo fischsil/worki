@@ -1,19 +1,18 @@
 import clsx from "clsx";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { ArrowUp, Coins, GitBranch, GitCompareArrows, MoreHorizontal, Send, SquareTerminal, X } from "lucide-react";
+import { ArrowUp, GitBranch, GitCompareArrows, MoreHorizontal, PanelBottom, Send, X } from "lucide-react";
 
 import { branchName, type ChangedFile, errorMessage, type Project, remoteDefaultBase, type Worktree, worktreeLabel } from "../lib/api";
 import { useBranchChanges, useCompareBase, useSessions, useWorktreeStatus } from "../lib/queries";
 import { type ReviewComment, reviewPrompt, reviewTarget, sendReview, useReview, useWorktreeComments } from "../lib/review";
 import { useUi } from "../lib/store";
 import { plural } from "../lib/text";
-import { formatTokens, totalUsage, usageDetails } from "../lib/usage";
 import { BranchCommits, BranchStatus, CommitBox, ConflictBox, PrSection, Section } from "./BranchPanel";
 import { DiffView } from "./DiffView";
 import { OpenInMenu } from "./OpenInMenu";
 import { ResizeHandle } from "./ResizeHandle";
 import { SessionArea } from "./SessionArea";
-import { TerminalPanel } from "./TerminalPanel";
+import { TerminalPanel, terminalPanelName } from "./TerminalPanel";
 import { Button, DiffStat, ErrorText, Hint, IconButton, Menu, Select } from "./ui";
 import { WorktreeIsolationBadge } from "./WorktreeIsolation";
 import { worktreeActions } from "./worktreeActions";
@@ -75,7 +74,6 @@ export function WorktreeView({ project, worktree }: { project: Project; worktree
           <h1 className="truncate text-[14px] font-semibold">{worktreeLabel(worktree)}</h1>
           <span className="truncate text-xs text-faint">{project.name}</span>
         </div>
-        <WorktreeUsage worktreePath={worktree.path} />
         <WorktreeIsolationBadge project={project} worktree={worktree} />
         <OpenInMenu path={worktree.path} />
         <Menu
@@ -87,11 +85,11 @@ export function WorktreeView({ project, worktree }: { project: Project; worktree
           items={worktreeActions(project, worktree, openDialog)}
         />
         <IconButton
-          label={`${showTerminal ? "Hide" : "Show"} terminal (⌃\`)`}
+          label={`${showTerminal ? "Hide" : "Show"} ${terminalPanelName(project)} (⌃\`)`}
           onClick={toggleTerminal}
           className={clsx(showTerminal && "text-fg")}
         >
-          <SquareTerminal size={14} />
+          <PanelBottom size={14} />
         </IconButton>
         <IconButton
           label={`${showChanges ? "Hide" : "Show"} changes (⌘J)${pending > 0 ? ` · ${plural(pending, "local comment")}` : ""}`}
@@ -246,21 +244,6 @@ export function WorktreeView({ project, worktree }: { project: Project; worktree
       </div>
       {showTerminal && <TerminalPanel project={project} worktree={worktree} />}
     </div>
-  );
-}
-
-function WorktreeUsage({ worktreePath }: { worktreePath: string }) {
-  const { data: sessions = [] } = useSessions();
-  const total = totalUsage(sessions.filter((s) => s.worktreePath === worktreePath).flatMap((s) => s.usage));
-  if (!total) return null;
-  return (
-    <span
-      className="flex items-center gap-1 font-mono text-xs text-muted"
-      title={`Tokens used by agents in this worktree (open sessions)\n${usageDetails(total)}`}
-    >
-      <Coins size={12} />
-      {formatTokens(total.tokens)} tokens
-    </span>
   );
 }
 

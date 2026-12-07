@@ -1,7 +1,7 @@
 import { AppWindow, ChevronDown, Settings2 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { api, errorMessage, type OpenerApp } from "../lib/api";
+import { api, defaultOpener, errorMessage, type OpenerApp } from "../lib/api";
 import { useAppIcon, useOpenerSettings } from "../lib/queries";
 import { useUi } from "../lib/store";
 
@@ -30,7 +30,7 @@ export function OpenInMenu({ path }: { path: string }) {
   }, [open]);
 
   const apps = settings?.apps ?? [];
-  const primary = apps.find((a) => a.id === settings?.defaultApp) ?? apps[0];
+  const primary = defaultOpener(settings);
 
   async function openWith(app: OpenerApp) {
     setOpen(false);

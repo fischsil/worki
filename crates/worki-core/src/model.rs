@@ -419,6 +419,10 @@ pub struct AgentSettings {
     /// stored one global list; it is read into [`LEGACY_SCOPE`] and moved on load.
     #[serde(default, deserialize_with = "scoped_secrets")]
     pub secrets: BTreeMap<String, Vec<String>>,
+    /// Per managed scope (`global`, `project:<id>`), environment variables whose values aren't
+    /// secret, so they are kept here instead of the Keychain.
+    #[serde(default)]
+    pub variables: BTreeMap<String, BTreeMap<String, String>>,
     /// Starts Claude Code sessions with Remote Control, to continue them from claude.ai/code
     /// or the Claude app.
     #[serde(default)]
@@ -604,6 +608,7 @@ impl Default for AgentSettings {
                 .collect(),
             default_profile: Some("claude".into()),
             secrets: BTreeMap::new(),
+            variables: BTreeMap::new(),
             remote_control: false,
             claude_settings: default_claude_settings(),
             token_names: BTreeMap::new(),
@@ -703,7 +708,9 @@ impl AgentSettings {
         }
     }
 
+    /// A name is either a secret or a plain variable in a scope, never both.
     pub fn add_secret(&mut self, scope: &str, name: &str) {
+        self.remove_variable(scope, name);
         let names = self.secrets.entry(scope.to_owned()).or_default();
         if !names.iter().any(|n| n == name) {
             names.push(name.to_owned());
@@ -713,6 +720,27 @@ impl AgentSettings {
     pub fn remove_secret(&mut self, scope: &str, name: &str) {
         if let Some(names) = self.secrets.get_mut(scope) {
             names.retain(|n| n != name);
+        }
+    }
+
+    pub fn variables(&self, scope: &str) -> impl Iterator<Item = (&String, &String)> {
+        self.variables.get(scope).into_iter().flatten()
+    }
+
+    pub fn set_variable(&mut self, scope: &str, name: &str, value: &str) {
+        self.remove_secret(scope, name);
+        self.variables
+            .entry(scope.to_owned())
+            .or_default()
+            .insert(name.to_owned(), value.to_owned());
+    }
+
+    pub fn remove_variable(&mut self, scope: &str, name: &str) {
+        if let Some(vars) = self.variables.get_mut(scope) {
+            vars.remove(name);
+            if vars.is_empty() {
+                self.variables.remove(scope);
+            }
         }
     }
 

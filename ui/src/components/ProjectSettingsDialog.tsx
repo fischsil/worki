@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ask, message } from "@tauri-apps/plugin-dialog";
 import { revealItemInDir } from "@tauri-apps/plugin-opener";
-import { Bot, FolderOpen, KeyRound, Settings, Shield, Trash2 } from "lucide-react";
+import { Bot, Box, FolderOpen, KeyRound, Settings, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import {
@@ -34,7 +34,7 @@ import { IsolationPicker } from "./IsolationPicker";
 import { ProjectAccounts } from "./ProjectAccount";
 import { parseRemote, RemoteFields, remoteForm } from "./RemoteFields";
 import { ResourceFields } from "./ResourceFields";
-import { SecretsEditor } from "./SecretsEditor";
+import { VariablesEditor } from "./VariablesEditor";
 import { type SettingsPage, SettingsWindow } from "./SettingsWindow";
 import {
   Button,
@@ -127,7 +127,7 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
 
   async function removeProject() {
     const ok = await ask(
-      `Remove “${project.name}” from worki? Its sessions are closed and its isolation is cleaned up (agent containers or sandboxes deleted, agent-user access removed). The repository and its worktrees stay on disk.`,
+      `Remove “${project.name}” from worki? Its sessions are closed, its containers and sandboxes deleted and agent-user access removed. The repository and its worktrees stay on disk.`,
       { title: "Remove project", kind: "warning", okLabel: "Remove" },
     );
     if (!ok) return;
@@ -145,13 +145,13 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
 
   const pages: (SettingsPage<Page> & { info?: string })[] = [
     { id: "general", label: "General", icon: <Settings size={14} /> },
-    { id: "isolation", label: "Isolation", icon: <Shield size={14} /> },
+    { id: "isolation", label: "Isolation", icon: <Box size={14} /> },
     ...(remote ? [] : [{ id: "claude" as const, label: "Accounts", icon: <Bot size={14} /> }]),
     {
       id: "secrets",
-      label: "Secrets",
+      label: "Variables",
       icon: <KeyRound size={14} />,
-      info: "This project's agents get these as environment variables, along with the global secrets from Settings. One with the same name as a global secret wins. Stored in your Keychain.",
+      info: "This project's agents get these as environment variables, along with the global ones from Settings › Variables. One with the same name as a global one wins. Secrets are stored in your Keychain.",
     },
   ];
 
@@ -208,7 +208,7 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
                     ? "Overrides the script in .worki.toml."
                     : "Empty — the script from .worki.toml is used.")
                 }
-                hint="Runs with zsh, in the worktree's isolation. $WORKI_ROOT_PATH, $WORKI_WORKTREE_PATH and $WORKI_BRANCH are set, and $WORKI_PROJECT_DIR when the project folder is on."
+                hint="Runs with zsh, where the worktree's agents run. $WORKI_ROOT_PATH, $WORKI_WORKTREE_PATH and $WORKI_BRANCH are set, and $WORKI_PROJECT_DIR when the project folder is on."
               >
                 <Textarea
                   rows={8}
@@ -231,7 +231,7 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
             <>
               {!remote && (
                 <IsolationPicker
-                  label="New worktrees use"
+                  label="Isolation for new worktrees"
                   value={isolation}
                   onChange={setIsolation}
                   allowInherit
@@ -293,7 +293,7 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
             </>
           )}
           {page === "claude" && <ProjectAccounts projectId={project.id} isolation={effective} />}
-          {page === "secrets" && <SecretsEditor scope={projectScope(project.id)} />}
+          {page === "secrets" && <VariablesEditor scope={projectScope(project.id)} />}
           <ErrorText>{error ?? (updateEnvironment.error && errorMessage(updateEnvironment.error))}</ErrorText>
         </div>
       </section>
@@ -321,7 +321,7 @@ function DelegationField({
     <div className="flex flex-col gap-2">
       <Field
         label="Agents from other projects may run tasks here"
-        hint="An agent in a project let in here can give an agent a task in this project's worktrees, with this project's isolation, secrets and accounts. Agents in this project always can."
+        hint="An agent in a project let in here can give an agent a task in this project's worktrees, with this project's isolation, variables and accounts. Agents in this project always can."
       >
         <Select
           className="h-8 text-[13px]"

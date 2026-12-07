@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { CircleCheck, CircleX, LoaderCircle, RefreshCw } from "lucide-react";
+import { ChevronRight, CircleCheck, CircleX, LoaderCircle, RefreshCw } from "lucide-react";
 import { useState } from "react";
 
 import { api, type Check, errorMessage, type Fix, type Isolation, type LogLine } from "../lib/api";
@@ -20,6 +20,7 @@ export function DoctorPanel({ isolation, projectId }: { isolation: Isolation; pr
   const [running, setRunning] = useState<string | null>(null);
   const [fixError, setFixError] = useState<string | null>(null);
   const [log, setLog] = useState<{ checkId: string; lines: LogLine[] } | null>(null);
+  const [showPassed, setShowPassed] = useState(false);
 
   async function fix(check: Check) {
     const f = check.fix!;
@@ -44,13 +45,40 @@ export function DoctorPanel({ isolation, projectId }: { isolation: Isolation; pr
 
   if (isolation.kind === "none") return null;
 
+  const allPassed = !!checks?.length && checks.every((c) => c.ok) && !error && !fixError && !log;
+  const refresh = (
+    <IconButton label="Re-run checks" onClick={() => refetch()} disabled={isFetching}>
+      <RefreshCw size={12} className={clsx(isFetching && "animate-spin")} />
+    </IconButton>
+  );
+
+  if (allPassed && !showPassed) {
+    return (
+      <div className="flex items-center gap-2 rounded-lg border border-line bg-panel px-3 py-1.5">
+        <CircleCheck size={14} className="shrink-0 text-added" />
+        <button
+          onClick={() => setShowPassed(true)}
+          className="flex flex-1 items-center gap-1 text-left text-[13px] text-muted hover:text-fg"
+        >
+          Ready · {checks.length} checks passed
+          <ChevronRight size={12} className="text-faint" />
+        </button>
+        {refresh}
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-1 rounded-lg border border-line bg-panel p-2">
       <div className="flex items-center justify-between px-1 pb-1">
-        <span className="text-[11px] font-semibold tracking-wide text-faint uppercase">Checks</span>
-        <IconButton label="Re-run checks" onClick={() => refetch()} disabled={isFetching}>
-          <RefreshCw size={12} className={clsx(isFetching && "animate-spin")} />
-        </IconButton>
+        <button
+          onClick={() => setShowPassed(false)}
+          disabled={!allPassed}
+          className="text-[11px] font-semibold tracking-wide text-faint uppercase enabled:hover:text-fg"
+        >
+          Checks
+        </button>
+        {refresh}
       </div>
       {!checks && isFetching && <p className="px-1 py-1 text-[13px] text-faint">Running checks…</p>}
       {error && <ErrorText>{String(error)}</ErrorText>}

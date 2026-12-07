@@ -5,7 +5,7 @@ import { useIsolationSettings, useUpdateIsolationSettings } from "../lib/queries
 import { useKeepAwake } from "../lib/awake";
 import { useUi } from "../lib/store";
 import { checkForUpdates, useUpdates } from "../lib/updates";
-import { Button, Checkbox, ErrorText, Group } from "./ui";
+import { Button, Checkbox, ErrorText, Group, SettingsSection } from "./ui";
 
 export function GeneralSettings() {
   const autoUpdate = useUi((s) => s.autoUpdate);
@@ -22,9 +22,8 @@ export function GeneralSettings() {
   const updateIsolation = useUpdateIsolationSettings();
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col">
-      <h2 className="px-6 pt-5 pb-3 text-[15px] font-semibold">General</h2>
-      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pb-6">
+    <SettingsSection title="General">
+      <div className="flex flex-col gap-6">
         <Group title="Power">
           <Checkbox
             checked={keepAwake}
@@ -83,20 +82,20 @@ export function GeneralSettings() {
           <Checkbox
             checked={reopen}
             onChange={setReopen}
-            hint="Claude sessions that were open when worki quit start again and continue their conversations."
+            hint="Agent sessions that were open when worki quit start again and continue their conversations: chats of every agent, and Claude Code, Codex and Grok in a terminal."
           >
-            <span className="text-[13px]">Reopen Claude sessions on start</span>
+            <span className="text-[13px]">Reopen agent sessions on start</span>
           </Checkbox>
           <Checkbox
             checked={isolation?.stopOnQuit ?? false}
             onChange={(stopOnQuit) => updateIsolation.mutate({ stopOnQuit })}
-            hint="Off: Docker, Podman, Apple container and sandbox environments keep running, so sessions start faster next time. On: they're stopped to free memory and started again when a session needs them."
+            hint="Off: Docker, Podman, Apple containers and sandboxes keep running, so sessions start faster next time. On: they're stopped to free memory and started again when a session needs them."
           >
             <span className="text-[13px]">Stop containers when worki quits</span>
           </Checkbox>
           <ErrorText>{updateIsolation.error && errorMessage(updateIsolation.error)}</ErrorText>
         </Group>
       </div>
-    </section>
+    </SettingsSection>
   );
 }

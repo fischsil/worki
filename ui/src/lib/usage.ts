@@ -36,11 +36,3 @@ export function formatTokens(n: number): string {
 }
 
 /** Multi-line breakdown for a tooltip. */
-export function usageDetails(total: UsageTotal): string {
-  return total.models
-    .map(
-      (m) =>
-        `${m.model}: ${formatTokens(m.input)} in, ${formatTokens(m.output)} out, ${formatTokens(m.cacheWrite)} cache write, ${formatTokens(m.cacheRead)} cache read`,
-    )
-    .join("\n");
-}

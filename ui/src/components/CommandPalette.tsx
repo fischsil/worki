@@ -1,12 +1,35 @@
 import { useQueries } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Bot, GitBranch, GitBranchPlus, GitCompareArrows, House, Moon, Search, Settings, SquareTerminal } from "lucide-react";
+import {
+  AppWindow,
+  Box,
+  Camera,
+  FolderGit2,
+  GitBranch,
+  GitBranchPlus,
+  GitCompareArrows,
+  House,
+  Moon,
+  PanelBottom,
+  RefreshCw,
+  Search,
+  Server,
+  Settings,
+  Settings2,
+  SquareTerminal,
+} from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
-import { api, worktreeLabel } from "../lib/api";
+import { api, canChat, defaultOpener, errorMessage, worktreeLabel } from "../lib/api";
 import { runCommand } from "../lib/commands";
-import { keys, useAgentSettings, useProjects } from "../lib/queries";
+import { keys, useAddProject, useAgentSettings, useFetchProject, useOpenerSettings, useProjects } from "../lib/queries";
 import { useUi } from "../lib/store";
+import { toast } from "../lib/toast";
+import { AgentIcon } from "./AgentIcon";
+import { SETTINGS_PAGES } from "./SettingsView";
+import { terminalPanelName } from "./TerminalPanel";
+import { environmentShellLabel, useEffectiveIsolation } from "./WorktreeIsolation";
+import { worktreeActions } from "./worktreeActions";
 
 interface Item {
   id: string;
@@ -19,6 +42,7 @@ interface Item {
 export function CommandPalette({ onClose }: { onClose: () => void }) {
   const { data: projects = [] } = useProjects();
   const { data: agents } = useAgentSettings();
+  const { data: openers } = useOpenerSettings();
   const worktreeLists = useQueries({
     queries: projects.map((p) => ({ queryKey: keys.worktrees(p.id), queryFn: () => api.listWorktrees(p.id) })),
   });
@@ -28,54 +52,123 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const toggleTerminal = useUi((s) => s.toggleTerminal);
   const theme = useUi((s) => s.theme);
   const setTheme = useUi((s) => s.setTheme);
+  const agentView = useUi((s) => s.agentView);
   const selectedProjectId = useUi((s) => s.selectedProjectId);
   const selectedWorktree = useUi((s) => s.selectedWorktreePath);
+  const { mutate: addRepository } = useAddProject();
+  const { mutate: fetchRemote } = useFetchProject();
   const [query, setQuery] = useState("");
   const [cursor, setCursor] = useState(0);
   const list = useRef<HTMLDivElement>(null);
 
+  const projectIndex = projects.findIndex((p) => p.id === selectedProjectId);
+  const project = projects[projectIndex];
+  const worktree = worktreeLists[projectIndex]?.data?.find((w) => w.path === selectedWorktree);
+  const shellLabel = environmentShellLabel(useEffectiveIsolation(project, worktree));
+  const opener = defaultOpener(openers);
+
   const items = useMemo<Item[]>(() => {
     const out: Item[] = [];
-    if (selectedWorktree) {
+    if (project && worktree) {
+      const where = worktreeLabel(worktree);
       for (const p of agents?.profiles ?? []) {
         out.push({
           id: `agent:${p.id}`,
-          label: `New ${p.name} session`,
-          icon: <Bot size={14} />,
+          label: `New ${p.name} ${canChat(p) && agentView === "chat" ? "chat" : "session"}`,
+          detail: p.id === agents?.defaultProfile ? "⌘T" : undefined,
+          icon: <AgentIcon command={p.command} size={14} />,
           run: () => runCommand({ kind: "newSession", profileId: p.id }),
         });
       }
       out.push({
         id: "shell",
-        label: "New shell",
+        label: `New ${shellLabel.charAt(0).toLowerCase()}${shellLabel.slice(1)}`,
+        detail: "⌘⇧T",
         icon: <SquareTerminal size={14} />,
         run: () => runCommand({ kind: "newSession", profileId: null }),
       });
       out.push({ id: "changes", label: "Toggle changes panel", detail: "⌘J", icon: <GitCompareArrows size={14} />, run: toggleChanges });
-      out.push({ id: "terminal", label: "Toggle terminal", detail: "⌃`", icon: <SquareTerminal size={14} />, run: toggleTerminal });
+      out.push({
+        id: "terminal",
+        label: `Toggle ${terminalPanelName(project)}`,
+        detail: "⌃`",
+        icon: <PanelBottom size={14} />,
+        run: toggleTerminal,
+      });
+      if (opener) {
+        out.push({
+          id: "openIn",
+          label: `Open ${where} in ${opener.name}`,
+          icon: <AppWindow size={14} />,
+          run: () => api.openInApp(opener.path, worktree.path).catch((e) => toast(`Couldn't open ${opener.name}: ${errorMessage(e)}`)),
+        });
+      }
+      if (!project.remote) {
+        out.push({
+          id: "environment",
+          label: `Change isolation of ${where}…`,
+          icon: <Box size={14} />,
+          run: () => openDialog({ kind: "worktreeEnvironment", projectId: project.id, path: worktree.path }),
+        });
+        out.push({
+          id: "snapshot",
+          label: `Save snapshot of ${where}…`,
+          icon: <Camera size={14} />,
+          run: () => openDialog({ kind: "saveEnvironment", projectId: project.id, path: worktree.path }),
+        });
+      }
+      for (const action of worktreeActions(project, worktree, openDialog)) {
+        out.push({
+          id: `wtAction:${action.label}`,
+          label: action.label,
+          icon: action.icon,
+          run: () => action.onSelect(),
+        });
+      }
     }
-    if (selectedProjectId) {
+    if (project) {
       out.push({
         id: "newWorktree",
-        label: "New worktree…",
+        label: `New worktree in ${project.name}…`,
         detail: "⌘⇧N",
         icon: <GitBranchPlus size={14} />,
-        run: () => openDialog({ kind: "newWorktree", projectId: selectedProjectId }),
+        run: () => openDialog({ kind: "newWorktree", projectId: project.id }),
+      });
+      out.push({
+        id: "fetch",
+        label: `Fetch ${project.name} from remote`,
+        icon: <RefreshCw size={14} />,
+        run: () => fetchRemote(project),
+      });
+      out.push({
+        id: "projectSettings",
+        label: `${project.name} settings…`,
+        icon: <Settings2 size={14} />,
+        run: () => openDialog({ kind: "projectSettings", projectId: project.id }),
       });
     }
+    out.push({ id: "addLocal", label: "Add local repository…", icon: <FolderGit2 size={14} />, run: () => addRepository() });
+    out.push({
+      id: "addRemote",
+      label: "Add remote repository (SSH)…",
+      icon: <Server size={14} />,
+      run: () => openDialog({ kind: "addRemoteProject" }),
+    });
     out.push({
       id: "theme",
       label: theme === "dark" ? "Switch to light theme" : "Switch to dark theme",
       icon: <Moon size={14} />,
       run: () => setTheme(theme === "dark" ? "light" : "dark"),
     });
-    out.push({
-      id: "settings",
-      label: "Settings",
-      detail: "⌘,",
-      icon: <Settings size={14} />,
-      run: () => openDialog({ kind: "settings", tab: "general" }),
-    });
+    for (const page of SETTINGS_PAGES) {
+      out.push({
+        id: `settings:${page.id}`,
+        label: `Settings: ${page.label}`,
+        detail: page.id === "general" ? "⌘," : undefined,
+        icon: <Settings size={14} />,
+        run: () => openDialog({ kind: "settings", tab: page.id }),
+      });
+    }
     projects.forEach((p, i) => {
       for (const w of worktreeLists[i]?.data ?? []) {
         out.push({
@@ -88,7 +181,24 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       }
     });
     return out;
-  }, [agents, projects, worktreeLists, selectedWorktree, selectedProjectId, theme, toggleChanges, toggleTerminal, openDialog, setTheme, select]);
+  }, [
+    agents,
+    agentView,
+    projects,
+    project,
+    worktree,
+    worktreeLists,
+    shellLabel,
+    opener,
+    theme,
+    toggleChanges,
+    toggleTerminal,
+    openDialog,
+    setTheme,
+    select,
+    addRepository,
+    fetchRemote,
+  ]);
 
   const shown = useMemo(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);

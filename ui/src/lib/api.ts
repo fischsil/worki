@@ -71,6 +71,10 @@ export interface OpenerApp {
   path: string;
 }
 
+export function defaultOpener(settings: OpenerSettings | undefined): OpenerApp | undefined {
+  return settings?.apps.find((a) => a.id === settings.defaultApp) ?? settings?.apps[0];
+}
+
 export interface OpenerSettings {
   apps: OpenerApp[];
   defaultApp: string | null;
@@ -87,7 +91,7 @@ export interface AgentStatus {
 }
 
 export function isolationLabel(i: Isolation): string {
-  if (i.kind === "none") return "None";
+  if (i.kind === "none") return "This Mac, not isolated";
   if (i.kind === "macUser") return `User Isolation · ${i.user}`;
   if (i.kind === "ssh") return `SSH · ${remoteLabel(i)}`;
   if (i.kind === "docker") return `Docker · ${i.image}`;
@@ -287,6 +291,11 @@ export function skipPermissionsFlag(command: string): string | null {
   return builtInOf(command)?.skipPermissions ?? null;
 }
 
+export function isYolo(command: string | undefined): boolean {
+  const flag = command && skipPermissionsFlag(command);
+  return !!flag && command.split(/\s+/).includes(flag);
+}
+
 /** `command` with the agent's skip-permissions flag added or removed. */
 export function withSkipPermissions(command: string, on: boolean): string {
   const flag = skipPermissionsFlag(command);
@@ -330,6 +339,8 @@ export interface AgentSettings {
   defaultProfile: string | null;
   /** Secret names per isolation scope (see `scopeKey`). */
   secrets: Record<string, string[]>;
+  /** Variables that aren't secret, by scope ("global", "project:<id>"), then name. */
+  variables: Record<string, Record<string, string>>;
   remoteControl: boolean;
   /** Claude Code settings passed to sessions in isolated environments. */
   claudeSettings: JsonObject;
@@ -838,6 +849,8 @@ export const api = {
   secretStatus: (scope: string, names: string[]) => invoke<[string, boolean][]>("secret_status", { scope, names }),
   setSecret: (scope: string, name: string, value: string) => invoke<void>("set_secret", { scope, name, value }),
   deleteSecret: (scope: string, name: string) => invoke<void>("delete_secret", { scope, name }),
+  setVariable: (scope: string, name: string, value: string) => invoke<void>("set_variable", { scope, name, value }),
+  deleteVariable: (scope: string, name: string) => invoke<void>("delete_variable", { scope, name }),
 };
 
 export const isRemoteBranch = (ref: string) => ref.startsWith("origin/");

@@ -40,6 +40,7 @@ let agentSettings = {
   ],
   defaultProfile: "claude",
   secrets: { global: ["GH_TOKEN"], "project:acme-web": ["STRIPE_TEST_KEY"] } as Record<string, string[]>,
+  variables: { global: { NODE_ENV: "development" } } as Record<string, Record<string, string>>,
   remoteControl: false,
   claudeSettings: DEFAULT_CLAUDE_SETTINGS,
   accounts: [
@@ -61,6 +62,15 @@ let agentSettings = {
 const accountTokens = new Set<string>();
 const projectEnvironments: Record<string, ProjectEnvironment> = {};
 let finishLogin: (() => void) | null = null;
+
+function withoutVariable(scope: string, name: string) {
+  const { [name]: _, ...rest } = agentSettings.variables[scope] ?? {};
+  return rest;
+}
+
+function withoutSecret(scope: string, name: string) {
+  return { ...agentSettings.secrets, [scope]: (agentSettings.secrets[scope] ?? []).filter((n) => n !== name) };
+}
 
 const projects = [
   project("acme-web", "/Users/dev/src/acme-web"),
@@ -169,7 +179,7 @@ const session = (id: string, path: string, activity: string, extra: object = {})
 });
 
 const sessions = [
-  ...(scene === "agents" ? [] : [session("s1", checkout, "working", { account: { email: "me@example.com", plan: "pro", organization: null, token: false, tokenName: null } })]),
+  ...(["agents", "start", "hero", "chat"].includes(scene) ? [] : [session("s1", checkout, "working", { account: { email: "me@example.com", plan: "pro", organization: null, token: false, tokenName: null } })]),
   session("s2", login, "waiting", {
     attention: "Claude needs your permission to use Bash",
     ...(scene === "agents" && { profileId: "codex", title: "Codex", attention: "Codex wants to run pnpm install" }),
@@ -179,7 +189,7 @@ const sessions = [
     attention: "Which region should the staging cluster use?",
     ...(scene === "agents" && { profileId: "agy", title: "Antigravity" }),
   }),
-  session("s5", checkout, scene === "hero" || scene === "agents" ? "working" : "waiting", {
+  ...(scene === "start" ? [] : [session("s5", checkout, scene === "hero" || scene === "agents" ? "working" : "waiting", {
     kind: "chat",
     attention: scene === "hero" || scene === "agents" ? null : "Allow Bash?",
     createdAt: now + 1,
@@ -197,7 +207,7 @@ const sessions = [
           ? { state: "connected", url: "https://claude.ai/code/session_demo" }
           : { state: "off", url: null },
     },
-  }),
+  })]),
   ...(scene === "agents"
     ? [
         session("s6", checkout, "working", { kind: "chat", profileId: "codex", title: "Codex", createdAt: now + 2, agent: null, usage: [] }),
@@ -516,9 +526,9 @@ const activities = [
     title: "Start Claude Code",
     projectId: "infra",
     worktreePath: staging,
-    status: "running",
+    status: scene === "activity" ? "running" : "done",
     startedAt: at(9_000),
-    finishedAt: null,
+    finishedAt: scene === "activity" ? null : at(1_000),
     error: null,
     lines: [
       info("Checking Docker (sbx) is ready…"),
@@ -833,20 +843,25 @@ function handle(cmd: string, args: Record<string, any>): unknown {
       ];
     case "secret_status":
       return (args.names as string[]).map((n) => [n, true]);
-    case "set_secret": {
-      const names = agentSettings.secrets[args.scope] ?? [];
-      if (!names.includes(args.name))
-        agentSettings = { ...agentSettings, secrets: { ...agentSettings.secrets, [args.scope]: [...names, args.name] } };
-      return null;
-    }
-    case "delete_secret":
+    case "set_variable":
       agentSettings = {
         ...agentSettings,
-        secrets: {
-          ...agentSettings.secrets,
-          [args.scope]: (agentSettings.secrets[args.scope] ?? []).filter((n) => n !== args.name),
-        },
+        secrets: withoutSecret(args.scope, args.name),
+        variables: { ...agentSettings.variables, [args.scope]: { ...withoutVariable(args.scope, args.name), [args.name]: args.value } },
       };
+      return null;
+    case "delete_variable":
+      agentSettings = { ...agentSettings, variables: { ...agentSettings.variables, [args.scope]: withoutVariable(args.scope, args.name) } };
+      return null;
+    case "set_secret":
+      agentSettings = {
+        ...agentSettings,
+        secrets: { ...agentSettings.secrets, [args.scope]: [...withoutSecret(args.scope, args.name)[args.scope], args.name] },
+        variables: { ...agentSettings.variables, [args.scope]: withoutVariable(args.scope, args.name) },
+      };
+      return null;
+    case "delete_secret":
+      agentSettings = { ...agentSettings, secrets: withoutSecret(args.scope, args.name) };
       return null;
     case "ssh_hosts":
       return [];
@@ -885,7 +900,7 @@ function handle(cmd: string, args: Record<string, any>): unknown {
           ...chatEvents.slice(0, 1),
           ...agentsSteps.flatMap(([ago, events]) => events.map((e) => ({ ...e, at: Date.now() - ago * 1000 }))),
         ];
-        setTimeout(() => sendTo(channel, scene === "hero" ? hero : scene === "agents" ? agents : chatEvents), 50);
+        setTimeout(() => sendTo(channel, scene === "hero" ? hero : scene === "agents" ? agents : chatEvents), 500);
       }
       return 1;
     }
@@ -1052,7 +1067,7 @@ const ui = {
   selectedProjectId: new URLSearchParams(location.search).get("project") ?? "acme-web",
   selectedWorktreePath: new URLSearchParams(location.search).has("project") ? null : checkout,
   collapsed: {},
-  showChanges: scene !== "terminal",
+  showChanges: scene === "main" || scene === "branch",
   showTerminal: scene === "panel",
   changesScope: scene === "branch" ? "branch" : "uncommitted",
   panelWidths: { sidebar: 256, diff: 520, changes: 320 },
@@ -1060,6 +1075,7 @@ const ui = {
   rounded: true,
   terminalFontSize: 13,
   reopenSessions: true,
+  agentView: "chat",
   activeSession: { [checkout]: scene === "chat" || scene === "hero" || scene === "agents" ? "s5" : "s1" },
 };
 localStorage.setItem("worki-ui", JSON.stringify({ state: ui, version: 0 }));
@@ -1069,8 +1085,22 @@ await import("../main");
 
 const { useUi } = await import("../lib/store");
 if (scene === "settings") useUi.getState().openDialog({ kind: "settings", tab: "isolation" });
-if (scene === "git") useUi.getState().openDialog({ kind: "settings", tab: "git" });
-if (scene === "accounts") useUi.getState().openDialog({ kind: "settings", tab: "accounts" });
+if (scene === "accounts") {
+  useUi.getState().openDialog({ kind: "settings", tab: "agents" });
+  const open = () => {
+    const row = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("2 accounts"));
+    if (row) row.click();
+    else setTimeout(open, 100);
+  };
+  open();
+}
+if (scene === "git") {
+  useUi.getState().openDialog({ kind: "settings", tab: "agents" });
+  setTimeout(
+    () => document.querySelector('section[aria-label="Commit messages and pull requests"]')?.scrollIntoView({ block: "start" }),
+    500,
+  );
+}
 if (scene === "activity") {
   const open = () => {
     const button = [...document.querySelectorAll("button")].find((b) => b.title.startsWith("Start Claude Code"));

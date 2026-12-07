@@ -7,22 +7,13 @@ export type DialogState =
   | { kind: "newWorktree"; projectId: string }
   | { kind: "removeWorktree"; projectId: string; path: string }
   | { kind: "saveEnvironment"; projectId: string; path: string }
+  | { kind: "worktreeEnvironment"; projectId: string; path: string }
   | { kind: "projectSettings"; projectId: string }
   | { kind: "addRemoteProject" }
   | { kind: "settings"; tab: SettingsTab }
   | null;
 
-export type SettingsTab =
-  | "general"
-  | "appearance"
-  | "agents"
-  | "accounts"
-  | "git"
-  | "secrets"
-  | "isolation"
-  | "snapshots"
-  | "sshHosts"
-  | "openIn";
+export type SettingsTab = "general" | "appearance" | "openIn" | "agents" | "isolation" | "snapshots" | "sshHosts" | "variables";
 
 export interface PrDraft {
   title: string;
@@ -151,7 +142,7 @@ export const useUi = create<UiState>()(
       reopenSessions: true,
       agentView: "terminal",
       autoUpdate: true,
-      showPullRequests: true,
+      showPullRequests: false,
       onlyRequestedReviews: false,
       accountFilter: null,
       commitListOpen: false,

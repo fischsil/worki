@@ -226,6 +226,18 @@ export function PageTitle({ title, info }: { title: string; info?: ReactNode }) 
   );
 }
 
+export function SettingsSection({ title, info, children }: { title: string; info?: ReactNode; children: ReactNode }) {
+  return (
+    <section aria-label={title} className="flex flex-col gap-4">
+      <h2 className="flex items-center gap-2 pr-10 text-[15px] font-semibold">
+        {title}
+        {info && <InfoTip>{info}</InfoTip>}
+      </h2>
+      {children}
+    </section>
+  );
+}
+
 /** Marks something other projects or worktrees see too, such as a login or a folder. */
 export function SharedBadge({ children }: { children: ReactNode }) {
   return (
@@ -271,7 +283,7 @@ export function ListCard({
   action,
   children,
 }: {
-  title: string;
+  title: ReactNode;
   icon?: ReactNode;
   action?: ReactNode;
   children: ReactNode;
@@ -347,11 +359,10 @@ export function Dialog({
 
   if (embedded) {
     return (
-      <section aria-label={title} className="flex min-h-0 flex-1 flex-col">
-        <PageTitle title={title} info={info} />
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pb-6">{children}</div>
-        {footer && <div className="flex justify-end gap-2 border-t border-line px-6 py-3">{footer}</div>}
-      </section>
+      <SettingsSection title={title} info={info}>
+        {children}
+        {footer && <div className="flex justify-end gap-2">{footer}</div>}
+      </SettingsSection>
     );
   }
 
@@ -403,7 +414,8 @@ interface MenuItem {
   icon?: ReactNode;
   checked?: boolean;
   danger?: boolean;
-  onSelect: () => void;
+  detail?: ReactNode;
+  onSelect: (e: { altKey: boolean }) => void;
 }
 
 /** Calls `onClose` on a click outside `ref` or on Escape, while `open`. */
@@ -423,17 +435,26 @@ export function useDismiss(ref: RefObject<HTMLElement | null>, open: boolean, on
   }, [ref, open]);
 }
 
-export function Menu({ trigger, items }: { trigger: (open: () => void) => ReactNode; items: MenuItem[] }) {
+export function Menu({
+  trigger,
+  items,
+  note,
+}: {
+  trigger: (open: () => void) => ReactNode;
+  items: MenuItem[];
+  note?: ReactNode;
+}) {
   const [isOpen, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(ref, isOpen, () => setOpen(false));
 
   return (
-    <div ref={ref} className="relative">
+    <div ref={ref} className="relative" data-open={isOpen || undefined}>
       {trigger(() => setOpen((o) => !o))}
       {isOpen && (
         <div data-overlay className="absolute right-0 z-40 mt-1 min-w-48 rounded-lg border border-line bg-elevated p-1 shadow-xl">
           <MenuItems items={items} onDone={() => setOpen(false)} />
+          {note && <div className="mt-1 border-t border-line px-2 pt-1.5 pb-1 text-[11px] text-faint">{note}</div>}
         </div>
       )}
     </div>
@@ -447,7 +468,7 @@ function MenuItems({ items, onDone }: { items: MenuItem[]; onDone: () => void })
       onClick={(e) => {
         e.stopPropagation();
         onDone();
-        item.onSelect();
+        item.onSelect({ altKey: e.altKey });
       }}
       className={clsx(
         "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-accent hover:text-accent-fg",
@@ -455,7 +476,8 @@ function MenuItems({ items, onDone }: { items: MenuItem[]; onDone: () => void })
       )}
     >
       <span className="flex w-4 justify-center">{item.icon}</span>
-      <span className="flex-1">{item.label}</span>
+      <span className="flex-1 whitespace-nowrap">{item.label}</span>
+      {item.detail && <span className="shrink-0 text-[11px] opacity-60">{item.detail}</span>}
       {item.checked && <Check size={13} />}
     </button>
   ));
@@ -580,6 +602,17 @@ export function LogView({ lines, className }: { lines: LogLine[]; className?: st
 }
 
 /** Marks the default among a list's items, or offers to make an item the default. */
+export function YoloBadge() {
+  return (
+    <span
+      className="rounded bg-warn/15 px-1 text-[10px] font-semibold text-warn"
+      title="YOLO mode: runs commands and edits without asking"
+    >
+      YOLO
+    </span>
+  );
+}
+
 export function DefaultMark({
   isDefault,
   onMakeDefault,

@@ -89,7 +89,7 @@ export function SnapshotCleanupDialog({ script, onClose }: { script: string; onC
       <p className="text-xs leading-relaxed text-muted">
         Runs in the home folder of the sandbox or container before each snapshot is saved, for every project, to keep
         snapshots small and free of sign-ins. If it fails, nothing is saved. The worktree and shared folders are
-        mounted inside, so only delete the environment's own files; the suggestion skips anything shared. Deleting
+        mounted inside, so only delete the container's own files; the suggestion skips anything shared. Deleting
         files only shrinks a snapshot when they were added after the image it started from.
       </p>
       <Textarea

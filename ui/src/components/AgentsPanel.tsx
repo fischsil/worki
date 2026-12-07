@@ -128,7 +128,7 @@ export function AgentsPanel({ isolation }: { isolation: AgentsIsolation }) {
       <p className="px-1 pt-1 text-xs leading-relaxed text-faint">
         Sign in runs <span className="font-mono">claude setup-token</span> as you and approves in your browser. The
         token uses your subscription and is passed to {user}'s sessions; your own login stays untouched. Codex
-        signs in per environment with a code you approve in the browser the first time it starts there.
+        signs in per agent user with a code you approve in the browser the first time it starts there.
       </p>
       {signingIn && (
         <SignInDialog onSignIn={(name) => run(signingIn, "token", name)} onClose={() => setSigningIn(null)} />

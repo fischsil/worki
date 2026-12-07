@@ -71,7 +71,7 @@ function ProjectAccount({ projectId, place }: { projectId: string; place: Accoun
 
   const hints: Record<AccountSignIn, string> = {
     folder:
-      "Sessions use the account's login, which renews itself. Projects on this account share the login and nothing else: each keeps its own Claude Code folder. Since a sign-in would switch them all, /login and /logout are off in these sessions; sign in again under Settings › Accounts.",
+      "Sessions use the account's login, which renews itself. Projects on this account share the login and nothing else: each keeps its own Claude Code folder. Since a sign-in would switch them all, /login and /logout are off in these sessions; sign in again under Settings › Agents.",
     token:
       "Sessions sign in with the account's token, which the account's other token projects use too, and share no files with them.",
     session: onMac
@@ -99,7 +99,7 @@ function ProjectAccount({ projectId, place }: { projectId: string; place: Accoun
           note={
             signIn === "token"
               ? "Downside: the token only runs the model, so Remote Control and Claude in Chrome don't work, and it has to be renewed after a year."
-              : !accounts.length && "Add accounts under Accounts in the settings to sign in with one."
+              : !accounts.length && "Add accounts under Settings › Agents to sign in with one."
           }
         >
           <Select

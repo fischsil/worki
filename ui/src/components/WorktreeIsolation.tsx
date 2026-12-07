@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Camera, ChevronDown, Shield } from "lucide-react";
+import { Box, Camera, ChevronDown } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -21,6 +21,7 @@ import {
   useProjectDefaultIsolation,
   useSessions,
   useWorktreeIsolation,
+  useWorktrees,
 } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { toast } from "../lib/toast";
@@ -29,10 +30,10 @@ import { IsolationPicker } from "./IsolationPicker";
 import { Button, Dialog, WarnText } from "./ui";
 
 /** Where this worktree's agents run, once the settings have loaded. */
-export function useEffectiveIsolation(project: Project, worktree: Worktree): Isolation | undefined {
-  const { data } = useWorktreeIsolation(project.id, worktree.path);
+export function useEffectiveIsolation(project: Project | undefined, worktree: Worktree | undefined): Isolation | undefined {
+  const { data } = useWorktreeIsolation(project?.id ?? "", worktree?.path ?? "", !!project && !!worktree);
   const { data: settings } = useIsolationSettings();
-  if (!data || !settings) return undefined;
+  if (!project || !data || !settings) return undefined;
   return data.choice.kind === "inherit" || project.remote ? projectIsolation(project, settings.default) : data.choice;
 }
 
@@ -45,31 +46,44 @@ function isolationSource(project: Project, choice: ProjectIsolation): string {
 
 /** Header badge showing where this worktree's agents run; opens a dialog to change it. */
 export function WorktreeIsolationBadge({ project, worktree }: { project: Project; worktree: Worktree }) {
-  const [open, setOpen] = useState(false);
+  const openDialog = useUi((s) => s.openDialog);
   const { data } = useWorktreeIsolation(project.id, worktree.path);
   const { data: settings } = useIsolationSettings();
   if (!data || !settings) return null;
   const effective =
     data.choice.kind === "inherit" || project.remote ? projectIsolation(project, settings.default) : data.choice;
   return (
-    <>
-      <button
-        onClick={() => !project.remote && setOpen(true)}
+    <button
+        onClick={() => openDialog({ kind: "worktreeEnvironment", projectId: project.id, path: worktree.path })}
         disabled={!!project.remote}
         title={
           project.remote
             ? `Remote project · ${isolationLabel(effective)}`
-            : `${effective.kind === "none" ? "No isolation" : isolationLabel(effective)} · ${isolationSource(project, data.choice)} · click to change or save a snapshot`
+            : `Isolation: ${isolationLabel(effective)} · ${isolationSource(project, data.choice)} · click to change it or save a snapshot`
         }
         className="flex h-7 max-w-40 items-center gap-1.5 rounded-md border border-line bg-elevated px-2 text-xs enabled:hover:bg-hover disabled:border-transparent disabled:bg-transparent disabled:text-muted"
       >
-        <Shield size={13} className={clsx("shrink-0", effective.kind === "none" ? "text-faint" : "text-accent")} />
+        <Box size={13} className={clsx("shrink-0", effective.kind === "none" ? "text-faint" : "text-accent")} />
         <span className="truncate">{shortIsolationLabel(effective)}</span>
         {!project.remote && <ChevronDown size={12} className="shrink-0 text-faint" />}
-      </button>
-      {open && <WorktreeIsolationDialog project={project} worktree={worktree} current={data.choice} onClose={() => setOpen(false)} />}
-    </>
+    </button>
   );
+}
+
+export function WorktreeEnvironmentDialog({
+  project,
+  path,
+  onClose,
+}: {
+  project: Project;
+  path: string;
+  onClose: () => void;
+}) {
+  const { data: worktrees } = useWorktrees(project.id);
+  const worktree = worktrees?.find((w) => w.path === path);
+  const { data } = useWorktreeIsolation(project.id, path);
+  if (!worktree || !data) return null;
+  return <WorktreeIsolationDialog project={project} worktree={worktree} current={data.choice} onClose={onClose} />;
 }
 
 function WorktreeIsolationDialog({
@@ -122,7 +136,7 @@ function WorktreeIsolationDialog({
       }
     >
       <IsolationPicker
-        label="Where agents in this worktree run"
+        label="Isolation for this worktree"
         value={choice}
         onChange={setChoice}
         allowInherit
@@ -132,7 +146,7 @@ function WorktreeIsolationDialog({
       {!changed && isContainer(current.kind === "inherit" ? projectDefault : current) && (
         <div className="flex items-center gap-3 rounded-md border border-line p-3">
           <p className="flex-1 text-xs leading-relaxed text-muted">
-            Save what's installed in this worktree's environment, so new worktrees start with it.
+            Save what's installed in this worktree's sandbox or container, so new worktrees start with it.
           </p>
           <Button
             onClick={() => {
@@ -148,8 +162,7 @@ function WorktreeIsolationDialog({
       {changed && (
         <WarnText>
           {running > 0 ? `${running} running session${running === 1 ? "" : "s"} will be closed. ` : ""}
-          The worktree's current environment (its container or sandbox, if any) is removed; the next session sets up the
-          new one.
+          The worktree's current container or sandbox, if any, is removed; the next session sets up the new one.
         </WarnText>
       )}
       {effective && effective.kind !== "none" && effective.kind !== "ssh" && (
@@ -159,10 +172,18 @@ function WorktreeIsolationDialog({
   );
 }
 
+export function environmentShellLabel(i: Isolation | undefined): string {
+  if (!i) return "Shell";
+  if (i.kind === "none") return "Shell on this Mac";
+  if (i.kind === "macUser") return `Shell as ${i.user}`;
+  if (i.kind === "ssh") return `Shell on ${i.host}`;
+  return `Shell in ${shortIsolationLabel(i)}`;
+}
+
 function shortIsolationLabel(i: Isolation): string {
   switch (i.kind) {
     case "none":
-      return "No isolation";
+      return "This Mac";
     case "macUser":
       return i.user;
     case "dockerSandbox":

@@ -6,7 +6,7 @@ import { useState } from "react";
 import { api, errorMessage, type Snapshot, type SnapshotEngine } from "../lib/api";
 import { useSnapshotCleanup, useSnapshots } from "../lib/queries";
 import { SnapshotCleanupDialog } from "./SnapshotCleanupDialog";
-import { Button, ErrorText, IconButton, PageTitle } from "./ui";
+import { Button, ErrorText, IconButton, SettingsSection } from "./ui";
 
 const ENGINES: Record<SnapshotEngine, string> = {
   dockerSandbox: "Docker (sbx)",
@@ -43,12 +43,11 @@ export function SnapshotSettings() {
   const engines = (Object.keys(ENGINES) as SnapshotEngine[]).filter((e) => snapshots?.some((s) => s.engine === e));
 
   return (
-    <section className="flex min-h-0 flex-1 flex-col">
-      <PageTitle
-        title="Snapshots"
-        info="Sandboxes and containers saved with Save snapshot in a worktree's isolation, newest first. Delete the ones no project or worktree starts from anymore to free disk space. Engines that aren't running aren't listed."
-      />
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pb-6">
+    <SettingsSection
+      title="Snapshots"
+      info="Sandboxes and containers saved with Save snapshot in a worktree's Isolation dialog, newest first. Delete the ones no project or worktree starts from anymore to free disk space. Engines that aren't running aren't listed."
+    >
+      <div className="flex flex-col gap-4">
         <div className="flex items-center justify-end gap-3">
           <Button
             onClick={() => setEditingCleanup(true)}
@@ -94,7 +93,7 @@ export function SnapshotSettings() {
       {editingCleanup && cleanup !== undefined && (
         <SnapshotCleanupDialog script={cleanup} onClose={() => setEditingCleanup(false)} />
       )}
-    </section>
+    </SettingsSection>
   );
 }
 
@@ -105,7 +104,7 @@ function SnapshotRow({ snapshot, onError }: { snapshot: Snapshot; onError: (erro
 
   async function remove() {
     const ok = await ask(
-      `Delete the snapshot “${snapshot.name}”?\n\nNew environments can't start from it anymore. Existing sandboxes and containers keep what they have. This can't be undone.`,
+      `Delete the snapshot “${snapshot.name}”?\n\nNew sandboxes and containers can't start from it anymore. Existing sandboxes and containers keep what they have. This can't be undone.`,
       { title: "Delete snapshot", kind: "warning", okLabel: "Delete" },
     );
     if (!ok) return;
@@ -135,7 +134,7 @@ function SnapshotRow({ snapshot, onError }: { snapshot: Snapshot; onError: (erro
         <span className="shrink-0 text-[12px] text-muted tabular-nums">{formatSize(snapshot.size)}</span>
       )}
       <IconButton
-        label={used ? "Pick another isolation where it's used to delete it" : "Delete snapshot"}
+        label={used ? "Pick another snapshot where it's used to delete it" : "Delete snapshot"}
         onClick={remove}
         disabled={used || deleting}
         className="disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-muted"

@@ -13,8 +13,8 @@ import { Field, Input, Select } from "./ui";
 type Kind = ProjectIsolation["kind"];
 
 const options: { kind: Kind; label: string; hint: string }[] = [
-  { kind: "inherit", label: "Global default", hint: "" },
-  { kind: "none", label: "None", hint: "Agents run as you, with full access to your account." },
+  { kind: "inherit", label: "Default isolation", hint: "" },
+  { kind: "none", label: "This Mac, not isolated", hint: "Agents run as you, with full access to your account." },
   {
     kind: "macUser",
     label: "User Isolation",
@@ -48,7 +48,7 @@ export function IsolationPicker<T extends ProjectIsolation>({
   onChange,
   allowInherit,
   inheritLabel,
-  inheritName = "Global default",
+  inheritName = "Default isolation",
 }: {
   label: string;
   value: T;
@@ -103,11 +103,11 @@ export function IsolationPicker<T extends ProjectIsolation>({
       )}
       {hasImage(value) && (
         <Field
-          label="Image"
+          label="Snapshot"
           hint={
             value.image === DEFAULT_CONTAINER_IMAGE
-              ? "worki's agent image (Alpine, git, gh, ripgrep, Claude Code), built by Set up below."
-              : "Any image with bash and git."
+              ? "worki's agent image (Alpine, git, gh, ripgrep, Claude Code), built by Set up below. Saved snapshots are listed too."
+              : "A saved snapshot, or any image with bash and git."
           }
         >
           <TemplateSelect
@@ -138,7 +138,7 @@ function SandboxTemplate({
 }) {
   return (
     <Field
-      label="Start from"
+      label="Snapshot"
       hint="Agents are installed in a worktree's sandbox the first time they start there. Save a snapshot of one to give new worktrees everything installed in it."
     >
       <TemplateSelect

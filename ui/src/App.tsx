@@ -15,6 +15,7 @@ import { Toaster } from "./components/Toaster";
 import { Tooltips } from "./components/Tooltips";
 import { Button } from "./components/ui";
 import { WorktreeView } from "./components/WorktreeView";
+import { WorktreeEnvironmentDialog } from "./components/WorktreeIsolation";
 import { useActivityEvents } from "./lib/activities";
 import { api, errorMessage, isolationLabel, type SessionInfo } from "./lib/api";
 import { notify, useAttention } from "./lib/attention";
@@ -156,6 +157,9 @@ export function App() {
       {dialog?.kind === "saveEnvironment" && dialogProject && (
         <SaveEnvironmentDialog project={dialogProject} path={dialog.path} onClose={closeDialog} />
       )}
+      {dialog?.kind === "worktreeEnvironment" && dialogProject && (
+        <WorktreeEnvironmentDialog project={dialogProject} path={dialog.path} onClose={closeDialog} />
+      )}
       {dialog?.kind === "removeWorktree" && dialogProject && (
         <RemoveWorktreeDialog project={dialogProject} path={dialog.path} onClose={closeDialog} />
       )}
@@ -178,7 +182,8 @@ function Welcome() {
       <ol className="flex w-[min(420px,90vw)] flex-col gap-2">
         <Step n={1} title="Choose where agents run">
           <span className="text-xs text-muted">
-            Now: {current ? isolationLabel(current) : "…"}. Isolation keeps agents away from the rest of your Mac.
+            Now: {current ? isolationLabel(current) : "…"}. Isolation keeps agents away from the rest of
+            your Mac.
           </span>
           <Button className="self-start" onClick={() => openDialog({ kind: "settings", tab: "isolation" })}>
             Choose isolation…

@@ -1,4 +1,4 @@
-import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { open } from "@tauri-apps/plugin-dialog";
 import { useState } from "react";
 
@@ -227,10 +227,11 @@ export const useBranchChanges = (worktreePath: string, base: string | null) =>
     refetchInterval: 5_000,
   });
 
-export const useWorktreeIsolation = (projectId: string, worktreePath: string) =>
+export const useWorktreeIsolation = (projectId: string, worktreePath: string, enabled = true) =>
   useQuery({
     queryKey: keys.worktreeIsolation(worktreePath),
     queryFn: () => api.worktreeIsolation(projectId, worktreePath),
+    enabled,
   });
 
 export const useBranches = (projectId: string) =>
@@ -253,6 +254,36 @@ export function useAddProject() {
       select(project.id, project.repoPath);
     },
   });
+}
+
+const FETCHED_KINDS = [
+  "branches",
+  "compareBase",
+  "branchLog",
+  "branchChanges",
+  "status",
+  "pullRequest",
+  "openPullRequests",
+];
+
+export function useFetchProject() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationKey: ["fetchProject"],
+    mutationFn: async (project: Project) => {
+      await api.fetchRemote(project.repoPath);
+      await qc.invalidateQueries({ predicate: ({ queryKey: [kind] }) => FETCHED_KINDS.includes(kind as string) });
+    },
+    onError: (e, project) => toast(`Couldn't fetch ${project.name}: ${errorMessage(e)}`),
+  });
+}
+
+export function useFetchingProject(projectId: string): boolean {
+  const pending = useMutationState({
+    filters: { mutationKey: ["fetchProject"], status: "pending" },
+    select: (m) => (m.state.variables as Project | undefined)?.id,
+  });
+  return pending.includes(projectId);
 }
 
 export function useReorderProjects() {

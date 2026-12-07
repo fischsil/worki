@@ -18,7 +18,11 @@ must not leak through `ps`, logs or disk.
   `account:<id>`. Layering for a launch: isolation scope → global → project, later wins
   (`worki-core/src/secrets.rs`, `ProjectService`). Only value fingerprints are kept outside the
   vault. SSH passwords live in the vault too.
-- **Delivery**: secrets go into `LaunchRequest.env`; the backend passes names, not values:
+- **Plain variables**: values that aren't secret are kept in `AgentSettings.variables` (SQLite
+  settings, scope → name → value, `global` and `project:<id>` only). A name is either a variable or
+  a secret in a scope; setting one removes the other. Within a scope variables go in first, then
+  secrets; scopes still layer as above.
+- **Delivery**: secrets and variables go into `LaunchRequest.env`; the backend passes names, not values:
   sudo `--preserve-env=NAMES`, `<engine> exec -e KEY`, SSH writes an env file over stdin
   (umask 077) that the remote script sources and deletes.
 - The agent gets none of the user's environment: no SSH agent, `~/.gitconfig`, credential helper,

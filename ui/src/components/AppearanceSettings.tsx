@@ -3,7 +3,7 @@ import { Monitor, Moon, Square, Squircle, Sun } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { FONT_SIZES, type Theme, useUi } from "../lib/store";
-import { Group, Select } from "./ui";
+import { Group, Select, SettingsSection } from "./ui";
 
 const themes: Choice<Theme>[] = [
   { value: "system", label: "System", icon: <Monitor size={13} /> },
@@ -19,9 +19,8 @@ const corners: Choice<boolean>[] = [
 export function AppearanceSettings() {
   const ui = useUi();
   return (
-    <section className="flex min-h-0 flex-1 flex-col">
-      <h2 className="px-6 pt-5 pb-3 text-[15px] font-semibold">Appearance</h2>
-      <div className="flex min-h-0 flex-1 flex-col gap-6 overflow-y-auto px-6 pb-6">
+    <SettingsSection title="Appearance">
+      <div className="flex flex-col gap-6">
         <Group title="Theme">
           <Segmented choices={themes} value={ui.theme} onChange={ui.setTheme} />
         </Group>
@@ -40,7 +39,7 @@ export function AppearanceSettings() {
           </div>
         </Group>
       </div>
-    </section>
+    </SettingsSection>
   );
 }
 

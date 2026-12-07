@@ -32,8 +32,8 @@ Coding agents are at their best when you let them run on their own: accept edits
 try again. That's exactly when you don't want them anywhere near your SSH keys, your browser
 profile or your other repositories.
 
-worki is a native macOS app that gives every task its own git worktree and its own isolated
-environment, and shows all your agents side by side: Claude Code, Codex, Antigravity, Grok or any
+worki is a native macOS app that gives every task its own git worktree, isolated from the rest of
+your Mac, and shows all your agents side by side: Claude Code, Codex, Antigravity, Grok or any
 other command-line agent. Isolation isn't a plugin or a wrapper script; it's how worki starts every
 agent.
 
@@ -59,8 +59,8 @@ task.
   project, or another project's. The other agent works headless and hands back its final answer;
   the chat shows its icon while it works.
 - **The target's isolation, not the caller's.** A delegate runs in the target worktree's
-  environment, with that project's secrets and accounts. Isolated, it may do anything there;
-  with isolation None it may only edit files.
+  isolation, with that project's variables and accounts. Isolated, it may do anything there;
+  with no isolation ("This Mac, not isolated") it may only edit files.
 - **You decide who gets in.** An agent may always hand tasks to its own project. Another project
   is open to it only if that project lets it in, under Project settings › General: no other
   project (the default), every project, or only the ones you tick.
@@ -71,8 +71,8 @@ task.
 
 ## Isolation, built in
 
-Pick where agents run: globally, per project or per worktree. worki sets the environment up,
-checks it and cleans it up again.
+Pick where agents run, the **isolation**: a default under Settings › Isolation, and one per
+project or worktree when they need another. worki sets it up, checks it and cleans it up again.
 
 | Isolation | What the agent gets | Needs |
 |---|---|---|
@@ -81,7 +81,7 @@ checks it and cleans it up again.
 | **Docker** | Its own container per worktree, from a small Alpine image worki builds for you | Docker Desktop |
 | **Podman** | The same, on Podman | A Podman machine |
 | **Apple containers** | Its own lightweight Linux VM per worktree, from the same image | Apple's [`container`](https://github.com/apple/container) on a Mac with Apple silicon and macOS 26 |
-| **None** | Runs as you, for trusted work | — |
+| **This Mac, not isolated** | Runs as you, for trusted work | — |
 
 <p align="center">
   <img src="docs/screenshots/isolation.png" alt="A worktree's isolation, with passing checks and Save snapshot" width="900">
@@ -94,19 +94,20 @@ checks it and cleans it up again.
 - **No credentials unless you hand them over.** No SSH agent, no `~/.gitconfig` or git
   credential helper, no GitHub CLI login and none of your environment variables (API keys in your
   shell) reach an agent; it gets the terminal type, language and worki's own session variables,
-  plus the tokens you store for an isolation. With isolation set to None, an agent runs as you.
+  plus the tokens you store for an isolation. Without isolation, an agent runs as you.
 - **A doctor for every backend.** Checks phrased the way you'd want to read them ("_worki can't
   read files in your home folder") with one-click fixes: create the agent user, start the
   sandbox daemon, Podman machine or Apple's container services, install the Linux kernel Apple
   containers boot, build the image.
 - **Agents ready inside the sandbox.** Claude Code, Codex, Antigravity, Grok or any other agent is
-  installed in a worktree's environment the first time you start it there, and the agent trusts
+  installed in a worktree's sandbox or container the first time you start it there, and the agent trusts
   the worktree without asking. Claude Code gets the settings you define for isolated sessions.
   Each agent signs in with one of your [accounts](#several-accounts-for-every-agent) (Claude Code
   with User Isolation: a token that uses your subscription), while your own logins stay
-  untouched. Without an account, an agent signs in inside each environment by itself.
-- **Secrets stay in your Keychain.** Set them for every agent or for one project; sessions get
-  them as environment variables, the project's over the global ones.
+  untouched. Without an account, an agent signs in inside each sandbox or container by itself.
+- **Variables, and secrets in your Keychain.** Set environment variables for every agent or for
+  one project under Variables, the project's over the global ones. Mark a variable as secret and
+  its value goes to your Keychain instead of worki's settings.
 - **Snapshots.** Install what a project needs (a JDK, system packages) once, save the worktree's
   sandbox or container as a snapshot, and the project's new worktrees start from it with
   everything installed.
@@ -114,11 +115,11 @@ checks it and cleans it up again.
   project gets the same folder at `/worki/project` (`$WORKI_PROJECT_DIR`), for a build cache,
   say.
 - **CPUs and memory.** Set how many CPUs and how much memory each sandbox or container gets,
-  globally or per project. Left empty, the engine decides; a worktree's environment picks up
+  globally or per project. Left empty, the engine decides; a worktree's sandbox or container picks up
   new values the next time an agent starts there while none is running.
-- **Agents stay put.** Environments keep running when worki quits (or stop, if you prefer), and
+- **Agents stay put.** Sandboxes and containers keep running when worki quits (or stop, if you prefer), and
   Claude Code sessions pick up their conversation when worki starts again.
-- **No leftovers.** Environments are removed together with their worktree or project.
+- **No leftovers.** Sandboxes, containers and agent-user access are removed together with their worktree or project.
 
 <p align="center">
   <img src="docs/screenshots/settings.png" alt="Isolation settings: Docker (sbx) starting from a snapshot, with passing checks" width="900">
@@ -131,10 +132,10 @@ side projects, at the same time, without signing out and in again. Claude Code, 
 Antigravity and Grok each get their own accounts.
 
 <p align="center">
-  <img src="docs/screenshots/accounts.png" alt="Two Claude Code accounts in the Accounts settings, one marked as default and shared by two projects" width="900">
+  <img src="docs/screenshots/accounts.png" alt="Claude Code's page under Settings › Agents: two accounts, one marked as default and shared by two projects" width="900">
 </p>
 
-- **Sign in once per account.** Add accounts under Settings › Accounts and approve each one in your
+- **Sign in once per account.** Add accounts under Settings › Agents and approve each one in your
   browser. worki keeps every login in its own folder, apart from your own logins.
 - **One account per agent and project.** Mark one account of each agent as the default; any
   project can pick another, agent by agent. Hover a project in the sidebar to see which account
@@ -142,7 +143,7 @@ Antigravity and Grok each get their own accounts.
   Code session shows the account it's actually signed in as.
 - **Real subscription logins.** Not API keys: the login renews itself, and Remote Control works.
   Every project on the account shares it, so you sign in once per account. To switch who an
-  account is, sign in again under Settings › Accounts; `/login` is off inside those sessions,
+  account is, sign in again under Settings › Agents; `/login` is off inside those sessions,
   since it would switch every project.
 - **Projects share a login, nothing else.** Each project (or each worktree, if you like) has its
   own folder for each agent: settings, `CLAUDE.md`, skills, history and memory. Projects on one
@@ -153,8 +154,8 @@ Antigravity and Grok each get their own accounts.
 - **Switching is safe.** When a project changes account, each worktree's sandbox or container
   moves over the next time an agent starts there while none is running.
 
-Accounts work in Docker (sbx), Docker, Podman and Apple containers. On the Mac itself (isolation
-None), Codex, Antigravity and Grok use the account a project picks, with folders of the project's own,
+Accounts work in Docker (sbx), Docker, Podman and Apple containers. On the Mac itself (no
+isolation), Codex, Antigravity and Grok use the account a project picks, with folders of the project's own,
 and Claude Code can sign in with an account's token.
 
 ## Nothing happens out of sight
@@ -181,7 +182,7 @@ the background, you can watch it happen.
 </p>
 
 Run Claude Code, Codex, Antigravity or Grok in its terminal, or as a chat that worki draws itself. When
-a worktree has no session yet, it lists your agents with a Chat and a Terminal button each.
+a worktree has no session yet, it lists your agents with a Start button each.
 
 - **The conversation, readable.** Answers stream in as Markdown, tool calls fold into one line
   each and open to show the command, the diff or the output.
@@ -205,12 +206,17 @@ a worktree has no session yet, it lists your agents with a Chat and a Terminal b
   <img src="docs/screenshots/terminal.png" alt="Claude Code in its terminal, running the tests in Docker (sbx)" width="900">
 </p>
 
-Choose the default under Settings › General; the **+** menu offers both.
+<p align="center">
+  <img src="docs/screenshots/start.png" alt="A new worktree with a Start button for Claude Code, Codex, Antigravity, Grok and a shell in Docker (sbx)" width="900">
+</p>
+
+Choose which one agents open as under Settings › Agents. A new worktree offers every agent and a
+shell; the **+** menu lists the same, and ⌥-click opens the other.
 
 **Codex**, **Antigravity** and **Grok** run as a chat or in a terminal, in any isolation. worki installs
 them, signs them in with an account or a code you approve in the browser, and resumes their
 conversations when worki starts again. Codex shows up under **Needs you** when it asks for
-approval or finishes a turn. The status bar details (model, context, token usage) are Claude Code
+approval or finishes a turn. The status bar details (account, cost, context use) are Claude Code
 only.
 
 ## From task to pull request
@@ -230,13 +236,13 @@ only.
   pull review comments into worki to send them to the agent. The sidebar shows each worktree's
   pull request (open, draft, merged or closed) and marks failed checks.
 - **Open pull requests in the sidebar.** Each project lists your pull requests and the ones you're
-  asked to review. Click one without a worktree and worki checks it out into a new one, forks
+  asked to review. **Check out** one without a worktree and worki creates a new one for it, forks
   included.
 - **Review in place.** Comment on any diff line, expand hidden context, and send the comments to
   the agent as one review.
 
-Commits and pull requests can be turned off under Settings › Git, and the sidebar's pull request
-lists under Settings › General. Pull requests need
+Turn on the sidebar's pull request lists under Settings › General. The command that writes
+commit messages and pull request descriptions is under Settings › Agents. Pull requests need
 [`gh`](https://cli.github.com) installed and signed in (`gh auth login`).
 
 ## Everything around it
@@ -248,12 +254,12 @@ lists under Settings › General. Pull requests need
 - **See who needs you.** Agents waiting for an answer are listed under **Needs you**, across all
   projects, the moment they ask, with a notification and a Dock badge.
 - **Real terminals.** Agent and shell sessions in GPU-rendered terminals that keep running when
-  you switch worktrees, a shell of your own below the agent (⌃\`), and links that open in your
-  browser, sign-in links included. For Claude Code, the status bar shows model, context and token
-  usage. YOLO mode is one checkbox per agent.
+  you switch worktrees, a Mac terminal of your own below the agent (⌃\`) that runs outside the
+  worktree's isolation, and links that open in your browser, sign-in links included. For Claude
+  Code, the status bar shows account, cost and context use, and everything else on click. YOLO mode is one checkbox per agent.
 - **Remote projects.** Work on repositories on an SSH host, with saved hosts you set up once;
   terminal sessions run in tmux there and survive a dropped connection.
-- **Keyboard first.** ⌘K jumps to any worktree or action, ⌘T starts an agent, ⌘J shows the
+- **Keyboard first.** ⌘K jumps to any worktree or action (fetch, snapshots, settings pages, open in), ⌘T starts an agent, ⌘J shows the
   changes.
 - **Open in anything.** Jump to the worktree in your editor or terminal from the toolbar.
 
