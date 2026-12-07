@@ -23,7 +23,7 @@ import {
   Settings,
   Settings2,
 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import {
   type AccountAgent,
@@ -474,6 +474,18 @@ function PullRequestSection({
   const key = `${project.id}:${id}`;
   const collapsed = useUi((s) => !!s.collapsed[key]);
   const toggle = useUi((s) => s.toggleCollapsed);
+  const select = useUi((s) => s.select);
+  const opening = useRef(new Set<string>());
+
+  useEffect(() => {
+    for (const branch of opening.current) {
+      const worktree = worktrees.find((w) => !w.isMain && w.branch === branch);
+      if (!worktree) continue;
+      opening.current.delete(branch);
+      select(project.id, worktree.path);
+    }
+  }, [worktrees]);
+
   if (prs.length === 0) return null;
   return (
     <>
@@ -493,7 +505,7 @@ function PullRequestSection({
           return worktree ? (
             <WorktreeRow key={pr.number} project={project} worktree={worktree} openPr={pr} />
           ) : (
-            <OpenPullRequestRow key={pr.number} project={project} pr={pr} />
+            <OpenPullRequestRow key={pr.number} project={project} pr={pr} opening={opening.current} />
           );
         })}
     </>
@@ -517,20 +529,22 @@ function RefreshPullRequests({ projectId }: { projectId: string }) {
   );
 }
 
-function OpenPullRequestRow({ project, pr }: { project: Project; pr: OpenPullRequest }) {
+function OpenPullRequestRow({ project, pr, opening }: { project: Project; pr: OpenPullRequest; opening: Set<string> }) {
   const qc = useQueryClient();
   const select = useUi((s) => s.select);
   const [creating, setCreating] = useState(false);
 
   async function create() {
     setCreating(true);
+    opening.add(pr.branch);
     try {
       const res = await api.createPrWorktree(project.id, { number: pr.number, branch: pr.branch, base: pr.base });
       await qc.invalidateQueries({ queryKey: keys.worktrees(project.id) });
       qc.invalidateQueries({ queryKey: keys.branches(project.id) });
-      select(project.id, res.worktree.path);
+      if (opening.delete(pr.branch)) select(project.id, res.worktree.path);
       if (res.setupError) toast(`Worktree ${pr.branch} was created, but its setup script failed. See Activity for its output.`);
     } catch (e) {
+      opening.delete(pr.branch);
       toast(`Couldn't create a worktree for #${pr.number}: ${errorMessage(e)}`);
     } finally {
       setCreating(false);
