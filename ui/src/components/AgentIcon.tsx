@@ -36,6 +36,12 @@ export function AgentIcon({ command, size = 14, className }: { command: string; 
           <path d="M2 14 8 2l6 12M5 9.5h6" stroke={`url(#${gradient})`} strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       );
+    case "grok":
+      return (
+        <svg {...props}>
+          <path d="M3 13 13 3M7 3h6v6" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      );
     default:
       return <Bot size={size} className={clsx("shrink-0", className)} />;
   }

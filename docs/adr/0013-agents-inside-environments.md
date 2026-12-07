@@ -10,14 +10,16 @@ for the agent user). Agents must also start without interactive trust prompts.
 ## Decision
 
 - **Agent catalog**: `AgentProfile{id,name,command,install}` (`worki-core/src/model.rs`); defaults
-  claude, codex, agy. The executable (first word of `command`) drives every per-agent branch
+  claude, codex, agy, grok. The executable (first word of `command`) drives every per-agent branch
   (`ChatAgent::of`, kits in `worki-core/src/agents.rs`).
 - **Install on first use** in the environment (`ensure_agent`): `known_installer` gives Claude's
   installer, Codex's `install.sh`, and `agy-install.sh` (release manifest, sha512-verified, into
-  `~/.local/bin`, no shell-profile edits). Backends without install support offer "Use my
+  `~/.local/bin`, no shell-profile edits), and xAI's `install.sh` for Grok (into `~/.grok/bin`,
+  linked into `~/.local/bin`, which is on `PATH` while it runs). Backends without install support offer "Use my
   installation" (`share_host_executable`).
 - **Trust prompts** are pre-answered by writing each agent's own config through the backend's
-  `read_home_file`/`write_home_file`.
+  `read_home_file`/`write_home_file`. Grok keys a linked worktree's trust on the main checkout,
+  so its `trusted_folders.toml` gets both.
 - **Image**: containers start from `worki-agent:1` ([0004](0004-container-isolation.md)); sbx uses
   the `shell` kit.
 - **YOLO** is just a flag in the profile command (`--dangerously-skip-permissions`, Codex's bypass

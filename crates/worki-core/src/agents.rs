@@ -23,12 +23,20 @@ pub fn is_sign_in_secret(name: &str) -> bool {
     BUILT_IN_AGENTS.iter().any(|a| a.token_secret == Some(name))
 }
 
-/// The config file `format` with `worktree` trusted, or `None` when it already is.
-fn trusted(format: &TrustFormat, current: &str, worktree: &Path) -> Result<Option<String>> {
+/// The config file `format` with `worktree` of the repository whose main checkout is `repo`
+/// trusted, or `None` when it already is.
+fn trusted(
+    format: &TrustFormat,
+    current: &str,
+    repo: &Path,
+    worktree: &Path,
+) -> Result<Option<String>> {
     match format {
         TrustFormat::ClaudeJson => trusted_claude_json(current, worktree),
         TrustFormat::CodexToml => trusted_codex_config(current, worktree),
         TrustFormat::AntigravityJson => trusted_antigravity_workspaces(current, worktree),
+        // Grok keys a linked worktree's trust on the main checkout.
+        TrustFormat::GrokToml => trusted_grok_folders(current, &[worktree, repo]),
     }
 }
 
@@ -106,7 +114,12 @@ fn remove_path(settings: &mut JsonObject, path: &str) {
 /// Marks `worktree` as trusted in the agent's own config inside an isolated environment, where
 /// nobody can answer the agent's trust question in a chat and the isolation already limits what
 /// it reaches.
-pub fn trust_worktree(backend: &dyn Backend, executable: &str, worktree: &Path) -> Result<()> {
+pub fn trust_worktree(
+    backend: &dyn Backend,
+    executable: &str,
+    repo: &Path,
+    worktree: &Path,
+) -> Result<()> {
     let Some(trust) = BuiltInAgent::of(executable).map(|a| &a.trust) else {
         return Ok(());
     };
@@ -115,7 +128,7 @@ pub fn trust_worktree(backend: &dyn Backend, executable: &str, worktree: &Path) 
         .read_home_file(file)?
         .map(|b| String::from_utf8_lossy(&b).into_owned())
         .unwrap_or_default();
-    match trusted(&trust.format, &current, worktree)? {
+    match trusted(&trust.format, &current, repo, worktree)? {
         Some(updated) => backend.write_home_file(file, updated.as_bytes()),
         None => Ok(()),
     }
@@ -135,6 +148,7 @@ pub fn login_email(agent: &BuiltInAgent, file: &Path) -> Option<String> {
             serde_json::from_slice::<Value>(&claims).ok()?["email"].clone()
         }
         LoginEmail::Field(field) => login[field].clone(),
+        LoginEmail::EntryField(field) => login.as_object()?.values().next()?[field].clone(),
         LoginEmail::Asked => return None,
     };
     email.as_str().filter(|e| !e.is_empty()).map(str::to_owned)
@@ -486,13 +500,18 @@ fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
 
 /// Answers the trust question of the agent `executable` for `worktree` in `dir`, the folder it's
 /// given in place of the one in its home folder.
-pub fn trust_in_agent_dir(executable: &str, dir: &Path, worktree: &Path) -> Result<()> {
+pub fn trust_in_agent_dir(
+    executable: &str,
+    dir: &Path,
+    repo: &Path,
+    worktree: &Path,
+) -> Result<()> {
     let Some(trust) = BuiltInAgent::of(executable).map(|a| &a.trust) else {
         return Ok(());
     };
     let file = dir.join(trust.in_dir);
     let current = std::fs::read_to_string(&file).unwrap_or_default();
-    if let Some(trusted) = trusted(&trust.format, &current, worktree)? {
+    if let Some(trusted) = trusted(&trust.format, &current, repo, worktree)? {
         std::fs::create_dir_all(dir)?;
         std::fs::write(&file, trusted)?;
     }
@@ -546,6 +565,29 @@ fn trusted_antigravity_workspaces(current: &str, worktree: &Path) -> Result<Opti
         None => json["trustedWorkspaces"] = Value::Array(vec![path]),
     }
     Ok(Some(serde_json::to_string_pretty(&json)?))
+}
+
+/// Grok's `trusted_folders.toml` with each of `folders` trusted, or `None` when they already are.
+fn trusted_grok_folders(current: &str, folders: &[&Path]) -> Result<Option<String>> {
+    let mut doc: toml::Table = current.parse().unwrap_or_default();
+    let table = doc
+        .entry("folders")
+        .or_insert_with(|| toml::Value::Table(Default::default()));
+    let toml::Value::Table(trusted) = table else {
+        anyhow::bail!("`folders` in Grok's trusted_folders.toml isn't a table");
+    };
+    let mut changed = false;
+    for folder in folders {
+        let key = folder.to_string_lossy().into_owned();
+        if trusted.get(&key).and_then(|f| f.get("trusted")) == Some(&toml::Value::Boolean(true)) {
+            continue;
+        }
+        let mut record = toml::Table::new();
+        record.insert("trusted".into(), true.into());
+        trusted.insert(key, record.into());
+        changed = true;
+    }
+    Ok(changed.then(|| toml::to_string(&doc)).transpose()?)
 }
 
 /// The variable Antigravity takes a Gemini API key from.
@@ -864,6 +906,32 @@ mod tests {
             Some("trusted")
         );
         assert_eq!(trusted_codex_config(&codex, wt).unwrap(), None);
+    }
+
+    #[test]
+    fn trusts_grok_worktrees_and_their_main_checkout() {
+        let (repo, wt) = (Path::new("/repo"), Path::new("/wt"));
+        let current = "[folders.\"/other\"]\ntrusted = false\n";
+        let updated = trusted_grok_folders(current, &[wt, repo]).unwrap().unwrap();
+        let doc: toml::Table = updated.parse().unwrap();
+        let trusted = |p: &str| doc["folders"][p]["trusted"].as_bool();
+        assert_eq!(trusted("/other"), Some(false));
+        assert_eq!(trusted("/wt"), Some(true));
+        assert_eq!(trusted("/repo"), Some(true));
+        assert_eq!(trusted_grok_folders(&updated, &[wt, repo]).unwrap(), None);
+    }
+
+    #[test]
+    fn reads_who_a_grok_login_is() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("auth.json");
+        std::fs::write(
+            &file,
+            r#"{"grok.com":{"key":"k","email":"me@example.com"}}"#,
+        )
+        .unwrap();
+        let grok = BuiltInAgent::of("grok").unwrap();
+        assert_eq!(login_email(grok, &file).as_deref(), Some("me@example.com"));
     }
 
     #[test]

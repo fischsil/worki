@@ -17,7 +17,6 @@ use worki_core::launch::{
 };
 use worki_core::{AgentProfile, DelegationAccess, Isolation, Project, Worktree};
 use worki_isolation::LaunchRequest;
-use worki_pty::chat::antigravity_sign_in_hint;
 use worki_pty::mcp::{Cancel, McpLink, ToolOutcome, ToolSpec, Tools};
 
 use crate::sessions::{prepare, Prepared};
@@ -291,13 +290,15 @@ impl Delegation {
         let req = delegate_request(&profile, confined, &target.worktree.path, env, task)
             .ok_or_else(|| format!("{} can't take tasks from other agents", profile.name))?;
         let launch = isolation.backend().launch(&req).map_err(err)?;
-        let signed_out = (ChatAgent::of(&profile) == Some(ChatAgent::Antigravity)).then(|| {
-            format!(
-                "{} isn't signed in where it runs, so it was stopped. {}",
-                profile.name,
-                antigravity_sign_in_hint(isolation.is_container())
-            )
-        });
+        let signed_out = ChatAgent::of(&profile)
+            .and_then(crate::sessions::acp_agent)
+            .map(|acp| {
+                format!(
+                    "{} isn't signed in where it runs, so it was stopped. {}",
+                    profile.name,
+                    acp.sign_in_hint(isolation.is_container())
+                )
+            });
         run(
             launch.command(),
             Duration::from_secs(DELEGATE_MAX_RUN_SECS),
@@ -356,8 +357,12 @@ the other projects that let your agents in."
     }
 }
 
-/// agy prints these and waits for a browser sign-in it can't get without a terminal.
-const AGY_SIGN_IN_PROMPTS: &[&str] = &["Authentication required", "Please visit the URL to log in"];
+/// agy and Grok print these and wait for a browser sign-in they can't get without a terminal.
+const SIGN_IN_PROMPTS: &[&str] = &[
+    "Authentication required",
+    "Please visit the URL to log in",
+    crate::accounts::GROK_SIGN_IN_PROMPT,
+];
 
 /// Runs a delegated agent until it answers, the caller cancels or it runs out of time. Closing
 /// its stdin tells it to stop (see [`delegate_request`]); it is killed if it doesn't. With
@@ -387,7 +392,7 @@ fn run(
     let errors = std::thread::spawn(move || {
         let mut tail = VecDeque::new();
         for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-            if watch_sign_in && AGY_SIGN_IN_PROMPTS.iter().any(|p| line.contains(p)) {
+            if watch_sign_in && SIGN_IN_PROMPTS.iter().any(|p| line.contains(p)) {
                 saw_sign_in.store(true, Ordering::Relaxed);
             }
             if tail.len() == 20 {

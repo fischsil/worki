@@ -1,5 +1,5 @@
-//! The Agent Client Protocol as Antigravity CLI (`agy acp`) speaks it: JSON-RPC 2.0, one message
-//! per line both ways. worki opens or loads a session, sends each message as a prompt and answers
+//! The Agent Client Protocol as Antigravity CLI (`agy acp`) and Grok (`grok agent stdio`) speak
+//! it: JSON-RPC 2.0, one message per line both ways. worki opens or loads a session, sends each message as a prompt and answers
 //! the agent's permission requests.
 
 use std::collections::{HashMap, VecDeque};
@@ -21,18 +21,46 @@ enum Asked {
     Model,
 }
 
-/// What the chat calls the agent.
-const NAME: &str = "Antigravity";
+/// The agents worki talks ACP with.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum AcpAgent {
+    Antigravity,
+    Grok,
+}
 
-pub fn sign_in_hint(in_container: bool) -> &'static str {
-    if in_container {
-        "Sign an Antigravity account in under Settings › Accounts, or add a GEMINI_API_KEY secret."
-    } else {
-        "Run `agy` once in a terminal and sign in with Google."
+impl AcpAgent {
+    /// What the chat calls the agent.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Antigravity => "Antigravity",
+            Self::Grok => "Grok",
+        }
+    }
+
+    pub fn sign_in_hint(self, in_container: bool) -> &'static str {
+        match (self, in_container) {
+            (Self::Antigravity, true) => {
+                "Sign an Antigravity account in under Settings › Accounts, or add a GEMINI_API_KEY secret."
+            }
+            (Self::Antigravity, false) => "Run `agy` once in a terminal and sign in with Google.",
+            (Self::Grok, true) => {
+                "Sign a Grok account in under Settings › Accounts, or add an XAI_API_KEY secret."
+            }
+            (Self::Grok, false) => "Run `grok login` once in a terminal.",
+        }
+    }
+
+    /// Whether it takes instructions for its system prompt with a new session; agy reads them
+    /// from files.
+    fn takes_rules(self) -> bool {
+        self == Self::Grok
     }
 }
 
 pub struct AcpProtocol {
+    agent: AcpAgent,
+    /// Instructions added to the agent's system prompt in each session it opens.
+    rules: Option<String>,
     /// The ACP sign-in method to choose before opening a session, such as `gemini-api-key`.
     auth: Option<String>,
     in_container: bool,
@@ -71,8 +99,10 @@ pub struct AcpProtocol {
 
 impl AcpProtocol {
     /// `cwd` is the worktree as the agent sees it.
-    pub fn new(cwd: impl Into<String>) -> Self {
+    pub fn new(agent: AcpAgent, cwd: impl Into<String>) -> Self {
         Self {
+            agent,
+            rules: None,
             auth: None,
             in_container: false,
             mcp_servers: Vec::new(),
@@ -107,6 +137,13 @@ impl AcpProtocol {
         self
     }
 
+    /// Sends `rules` to add to the system prompt with each new session, to agents that take them
+    /// (Grok's `_meta.rules`).
+    pub fn with_rules(mut self, rules: impl Into<String>) -> Self {
+        self.rules = Some(rules.into());
+        self
+    }
+
     pub fn with_mcp_server(mut self, server: Value) -> Self {
         self.mcp_servers.push(server);
         self
@@ -126,7 +163,10 @@ impl AcpProtocol {
     }
 
     fn new_session(&mut self) -> String {
-        let params = json!({ "cwd": self.cwd, "mcpServers": self.mcp_servers });
+        let mut params = json!({ "cwd": self.cwd, "mcpServers": self.mcp_servers });
+        if let Some(rules) = self.rules.as_ref().filter(|_| self.agent.takes_rules()) {
+            params["_meta"] = json!({ "rules": rules });
+        }
         self.request(Asked::Session, "session/new", params)
     }
 
@@ -212,7 +252,11 @@ impl AcpProtocol {
                     }]
                 }
                 Asked::Session => vec![ChatEvent::Notice {
-                    text: session_error(NAME, sign_in_hint(self.in_container), error),
+                    text: session_error(
+                        self.agent.name(),
+                        self.agent.sign_in_hint(self.in_container),
+                        error,
+                    ),
                 }],
                 Asked::Prompt => {
                     self.prompting = false;
@@ -227,7 +271,7 @@ impl AcpProtocol {
                     events
                 }
                 Asked::Mode | Asked::Model => vec![ChatEvent::Notice {
-                    text: format!("{} didn't change the setting: {error}", NAME),
+                    text: format!("{} didn't change the setting: {error}", self.agent.name()),
                 }],
                 Asked::Initialize => Vec::new(),
             };
@@ -248,7 +292,8 @@ impl AcpProtocol {
                 events.push(ChatEvent::TurnEnded {
                     ok: stop != "cancelled" && stop != "refusal",
                     interrupted: stop == "cancelled",
-                    error: (stop == "refusal").then(|| format!("{} refused to continue", NAME)),
+                    error: (stop == "refusal")
+                        .then(|| format!("{} refused to continue", self.agent.name())),
                 });
                 self.next_waiting();
                 events
@@ -758,7 +803,7 @@ mod tests {
     ];
 
     fn started() -> AcpProtocol {
-        let mut p = AcpProtocol::new("/w");
+        let mut p = AcpProtocol::new(AcpAgent::Antigravity, "/w");
         p.start();
         parse_all(&mut p, STARTED);
         p.take_replies();
@@ -783,18 +828,18 @@ mod tests {
     #[test]
     fn gives_each_session_its_mcp_servers() {
         let server = json!({ "name": "worki", "command": "sh", "args": [], "env": [] });
-        let mut p = AcpProtocol::new("/w").with_mcp_server(server.clone());
+        let mut p = AcpProtocol::new(AcpAgent::Antigravity, "/w").with_mcp_server(server.clone());
         let start = sent(&p.start());
         assert_eq!(start[1]["params"]["mcpServers"], json!([server]));
         assert_eq!(
-            sent(&AcpProtocol::new("/w").start())[1]["params"]["mcpServers"],
+            sent(&AcpProtocol::new(AcpAgent::Antigravity, "/w").start())[1]["params"]["mcpServers"],
             json!([])
         );
     }
 
     #[test]
     fn opens_a_session_and_offers_its_models_and_modes() {
-        let mut p = AcpProtocol::new("/w");
+        let mut p = AcpProtocol::new(AcpAgent::Antigravity, "/w");
         let start = sent(&p.start());
         assert_eq!(start[0]["method"], "initialize");
         assert_eq!(start[1]["method"], "session/new");
@@ -901,7 +946,7 @@ mod tests {
 
     #[test]
     fn holds_messages_until_the_prompt_before_them_ends() {
-        let mut p = AcpProtocol::new("/w");
+        let mut p = AcpProtocol::new(AcpAgent::Antigravity, "/w");
         p.start();
         assert!(p.message("m1", "first", &[]).is_empty());
         parse_all(&mut p, STARTED);
@@ -1013,7 +1058,7 @@ mod tests {
 
     #[test]
     fn loads_the_recorded_session_with_its_conversation() {
-        let mut p = AcpProtocol::new("/w");
+        let mut p = AcpProtocol::new(AcpAgent::Antigravity, "/w");
         assert!(p.history(&format!("{SESSION}\n")).is_empty());
         let start = sent(&p.start());
         assert_eq!(start[1]["method"], "session/load");
@@ -1044,7 +1089,7 @@ mod tests {
 
     #[test]
     fn starts_over_when_the_session_cant_be_loaded() {
-        let mut p = AcpProtocol::new("/w");
+        let mut p = AcpProtocol::new(AcpAgent::Antigravity, "/w");
         p.history(SESSION);
         p.start();
         let events = parse_all(
@@ -1071,7 +1116,7 @@ mod tests {
 
     #[test]
     fn says_how_to_sign_in_when_antigravity_has_no_login() {
-        let mut p = AcpProtocol::new("/w");
+        let mut p = AcpProtocol::new(AcpAgent::Antigravity, "/w");
         p.start();
         let events = parse_all(
             &mut p,
@@ -1084,7 +1129,7 @@ mod tests {
 
     #[test]
     fn signs_antigravity_in_with_an_api_key_before_the_session_opens() {
-        let mut p = AcpProtocol::new("/w").with_auth("gemini-api-key");
+        let mut p = AcpProtocol::new(AcpAgent::Antigravity, "/w").with_auth("gemini-api-key");
         let start = sent(&p.start());
         assert_eq!(start[1]["method"], "authenticate");
         assert_eq!(start[1]["params"]["methodId"], "gemini-api-key");
@@ -1107,6 +1152,30 @@ mod tests {
     }
 
     #[test]
+    fn gives_grok_the_chat_rules_and_its_own_sign_in_hint() {
+        let mut p = AcpProtocol::new(AcpAgent::Grok, "/w").with_rules("Use mermaid.");
+        let start = sent(&p.start());
+        assert_eq!(start[1]["method"], "session/new");
+        assert_eq!(start[1]["params"]["_meta"]["rules"], "Use mermaid.");
+        let events = parse_all(
+            &mut p,
+            &[
+                r#"{"jsonrpc":"2.0","id":2,"error":{"code":-32000,"message":"Authentication required"}}"#,
+            ],
+        );
+        assert!(matches!(
+            &events[0],
+            ChatEvent::Notice { text } if text.starts_with("Grok isn't signed in") && text.contains("grok login")
+        ));
+        let plain = sent(
+            &AcpProtocol::new(AcpAgent::Antigravity, "/w")
+                .with_rules("Use mermaid.")
+                .start(),
+        );
+        assert!(plain[1]["params"].get("_meta").is_none());
+    }
+
+    #[test]
     fn tells_how_to_sign_antigravity_in_where_it_runs() {
         let error = r#"{"jsonrpc":"2.0","error":{"code":-32000,"message":"Authentication required"},"id":2}"#;
         let notice = |mut p: AcpProtocol| {
@@ -1116,9 +1185,9 @@ mod tests {
                 other => panic!("{other:?}"),
             }
         };
-        let on_mac = notice(AcpProtocol::new("/w"));
+        let on_mac = notice(AcpProtocol::new(AcpAgent::Antigravity, "/w"));
         assert!(on_mac.starts_with("Antigravity isn't signed in") && on_mac.contains("Run `agy`"));
-        let in_container = notice(AcpProtocol::new("/w").in_container());
+        let in_container = notice(AcpProtocol::new(AcpAgent::Antigravity, "/w").in_container());
         assert!(
             in_container.contains("Antigravity account") && !in_container.contains("Run `agy`")
         );

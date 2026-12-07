@@ -865,10 +865,12 @@ impl ProjectService {
         &self,
         instance: Arc<dyn Backend>,
         executable: &str,
+        repo: &Path,
         worktree: &Path,
     ) -> Result<()> {
-        let (exe, worktree) = (executable.to_owned(), worktree.to_owned());
-        blocking(move || crate::agents::trust_worktree(instance.as_ref(), &exe, &worktree)).await
+        let (exe, repo, worktree) = (executable.to_owned(), repo.to_owned(), worktree.to_owned());
+        blocking(move || crate::agents::trust_worktree(instance.as_ref(), &exe, &repo, &worktree))
+            .await
     }
 
     /// Links the folder of `executable` in `instance` to the one it mounts, for an agent that
@@ -1433,7 +1435,7 @@ impl ProjectService {
                 let confined = isolation != Isolation::None;
                 if let Some(worktree) = ws.worktree.as_ref().filter(|_| confined) {
                     for (agent, dir) in &ws.agent_dirs {
-                        agents::trust_in_agent_dir(agent, dir, worktree)?;
+                        agents::trust_in_agent_dir(agent, dir, &ws.repo, worktree)?;
                     }
                 }
                 backend.grant_access(&ws)

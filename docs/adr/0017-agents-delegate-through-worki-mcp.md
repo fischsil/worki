@@ -22,13 +22,13 @@ A host socket or port isn't reachable from every isolation ([0009](0009-agent-st
 - **worki speaks MCP on its end** (`worki-pty/src/mcp.rs`). `initialize` is answered at any time,
   so an agent that restarts its server reconnects. Each call runs on its own thread.
 - **Delegates** (`src-tauri/src/delegate.rs`) go through `prepare` and `delegate_request`. They
-  print only their final answer (`claude -p`, `codex exec -o`, `agy -p`). Their autonomy follows
+  print only their final answer (`claude -p`, `codex exec -o`, `agy -p`, `grok -p`). Their autonomy follows
   the target's isolation, the same as Codex chats: confined skips permissions, None may only edit.
   A `sh` wrapper kills the agent when its stdin closes, which worki does on cancel, when the
   caller's session ends and after `DELEGATE_MAX_RUN_SECS`. That is below the callers' MCP tool
   timeouts (`MCP_TOOL_TIMEOUT_SECS`).
-  An agy delegate that asks for a sign-in on stderr (it waits for a browser login) is stopped at
-  once with the chat's sign-in hint.
+  An agy or Grok delegate that asks for a sign-in on stderr (it waits for a browser login) is
+  stopped at once with the chat's sign-in hint.
 - **Targets**: the caller's own project, any worktree. Another project only if it lets the
   caller's project in under "Agents from other projects may run tasks here"
   (`ProjectEnvironment::delegation`): no other project (the default), every project, or only the
@@ -48,6 +48,8 @@ A host socket or port isn't reachable from every isolation ([0009](0009-agent-st
     the user's own.
     - chat: `AGENTS.md` holds the chat prompt; the server comes through ACP `mcpServers`.
     - terminal: `AGENTS.md` and `mcp_config.json`.
+  - Grok, chat only: ACP `mcpServers` and the prompt in `_meta.rules`. Its terminal takes MCP
+    servers only from config files, so it runs without worki's server.
   - Every caller gets `ORCHESTRATOR_PROMPT`.
 - **Approval follows the caller's permission mode.**
   - Codex refuses MCP tools that need approval when it runs without approvals. So a confined Codex

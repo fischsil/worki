@@ -34,6 +34,11 @@ alternative.
   `~/.gemini/antigravity-cli/worki-sessions/<id>`; `session/load` replays it.
   Its chat prompt is an `AGENTS.md` in a folder of the session's own, added with `--add-dir`
   ([0017](0017-agents-delegate-through-worki-mcp.md)).
+- **Grok (`grok`)**: the same `AcpProtocol`, told which agent it is (`AcpAgent`) for its name and
+  sign-in hint. Runs as `grok agent <profile flags> stdio`. Its chat prompt goes in `session/new`
+  as `_meta.rules`. The session id is recorded in `$GROK_HOME/worki-sessions/<id>` like agy's.
+  Grok signs itself in from `auth.json` or `XAI_API_KEY` at `initialize`, so worki sends no
+  `authenticate`. **Not yet tried against a real `grok`.**
 - **Attachments** are read by worki itself (text ≤ 512 KB, images ≤ 5 MB) so they reach agents in
   any isolation. Images are kept out of replay history; events reference them by index
   (`chat_image` command).

@@ -409,6 +409,8 @@ pub enum LoginEmail {
     IdToken,
     /// In a field of the login file.
     Field(&'static str),
+    /// In a field of the first entry of the login file, an object of logins by scope.
+    EntryField(&'static str),
 }
 
 pub struct Trust {
@@ -424,6 +426,7 @@ pub enum TrustFormat {
     ClaudeJson,
     CodexToml,
     AntigravityJson,
+    GrokToml,
 }
 
 impl BuiltInAgent {
@@ -505,6 +508,27 @@ pub const BUILT_IN_AGENTS: &[BuiltInAgent] = &[
             file: ".gemini/antigravity-cli/settings.json",
             in_dir: "settings.json",
             format: TrustFormat::AntigravityJson,
+        },
+    },
+    BuiltInAgent {
+        executable: "grok",
+        title: "Grok",
+        installer: "curl -fsSL https://x.ai/cli/install.sh | bash",
+        skip_permissions: "--always-approve",
+        dir: ".grok",
+        dir_env: DirEnv::Agent("GROK_HOME"),
+        file: "auth.json",
+        env: "WORKI_GROK_LOGIN",
+        links_login: true,
+        sign_in: "grok login --device-auth",
+        file_login: None,
+        provider: Some("xAI"),
+        login_email: LoginEmail::EntryField("email"),
+        token_secret: None,
+        trust: Trust {
+            file: ".grok/trusted_folders.toml",
+            in_dir: "trusted_folders.toml",
+            format: TrustFormat::GrokToml,
         },
     },
 ];

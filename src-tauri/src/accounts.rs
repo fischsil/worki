@@ -401,8 +401,14 @@ pub fn set_account_token(account_id: String, token: Option<String>) -> CmdResult
         .map_err(err)
 }
 
-/// The page and code of a device sign-in, which takes nothing back: Codex's.
+/// What Grok prints before the page and code of its device sign-in.
+pub(crate) const GROK_SIGN_IN_PROMPT: &str = "To sign in, open this URL";
+
+/// The page and code of a device sign-in, which takes nothing back: Codex's and Grok's.
 fn device_sign_in(output: &str) -> Option<(String, String)> {
+    if let Some(at) = output.find(GROK_SIGN_IN_PROMPT) {
+        return crate::agents::device_code(&output[at..]);
+    }
     let start = output.find("https://")?;
     let rest = &output[start..];
     match rest.split_whitespace().next()?.contains("/device") {
@@ -432,6 +438,20 @@ https://claude.ai/oauth/authorize?code=true&client_id=abc&state=xyz\n\nPaste cod
         );
         assert_eq!(super::sign_in_url("Opening https://claude.ai\n"), None);
         assert_eq!(super::sign_in_url("\nhttps://claude.ai/oauth/auth"), None);
+    }
+
+    #[test]
+    fn finds_grok_device_sign_in_page_and_code() {
+        let output = "Grok installed, see https://x.ai/build/changelog\n\
+To sign in, open this URL in your browser:\n\n  https://accounts.x.ai/activate?code=ABCD-1234\n\n\
+Confirm this code in your browser:\n\n  ABCD-1234\n\n";
+        assert_eq!(
+            super::device_sign_in(output),
+            Some((
+                "https://accounts.x.ai/activate?code=ABCD-1234".into(),
+                "ABCD-1234".into()
+            ))
+        );
     }
 
     #[test]

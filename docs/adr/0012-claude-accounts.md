@@ -16,7 +16,8 @@ Users want a work and a personal Claude subscription at the same time, real subs
   into containers.
 - **Every agent gets the same in containers** (`BUILT_IN_AGENTS`): Codex's folder via `CODEX_HOME`,
   agy's via `WORKI_AGY_DIR`, which `link_agent_dir_script` links to
-  `~/.gemini/antigravity-cli` before each session (agy has no variable for it). Both live at
+  `~/.gemini/antigravity-cli` before each session (agy has no variable for it), and Grok's via
+  `GROK_HOME`. All live at
   `projects/<slug>/<agent>` (or per worktree, following the same `claude_files` setting; always
   per worktree without an account). Their login file is a host symlink into the account's login
   folder (`agents::link_login`), and trust is written into the folder on the host.
@@ -40,7 +41,8 @@ Users want a work and a personal Claude subscription at the same time, real subs
   commands get a wrapper first on `PATH` that runs it with a `HOME` of its own linking to
   everything in the real one but `~/.gemini/antigravity-cli` (`mirror_home`); the shell itself
   keeps the real `HOME`, as tools replacing files there would otherwise stop writing the user's.
-  A plain interactive shell doesn't get the wrapper. agy otherwise moves a renewed login into the
+  A plain interactive shell doesn't get the wrapper. Grok gets `GROK_HOME` and always keeps its
+  login in `auth.json`, which it writes through the link. agy otherwise moves a renewed login into the
   Keychain, which is the user's own, and empties the shared file, so wherever it has an account's
   login it runs with `AGY_CLI_FORCE_FILE_TOKEN_STORAGE` (`FileLogin::Env`): from the wrapper, and
   in containers from their creation.

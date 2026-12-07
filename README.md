@@ -5,7 +5,7 @@
 <h1 align="center">worki</h1>
 
 <p align="center">
-  <b>Run Claude Code, Codex and Antigravity in parallel, each in its own git worktree, each locked in its own sandbox. And let them hand each other tasks.</b>
+  <b>Run Claude Code, Codex, Antigravity and Grok in parallel, each in its own git worktree, each locked in its own sandbox. And let them hand each other tasks.</b>
 </p>
 
 <p align="center">
@@ -33,18 +33,18 @@ try again. That's exactly when you don't want them anywhere near your SSH keys, 
 profile or your other repositories.
 
 worki is a native macOS app that gives every task its own git worktree and its own isolated
-environment, and shows all your agents side by side: Claude Code, Codex, Antigravity or any other
-command-line agent. Isolation isn't a plugin or a wrapper script; it's how worki starts every
+environment, and shows all your agents side by side: Claude Code, Codex, Antigravity, Grok or any
+other command-line agent. Isolation isn't a plugin or a wrapper script; it's how worki starts every
 agent.
 
-## Claude Code, Codex and Antigravity, side by side
+## Claude Code, Codex, Antigravity and Grok, side by side
 
 <p align="center">
   <img src="docs/screenshots/agents.png" alt="A Claude Code chat that handed a review to Codex and end-to-end tests to Antigravity, with Codex and Antigravity open in tabs next to it" width="900">
 </p>
 
-Use the agent that fits the task, or several at once. worki treats Claude Code, Codex and
-Antigravity the same way: each runs in any isolation, as a chat or in its terminal, in tabs next
+Use the agent that fits the task, or several at once. worki treats Claude Code, Codex,
+Antigravity and Grok the same way: each runs in any isolation, as a chat or in its terminal, in tabs next
 to each other, and signs in with [accounts of its own](#several-accounts-for-every-agent). worki
 installs them where they run. Any other command-line agent, such as Aider, runs in a terminal.
 
@@ -52,7 +52,8 @@ installs them where they run. Any other command-line agent, such as Aider, runs 
 
 Tell Claude to "have Codex review this" or "ask Antigravity to write the tests", and it does:
 Claude Code, Codex and Antigravity each get a `run_agent` tool through worki's own MCP server,
-in chats and terminals alike.
+in chats and terminals alike; Grok gets it in chats. Any of the four can be the one handed the
+task.
 
 - **Any agent, any worktree.** The task runs in the caller's worktree, another worktree of the
   project, or another project's. The other agent works headless and hands back its final answer;
@@ -98,7 +99,7 @@ checks it and cleans it up again.
   read files in your home folder") with one-click fixes: create the agent user, start the
   sandbox daemon, Podman machine or Apple's container services, install the Linux kernel Apple
   containers boot, build the image.
-- **Agents ready inside the sandbox.** Claude Code, Codex, Antigravity or any other agent is
+- **Agents ready inside the sandbox.** Claude Code, Codex, Antigravity, Grok or any other agent is
   installed in a worktree's environment the first time you start it there, and the agent trusts
   the worktree without asking. Claude Code gets the settings you define for isolated sessions.
   Each agent signs in with one of your [accounts](#several-accounts-for-every-agent) (Claude Code
@@ -125,9 +126,9 @@ checks it and cleans it up again.
 
 ## Several accounts, for every agent
 
-Use your company's Claude, ChatGPT or Google subscription for work projects and your own for side
-projects, at the same time, without signing out and in again. Claude Code, Codex and Antigravity
-each get their own accounts.
+Use your company's Claude, ChatGPT, Google or Grok subscription for work projects and your own for
+side projects, at the same time, without signing out and in again. Claude Code, Codex,
+Antigravity and Grok each get their own accounts.
 
 <p align="center">
   <img src="docs/screenshots/accounts.png" alt="Two Claude Code accounts in the Accounts settings, one marked as default and shared by two projects" width="900">
@@ -153,7 +154,7 @@ each get their own accounts.
   moves over the next time an agent starts there while none is running.
 
 Accounts work in Docker (sbx), Docker, Podman and Apple containers. On the Mac itself (isolation
-None), Codex and Antigravity use the account a project picks, with folders of the project's own,
+None), Codex, Antigravity and Grok use the account a project picks, with folders of the project's own,
 and Claude Code can sign in with an account's token.
 
 ## Nothing happens out of sight
@@ -179,7 +180,7 @@ the background, you can watch it happen.
   <img src="docs/screenshots/chat.png" alt="Claude Code as a chat: a diagram, a chart and a permission request" width="900">
 </p>
 
-Run Claude Code, Codex or Antigravity in its terminal, or as a chat that worki draws itself. When
+Run Claude Code, Codex, Antigravity or Grok in its terminal, or as a chat that worki draws itself. When
 a worktree has no session yet, it lists your agents with a Chat and a Terminal button each.
 
 - **The conversation, readable.** Answers stream in as Markdown, tool calls fold into one line
@@ -206,7 +207,7 @@ a worktree has no session yet, it lists your agents with a Chat and a Terminal b
 
 Choose the default under Settings › General; the **+** menu offers both.
 
-**Codex** and **Antigravity** run as a chat or in a terminal, in any isolation. worki installs
+**Codex**, **Antigravity** and **Grok** run as a chat or in a terminal, in any isolation. worki installs
 them, signs them in with an account or a code you approve in the browser, and resumes their
 conversations when worki starts again. Codex shows up under **Needs you** when it asks for
 approval or finishes a turn. The status bar details (model, context, token usage) are Claude Code

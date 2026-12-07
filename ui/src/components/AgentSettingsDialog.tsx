@@ -19,7 +19,7 @@ import { AgentIcon } from "./AgentIcon";
 import { ClaudeSettingsDialog } from "./ClaudeSettingsDialog";
 import { Button, Checkbox, DefaultMark, Dialog, ErrorText, Field, Group, IconButton, Input, NestedDialog } from "./ui";
 
-/** Claude Code, Codex and Antigravity are always there; other agents are added below them. Saved as you change it. */
+/** Claude Code, Codex, Antigravity and Grok are always there; other agents are added below them. Saved as you change it. */
 export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSettings; onClose: () => void }) {
   const qc = useQueryClient();
   const { profiles, setProfiles, defaultId, setDefaultId, error, setError } = useSavedProfiles(settings);
@@ -29,6 +29,7 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
   const claude = profiles.find((p) => p.id === "claude");
   const codex = profiles.find((p) => p.id === "codex");
   const antigravity = profiles.find((p) => p.id === "agy");
+  const grok = profiles.find((p) => p.id === "grok");
   const others = profiles.filter((p) => !builtInAgents().some((a) => a.executable === p.id));
 
   const update = (agent: AgentProfile) =>
@@ -92,6 +93,16 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
             <span className="text-[13px] leading-relaxed text-faint">
               Google's agent CLI. On this Mac it signs in with your Google account (run <code>agy</code> once in a
               terminal); in containers with an Antigravity account or a GEMINI_API_KEY secret.
+            </span>
+          </AgentBox>
+        )}
+        {grok && (
+          <AgentBox agent={grok} isDefault={grok.id === defaultId} aside={defaultMark(grok)}>
+            <CommandField agent={grok} placeholder="grok --model grok-4.6" onChange={setCommand(grok)} />
+            <Yolo agent={grok} onChange={setCommand(grok)} />
+            <span className="text-[13px] leading-relaxed text-faint">
+              xAI's agent CLI. On this Mac it uses your own login (run <code>grok login</code> once in a terminal); in
+              containers a Grok account or an XAI_API_KEY secret.
             </span>
           </AgentBox>
         )}

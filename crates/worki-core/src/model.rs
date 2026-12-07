@@ -894,6 +894,7 @@ mod tests {
                 ("claude".into(), "claude".into()),
                 ("codex".into(), "codex --yolo".into()),
                 ("agy".into(), "agy".into()),
+                ("grok".into(), "grok".into()),
                 ("a".into(), "aider".into())
             ]
         );

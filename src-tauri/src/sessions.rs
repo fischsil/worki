@@ -16,7 +16,7 @@ use worki_core::{
 use worki_isolation::ssh::{Ssh, SshTarget};
 use worki_isolation::{LaunchRequest, Outdated, SessionMeta};
 use worki_pty::chat::{
-    AcpProtocol, Attachment, ChatProtocol, ChatSetting, ClaudeProtocol, CodexOptions,
+    AcpAgent, AcpProtocol, Attachment, ChatProtocol, ChatSetting, ClaudeProtocol, CodexOptions,
     CodexProtocol, PermissionAnswer,
 };
 use worki_pty::{ChatSpec, OnConversation, SessionInfo, SessionState, SpawnSpec};
@@ -486,7 +486,7 @@ async fn ready_agent(
     } else if isolation.is_confined() {
         log.step(format!("Trusting the worktree for {agent}…"));
         projects
-            .trust_worktree(instance.clone(), executable, worktree)
+            .trust_worktree(instance.clone(), executable, &project.repo_path, worktree)
             .await
             .map_err(err)?;
     }
@@ -1065,19 +1065,10 @@ async fn start_chat(
         })?;
     let backend_isolation = isolation.clone();
     let launch = blocking(move || backend_isolation.backend().launch(&req)).await?;
-    let mut protocol: Box<dyn ChatProtocol> = match agent {
-        ChatAgent::Claude => {
-            Box::new(ClaudeProtocol::new(id.clone()).with_remote_control(remote_control))
-        }
-        ChatAgent::Codex => Box::new(CodexProtocol::new(
-            id.clone(),
-            CodexOptions {
-                developer_instructions: Some(chat_prompt(mcp)),
-                confined,
-            },
-        )),
-        ChatAgent::Antigravity => {
-            let mut protocol = AcpProtocol::new(worktree_path.to_string_lossy());
+    let mut protocol: Box<dyn ChatProtocol> = match (agent, acp_agent(agent)) {
+        (_, Some(acp)) => {
+            let mut protocol =
+                AcpProtocol::new(acp, worktree_path.to_string_lossy()).with_rules(chat_prompt(mcp));
             if isolation.is_container() {
                 protocol = protocol.in_container();
             }
@@ -1089,6 +1080,14 @@ async fn start_chat(
             }
             Box::new(protocol)
         }
+        (ChatAgent::Codex, None) => Box::new(CodexProtocol::new(
+            id.clone(),
+            CodexOptions {
+                developer_instructions: Some(chat_prompt(mcp)),
+                confined,
+            },
+        )),
+        (_, None) => Box::new(ClaudeProtocol::new(id.clone()).with_remote_control(remote_control)),
     };
     let history = if resuming {
         let transcript = read_transcript(&isolation, &worktree_path, agent, &id).await;
@@ -1111,8 +1110,9 @@ async fn start_chat(
             cwd: project.remote.is_some().then_some(launch.cwd),
             protocol,
             history,
-            on_conversation: (agent == ChatAgent::Antigravity)
-                .then(|| record_acp_session(isolation.clone(), worktree_path.clone(), id.clone())),
+            on_conversation: acp_agent(agent).map(|_| {
+                record_acp_session(agent, isolation.clone(), worktree_path.clone(), id.clone())
+            }),
         })
         .map_err(err)?;
     if let Some(check) = account_check {
@@ -1173,13 +1173,27 @@ pub fn session_continue_command(state: State<'_, AppState>, id: String) -> CmdRe
     Ok(continue_command(&isolation, &worktree, agent, &id))
 }
 
-/// Records Antigravity's conversation id for chat `id` where it runs, so the chat can continue
+/// The ACP agent `agent` is, for those that speak ACP.
+pub(crate) fn acp_agent(agent: ChatAgent) -> Option<AcpAgent> {
+    match agent {
+        ChatAgent::Antigravity => Some(AcpAgent::Antigravity),
+        ChatAgent::Grok => Some(AcpAgent::Grok),
+        ChatAgent::Claude | ChatAgent::Codex => None,
+    }
+}
+
+/// Records the ACP agent's conversation id for chat `id` where it runs, so the chat can continue
 /// later.
-fn record_acp_session(isolation: Isolation, worktree: PathBuf, id: String) -> OnConversation {
+fn record_acp_session(
+    agent: ChatAgent,
+    isolation: Isolation,
+    worktree: PathBuf,
+    id: String,
+) -> OnConversation {
     Box::new(move |acp_session| {
         let req = LaunchRequest {
             cwd: worktree.clone(),
-            command: Some(record_acp_session_command(&id, acp_session)),
+            command: Some(record_acp_session_command(agent, &id, acp_session)),
             interactive: false,
             stdin: false,
             env: Vec::new(),

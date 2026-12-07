@@ -65,6 +65,7 @@ pub enum ChatAgent {
     Claude,
     Codex,
     Antigravity,
+    Grok,
 }
 
 impl ChatAgent {
@@ -77,6 +78,7 @@ impl ChatAgent {
             "claude" => Some(Self::Claude),
             "codex" => Some(Self::Codex),
             "agy" => Some(Self::Antigravity),
+            "grok" => Some(Self::Grok),
             _ => None,
         }
     }
@@ -131,11 +133,14 @@ pub fn chat_request(
             }
         ),
         ChatAgent::Antigravity => {
-            let mut words = profile.command.splitn(2, char::is_whitespace);
-            let executable = words.next().unwrap_or("agy");
-            let flags = words.next().map(|f| format!(" {f}")).unwrap_or_default();
+            let (executable, flags) = executable_and_flags(profile, "agy");
             let folder = agy_folder(&[("AGENTS.md", &chat_prompt(mcp))]);
             format!("{folder}exec {executable} acp{flags} \"$@\"")
+        }
+        // Grok takes the chat's instructions over the protocol, with the session.
+        ChatAgent::Grok => {
+            let (executable, flags) = executable_and_flags(profile, "grok");
+            format!("exec {executable} agent{flags} stdio")
         }
     };
     Some((
@@ -170,6 +175,12 @@ pub fn continue_command(
         ChatAgent::Antigravity => format!(
             "agy --conversation \"$(cat {}/{})\"",
             ANTIGRAVITY_SESSIONS,
+            shell_quote(session_id)
+        ),
+        ChatAgent::Grok => format!(
+            "grok --resume \"$(cat {}/{} 2>/dev/null || printf %s {})\"",
+            GROK_SESSIONS,
+            shell_quote(session_id),
             shell_quote(session_id)
         ),
     };
@@ -228,18 +239,18 @@ pub fn chat_history_command(agent: ChatAgent, session_id: &str) -> String {
             CODEX_SESSIONS,
             shell_quote(session_id)
         ),
-        ChatAgent::Antigravity => format!(
+        ChatAgent::Antigravity | ChatAgent::Grok => format!(
             "cat {}/{} 2>/dev/null; true",
-            ANTIGRAVITY_SESSIONS,
+            acp_sessions(agent),
             shell_quote(session_id)
         ),
     }
 }
 
-/// Records Antigravity's id for the conversation behind worki chat `session_id`, where it runs:
+/// Records the ACP agent's id for the conversation behind worki chat `session_id`, where it runs:
 /// worki can't choose that id the way it does Claude's (see [`chat_history_command`]).
-pub fn record_acp_session_command(session_id: &str, acp_session: &str) -> String {
-    let sessions = ANTIGRAVITY_SESSIONS;
+pub fn record_acp_session_command(agent: ChatAgent, session_id: &str, acp_session: &str) -> String {
+    let sessions = acp_sessions(agent);
     format!(
         "mkdir -p {sessions} && printf '%s' {} > {sessions}/{}",
         shell_quote(acp_session),
@@ -254,6 +265,27 @@ const CODEX_SESSIONS: &str = "\"${CODEX_HOME:-$HOME/.codex}/worki-sessions\"";
 /// Where the Antigravity conversation of each worki chat is recorded, named by the worki session id.
 const ANTIGRAVITY_SESSIONS: &str =
     "\"${WORKI_AGY_DIR:-$HOME/.gemini/antigravity-cli}/worki-sessions\"";
+
+/// Where the Grok conversation of each worki chat is recorded, named by the worki session id.
+const GROK_SESSIONS: &str = "\"${GROK_HOME:-$HOME/.grok}/worki-sessions\"";
+
+fn acp_sessions(agent: ChatAgent) -> &'static str {
+    match agent {
+        ChatAgent::Grok => GROK_SESSIONS,
+        ChatAgent::Antigravity | ChatAgent::Claude | ChatAgent::Codex => ANTIGRAVITY_SESSIONS,
+    }
+}
+
+/// The executable `profile` runs, `default` when it has none, and the flags after it.
+fn executable_and_flags<'a>(profile: &'a AgentProfile, default: &'a str) -> (&'a str, String) {
+    let flags = profile
+        .command
+        .trim()
+        .split_once(char::is_whitespace)
+        .map(|(_, f)| format!(" {}", f.trim_start()))
+        .unwrap_or_default();
+    (profile.executable().unwrap_or(default), flags)
+}
 
 /// Tells a chat agent what worki's chat view can show, and how to make it fit in.
 pub const CHAT_PROMPT: &str =
@@ -311,6 +343,7 @@ fn agent_command(
         Some("claude") => claude_command(profile, session_id, claude, &prompt, mcp),
         Some("codex") => codex_command(profile, session_id, &prompt, mcp),
         Some("agy") if mcp => agy_command(profile, &prompt),
+        Some("grok") => grok_command(profile, session_id, &prompt),
         _ => format!("exec {}{prompt}", profile.command),
     }
 }
@@ -334,6 +367,24 @@ then set -- --add-dir \"$d\"; else set --; fi; "
     )
 }
 
+/// Names Grok's conversation after the worki session, like Claude's: starting the session again
+/// resumes it once Grok has saved it. Grok's terminal takes MCP servers only from config files,
+/// so it runs without worki's.
+fn grok_command(profile: &AgentProfile, session_id: Option<&str>, prompt: &str) -> String {
+    let (conversation, args) = match session_id {
+        Some(id) => {
+            let id = shell_quote(id);
+            let conversation = format!(
+                "if ls -d \"${{GROK_HOME:-$HOME/.grok}}\"/sessions/*/{id} >/dev/null 2>&1; \
+then set -- --resume {id}; else set -- --session-id {id}; fi; "
+            );
+            (conversation, " \"$@\"")
+        }
+        None => (String::new(), ""),
+    };
+    format!("{conversation}exec {}{args}{prompt}", profile.command)
+}
+
 fn agy_command(profile: &AgentProfile, prompt: &str) -> String {
     let config = serde_json::json!({ "mcpServers": mcp_servers() }).to_string();
     let folder = agy_folder(&[
@@ -352,7 +403,7 @@ pub const DELEGATE_MAX_RUN_SECS: u64 = 3300;
 
 /// Tells an agent that has worki's MCP server to orchestrate the other agents.
 pub const ORCHESTRATOR_PROMPT: &str = "Other coding agents (Claude Code, Codex, Antigravity \
-`agy`) are available through the `run_agent` tool of the `worki` MCP server; it runs one on a \
+`agy`, Grok) are available through the `run_agent` tool of the `worki` MCP server; it runs one on a \
 task, in this worktree or another, and returns its final answer. Its sibling `list_projects` names \
 the projects and worktrees you can reach: call it whenever a question involves another project. \
 Other projects aren't in your environment, so to see or change their code, run an agent there. \
@@ -472,6 +523,7 @@ pub fn delegate_request(
             ChatAgent::Claude => "--permission-mode acceptEdits",
             ChatAgent::Codex => "-s workspace-write",
             ChatAgent::Antigravity => "--mode accept-edits",
+            ChatAgent::Grok => "--permission-mode acceptEdits",
         }
     };
     let with_mode = |command: &str| {
@@ -496,7 +548,7 @@ pub fn delegate_request(
             ),
             "[ \"$c\" -eq 0 ] && cat \"$f\"; rm -f \"$f\"; ".to_owned(),
         ),
-        ChatAgent::Antigravity => (
+        ChatAgent::Antigravity | ChatAgent::Grok => (
             String::new(),
             format!("{} -p {task}", with_mode(&profile.command)),
             String::new(),
@@ -521,7 +573,7 @@ wait $p; c=$?; kill $w 2>/dev/null; {after}exit $c"
 pub fn resumes(profile: &AgentProfile) -> bool {
     matches!(
         ChatAgent::of(profile),
-        Some(ChatAgent::Claude | ChatAgent::Codex)
+        Some(ChatAgent::Claude | ChatAgent::Codex | ChatAgent::Grok)
     )
 }
 
@@ -1112,6 +1164,89 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
     }
 
     #[test]
+    fn runs_grok_as_an_acp_server_and_continues_its_conversations() {
+        let profile = AgentProfile {
+            id: "grok".into(),
+            name: "Grok".into(),
+            command: "grok --always-approve".into(),
+            install: None,
+        };
+        let (agent, req) = chat_request(
+            &profile,
+            Path::new("/w"),
+            vec![],
+            "s1",
+            &ClaudeOptions::default(),
+            false,
+            false,
+        )
+        .unwrap();
+        assert_eq!(agent, ChatAgent::Grok);
+        assert_eq!(
+            req.command.as_deref(),
+            Some("exec grok agent --always-approve stdio")
+        );
+
+        let home = tempfile::tempdir().unwrap();
+        let run = |command: &str| {
+            let out = std::process::Command::new("/bin/sh")
+                .args(["-c", command])
+                .env("HOME", home.path())
+                .env_remove("GROK_HOME")
+                .output()
+                .unwrap();
+            String::from_utf8(out.stdout).unwrap()
+        };
+        let resume = |id| {
+            continue_command(&Isolation::None, Path::new("/w"), ChatAgent::Grok, id)
+                .replace("&& grok", "&& printf '%s|'")
+                .replace("cd '/w'", "true")
+        };
+        assert_eq!(run(&resume("s1")), "--resume|s1|");
+        run(&record_acp_session_command(ChatAgent::Grok, "s1", "019a"));
+        assert_eq!(run(&chat_history_command(ChatAgent::Grok, "s1")), "019a");
+        assert_eq!(run(&resume("s1")), "--resume|019a|");
+    }
+
+    #[test]
+    fn names_grok_terminal_conversations_after_the_session() {
+        let home = tempfile::tempdir().unwrap();
+        let command = || {
+            let req = session_request(
+                Some(&AgentProfile {
+                    id: "grok".into(),
+                    name: "Grok".into(),
+                    command: "grok".into(),
+                    install: None,
+                }),
+                Path::new("/w"),
+                vec![],
+                Some(SessionMeta {
+                    id: "s1".into(),
+                    title: "t".into(),
+                    profile_id: None,
+                }),
+                &ClaudeOptions::default(),
+                Some("hi"),
+                true,
+            );
+            let out = std::process::Command::new("/bin/sh")
+                .args([
+                    "-c",
+                    &req.command.unwrap().replace("exec grok", "printf '%s|'"),
+                ])
+                .env("HOME", home.path())
+                .env_remove("GROK_HOME")
+                .output()
+                .unwrap();
+            String::from_utf8(out.stdout).unwrap()
+        };
+        assert_eq!(command(), "--session-id|s1|hi|");
+        std::fs::create_dir_all(home.path().join(".grok/sessions/%2Fw/s1")).unwrap();
+        assert_eq!(command(), "--resume|s1|hi|");
+    }
+
+    #[test]
     fn runs_antigravity_as_an_acp_server_and_continues_its_conversations() {
         let profile = AgentProfile {
             id: "agy".into(),
@@ -1163,7 +1298,11 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
                 .unwrap();
             String::from_utf8(out.stdout).unwrap()
         };
-        run(&record_acp_session_command("s1", "01d27783"));
+        run(&record_acp_session_command(
+            ChatAgent::Antigravity,
+            "s1",
+            "01d27783",
+        ));
         assert!(home
             .path()
             .join(".gemini/antigravity-cli/worki-sessions/s1")

@@ -36,6 +36,7 @@ let agentSettings = {
     { id: "claude", name: "Claude Code", command: "claude", install: null },
     { id: "codex", name: "Codex", command: "codex", install: null },
     { id: "agy", name: "Antigravity", command: "agy", install: null },
+    { id: "grok", name: "Grok", command: "grok", install: null },
   ],
   defaultProfile: "claude",
   secrets: { global: ["GH_TOKEN"], "project:acme-web": ["STRIPE_TEST_KEY"] } as Record<string, string[]>,
@@ -48,7 +49,7 @@ let agentSettings = {
     { id: "g-me", agent: "agy", email: "me@gmail.com" },
   ] as {
     id: string;
-    agent: "claude" | "codex" | "agy";
+    agent: "claude" | "codex" | "agy" | "grok";
     email: string | null;
     plan?: string | null;
     organization?: string | null;
@@ -630,10 +631,12 @@ function handle(cmd: string, args: Record<string, any>): unknown {
         claude: "https://claude.ai/oauth/authorize?code=true",
         codex: "https://auth.openai.com/codex/device",
         agy: "https://accounts.google.com/o/oauth2/v2/auth",
+        grok: "https://accounts.x.ai/device",
       }[agent ?? "claude"];
+      const device = agent === "codex" || agent === "grok";
       setTimeout(() => {
         args.onEvent.onmessage?.({ kind: "url", url });
-        if (agent === "codex") args.onEvent.onmessage?.({ kind: "code", code: "AB12-CD34Z" });
+        if (device) args.onEvent.onmessage?.({ kind: "code", code: "AB12-CD34Z" });
       }, 800);
       return new Promise((resolve) => {
         finishLogin = () => {
@@ -647,7 +650,7 @@ function handle(cmd: string, args: Record<string, any>): unknown {
           };
           resolve(agentSettings.accounts.find((a) => a.id === args.id));
         };
-        if (agent === "codex") setTimeout(() => finishLogin?.(), 6000);
+        if (device) setTimeout(() => finishLogin?.(), 6000);
       });
     }
     case "enter_login_code":
@@ -676,6 +679,7 @@ function handle(cmd: string, args: Record<string, any>): unknown {
         { executable: "claude", title: "Claude Code", canChat: true, skipPermissions: "--dangerously-skip-permissions", provider: null },
         { executable: "codex", title: "Codex", canChat: true, skipPermissions: "--dangerously-bypass-approvals-and-sandbox", provider: "ChatGPT" },
         { executable: "agy", title: "Antigravity", canChat: true, skipPermissions: "--dangerously-skip-permissions", provider: "Google" },
+        { executable: "grok", title: "Grok", canChat: true, skipPermissions: "--always-approve", provider: "xAI" },
       ];
     case "project_agent_dir":
       return `/Users/dev/Library/Application Support/worki/projects/${args.projectId}/${args.agent}`;

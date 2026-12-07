@@ -6,7 +6,7 @@
   <title>worki — coding agents, each locked in its own sandbox</title>
   <meta name="description" content="A native macOS app that runs every coding agent in its own sandbox and its own git worktree, away from your keys, your browser and your other repositories.">
   <meta property="og:title" content="worki">
-  <meta property="og:description" content="Run Claude Code, Codex and Antigravity in parallel, each locked in its own sandbox and its own git worktree.">
+  <meta property="og:description" content="Run Claude Code, Codex, Antigravity and Grok in parallel, each locked in its own sandbox and its own git worktree.">
   <meta property="og:image" content="screenshots/hero.png">
   <meta name="color-scheme" content="light dark">
   <link rel="icon" type="image/png" href="favicon.png">
@@ -32,7 +32,7 @@
       <img class="hero-icon" src="icon.png" alt="worki icon" width="144" height="144">
       <h1>Let coding agents run free.<br><span>Locked in their own sandbox.</span></h1>
       <p class="lead">
-        worki runs every coding agent (Claude Code, Codex, Antigravity or your own) in its own
+        worki runs every coding agent (Claude Code, Codex, Antigravity, Grok or your own) in its own
         sandbox and its own git worktree. It reaches the code you gave it, and nothing else: not
         your SSH keys, not your browser, not your other repositories.
       </p>
@@ -40,6 +40,7 @@
         <li>Claude Code</li>
         <li>Codex</li>
         <li>Antigravity</li>
+        <li>Grok</li>
       </ul>
       <ul class="backends" aria-label="Isolation backends">
         <li>User Isolation</li>
@@ -102,7 +103,7 @@ brew install --cask worki</code></pre>
     <section id="agents" class="feature">
       <div class="heading">
         <p class="eyebrow">Every agent, side by side</p>
-        <h2>Claude Code, Codex and Antigravity. In parallel, and handing each other tasks.</h2>
+        <h2>Claude Code, Codex, Antigravity and Grok. In parallel, and handing each other tasks.</h2>
         <p>Each runs in any isolation, as a chat or in its terminal, with accounts of its own. Tell Claude to "have Codex review this", and it does.</p>
       </div>
       <figure class="shot">
@@ -137,7 +138,7 @@ brew install --cask worki</code></pre>
       <ul class="points">
         <li><b>Only the worktree.</b> It appears at the same path as on your Mac. Git hooks and config stay read-only, so an agent can't plant anything that later runs as you.</li>
         <li><b>A doctor for every backend.</b> Plain-language checks with one-click fixes: create the agent user, start the sandbox daemon, Podman machine or Apple's container services, build the image.</li>
-        <li><b>Agents ready inside.</b> Claude Code, Codex and Antigravity are installed where they run the first time you start them, and sign in with your subscription. Claude Code gets the settings you define.</li>
+        <li><b>Agents ready inside.</b> Claude Code, Codex, Antigravity and Grok are installed where they run the first time you start them, and sign in with your subscription. Claude Code gets the settings you define.</li>
         <li><b>Secrets stay in your Keychain</b> and reach sessions as environment variables.</li>
         <li><b>Snapshots.</b> Install a JDK or system packages once and save the sandbox or container; new worktrees of the project start from it.</li>
         <li><b>CPUs and memory.</b> Set what each sandbox or container gets, globally or per project.</li>
@@ -149,7 +150,7 @@ brew install --cask worki</code></pre>
       <div class="heading">
         <p class="eyebrow">Several accounts, for every agent</p>
         <h2>Your work subscription for work projects, your own for the rest. Side by side.</h2>
-        <p>Claude Code, Codex and Antigravity, each with their own accounts. No signing out and in again.</p>
+        <p>Claude Code, Codex, Antigravity and Grok, each with their own accounts. No signing out and in again.</p>
       </div>
       <div class="grid">
         <article><h3>Sign in once per account</h3><p>Add accounts in the settings and approve each in your browser. Your own Claude Code login stays untouched.</p></article>
@@ -182,7 +183,7 @@ brew install --cask worki</code></pre>
     <section id="chat" class="feature">
       <div class="heading">
         <p class="eyebrow">Chat or terminal</p>
-        <h2>Run Claude Code, Codex or Antigravity in its terminal, or as a chat worki draws itself.</h2>
+        <h2>Run Claude Code, Codex, Antigravity or Grok in its terminal, or as a chat worki draws itself.</h2>
       </div>
       <div class="pair">
         <figure class="shot">

@@ -245,7 +245,7 @@ function AgentFilesScope({ projectId, place }: { projectId: string; place: Accou
             </button>
             . No other project sees them. They link to the login of the account the project uses;{" "}
             {place === "mac"
-              ? "on this Mac that's for Codex and Antigravity with an account, which start from your own settings. Without one, they use your own files and login."
+              ? "on this Mac that's for Codex, Antigravity and Grok with an account, which start from your own settings. Without one, they use your own files and login."
               : "an agent without one keeps its files and login to each worktree."}
           </>
         }

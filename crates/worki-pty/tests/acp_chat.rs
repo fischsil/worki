@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use serde_json::Value;
-use worki_pty::chat::{AcpProtocol, ChatProtocol, ChatSetting, PermissionAnswer};
+use worki_pty::chat::{AcpAgent, AcpProtocol, ChatProtocol, ChatSetting, PermissionAnswer};
 use worki_pty::{ChatSpec, SessionHost, SessionInfo};
 
 fn events(rx: &mpsc::Receiver<Vec<u8>>, until: &str) -> Vec<Value> {
@@ -79,7 +79,13 @@ fn says_how_to_sign_in() {
         ),
         ("GEMINI_API_KEY".to_owned(), String::new()),
     ];
-    spawn(&host, dir.path(), &id, AcpProtocol::new(cwd), env);
+    spawn(
+        &host,
+        dir.path(),
+        &id,
+        AcpProtocol::new(AcpAgent::Antigravity, cwd),
+        env,
+    );
     let rx = attach(&host, &id);
     let seen = events(&rx, "notice");
     let notice = seen.iter().find(|e| e["type"] == "notice").unwrap();
@@ -100,7 +106,7 @@ fn chats_with_antigravity() {
         &host,
         dir.path(),
         &id,
-        AcpProtocol::new(cwd.clone()),
+        AcpProtocol::new(AcpAgent::Antigravity, cwd.clone()),
         Vec::new(),
     );
     let rx = attach(&host, &id);
@@ -155,7 +161,7 @@ fn chats_with_antigravity() {
         .unwrap()
         .clone()
         .expect("Antigravity's session wasn't reported");
-    let mut resumed = AcpProtocol::new(cwd);
+    let mut resumed = AcpProtocol::new(AcpAgent::Antigravity, cwd);
     resumed.history(&session);
     spawn(&host, dir.path(), &id, resumed, Vec::new());
     let rx = attach(&host, &id);
