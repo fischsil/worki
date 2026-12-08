@@ -276,7 +276,9 @@ export async function loadBuiltInAgents() {
 /** The built-in agents, in the order worki shows them. */
 export const builtInAgents = (): readonly BuiltInAgent[] => builtIns;
 
-const builtInOf = (command: string) => builtIns.find((a) => a.executable === command.trim().split(/\s+/)[0]);
+export const executableOf = (command: string) => command.trim().split(/\s+/)[0];
+
+const builtInOf = (command: string) => builtIns.find((a) => a.executable === executableOf(command));
 
 /** A built-in agent's name, or the executable itself for others. */
 export const agentTitle = (executable: string) => builtInOf(executable)?.title ?? executable;
@@ -342,6 +344,8 @@ export interface AgentSettings {
   /** Variables that aren't secret, by scope ("global", "project:<id>"), then name. */
   variables: Record<string, Record<string, string>>;
   remoteControl: boolean;
+  codexRemoteControl: boolean;
+  agyRemoteControl: boolean;
   /** Claude Code settings passed to sessions in isolated environments. */
   claudeSettings: JsonObject;
   accounts: AgentAccount[];
@@ -522,7 +526,32 @@ export interface BackgroundTask {
 }
 
 /** `off`, `connecting`, or the agent's own connection state; others are shown as they come. */
-export type RemoteControlState = "off" | "connecting" | "ready" | "connected" | "reconnecting" | (string & {});
+export type RemoteControlState =
+  | "off"
+  | "connecting"
+  | "ready"
+  | "connected"
+  | "reconnecting"
+  | "errored"
+  | (string & {});
+
+/** The "Remote Control for every session" setting of each agent that has one, by executable. */
+export const REMOTE_CONTROL_SETTING = {
+  claude: "remoteControl",
+  codex: "codexRemoteControl",
+  agy: "agyRemoteControl",
+} as const;
+export type RemoteControlAgent = keyof typeof REMOTE_CONTROL_SETTING;
+
+export interface RemoteControl {
+  state: RemoteControlState;
+  url: string | null;
+  /** Devices join with a pairing code instead of a link, as Codex's do. */
+  pairing: boolean;
+  pairingCode: string | null;
+  /** In Unix seconds. */
+  pairingExpires: number | null;
+}
 
 /** Status words the agent reports between tool calls; others are shown as they come. */
 export type AgentStatusKind = "requesting" | "thinking" | "writing" | "tool" | "compacting" | (string & {});
@@ -585,7 +614,8 @@ export type ChatSetting =
   | { kind: "model"; value: string }
   | { kind: "permissionMode"; value: string }
   | { kind: "effort"; value: string }
-  | { kind: "remoteControl"; value: boolean };
+  | { kind: "remoteControl"; value: boolean }
+  | { kind: "remotePairing" };
 
 export type PermissionAnswer =
   | { kind: "allow" }
@@ -631,8 +661,8 @@ export interface AgentState {
   costUsd: number | null;
   outputStyle: string | null;
   version: string | null;
-  /** Only reported by chat agents that can be continued on claude.ai/code. */
-  remoteControl: { state: RemoteControlState; url: string | null } | null;
+  /** Only reported by chat agents that can be continued from another device. */
+  remoteControl: RemoteControl | null;
   /** Who the agent is signed in as; only chat agents report it. */
   account: Account | null;
 }
@@ -718,7 +748,8 @@ export const api = {
   agentSettings: () => invoke<AgentSettings>("agent_settings"),
   saveAgentProfiles: (profiles: AgentProfile[], defaultProfile: string | null) =>
     invoke<void>("save_agent_profiles", { profiles, defaultProfile }),
-  setRemoteControl: (enabled: boolean) => invoke<void>("set_remote_control", { enabled }),
+  setRemoteControl: (agent: RemoteControlAgent, enabled: boolean) =>
+    invoke<void>("set_remote_control", { agent, enabled }),
   keepAwake: () => invoke<boolean>("keep_awake"),
   setKeepAwake: (on: boolean) => invoke<void>("set_keep_awake", { on }),
   setClaudeSettings: (settings: JsonObject) => invoke<void>("set_claude_settings", { settings }),

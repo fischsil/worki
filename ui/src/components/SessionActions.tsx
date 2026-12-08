@@ -1,10 +1,18 @@
 import { useQuery } from "@tanstack/react-query";
 import { openUrl } from "@tauri-apps/plugin-opener";
 import clsx from "clsx";
-import { Check, Copy, ExternalLink, LoaderCircle, PowerOff, Smartphone } from "lucide-react";
+import { Check, Copy, ExternalLink, KeyRound, LoaderCircle, PowerOff, Smartphone } from "lucide-react";
 
-import { type AgentState, api, errorMessage, type SessionInfo } from "../lib/api";
+import {
+  api,
+  type ChatSetting,
+  errorMessage,
+  executableOf,
+  type RemoteControl as Remote,
+  type SessionInfo,
+} from "../lib/api";
 import { useAgentSettings } from "../lib/queries";
+import { useNow } from "../lib/time";
 import { toast } from "../lib/toast";
 import { useCopy } from "../lib/useCopy";
 import { Menu } from "./ui";
@@ -23,7 +31,7 @@ export function RemoteControl({ session }: { session: SessionInfo }) {
 function TerminalRemote({ session }: { session: SessionInfo }) {
   const { data: settings } = useAgentSettings();
   const command = settings?.profiles.find((p) => p.id === session.profileId)?.command;
-  if (command?.trim().split(/\s+/)[0] !== "claude") return null;
+  if (!command || executableOf(command) !== "claude") return null;
   return (
     <button
       onClick={() => api.writeSession(session.id, "/remote-control\r").catch((e) => toast(errorMessage(e)))}
@@ -36,53 +44,84 @@ function TerminalRemote({ session }: { session: SessionInfo }) {
   );
 }
 
-function ChatRemote({ session, remote }: { session: SessionInfo; remote: NonNullable<AgentState["remoteControl"]> }) {
+function pairingTitle(failed: boolean, code: string | null) {
+  if (failed) return "Remote Control couldn't connect.";
+  if (code) return `Enter ${code} in the ChatGPT app to pair it.`;
+  return "Remote Control is on. Devices you paired can continue this chat from the ChatGPT app.";
+}
+
+/** The pairing code while it can still be used. */
+function usePairingCode(remote: Remote) {
+  const expires = remote.pairingExpires === null ? null : remote.pairingExpires * 1000;
+  const now = useNow(expires !== null && expires > Date.now());
+  return expires !== null && expires <= now ? null : remote.pairingCode;
+}
+
+function ChatRemote({ session, remote }: { session: SessionInfo; remote: Remote }) {
   const { copied, copy } = useCopy();
-  const turn = (on: boolean) =>
-    api.changeChatSetting(session.id, { kind: "remoteControl", value: on }).catch((e) => toast(errorMessage(e)));
-  const url = remote.url;
+  const code = usePairingCode(remote);
+  const change = (setting: ChatSetting) =>
+    api.changeChatSetting(session.id, setting).catch((e) => toast(errorMessage(e)));
+  const turn = (on: boolean) => change({ kind: "remoteControl", value: on });
+  const { url, pairing } = remote;
   if (remote.state === "off")
     return (
       <button
         onClick={() => turn(true)}
         aria-label="Turn on Remote Control"
-        title="Turn on Remote Control, to continue this chat from claude.ai/code or the Claude app"
+        title={
+          pairing
+            ? "Turn on Remote Control, to continue this chat from the ChatGPT app"
+            : "Turn on Remote Control, to continue this chat from claude.ai/code or the Claude app"
+        }
         className={barButton}
       >
         <Smartphone size={11} />
       </button>
     );
-  if (!url)
+  if (remote.state === "connecting" || (!pairing && !url))
     return (
       <span title="Remote Control is connecting…" className={clsx(barButton, "hover:bg-transparent hover:text-muted")}>
         <LoaderCircle size={11} className="animate-spin" />
       </span>
     );
-  const reconnecting = remote.state === "reconnecting";
+  const warn = remote.state === (url ? "reconnecting" : "errored");
+  const title = url
+    ? warn
+      ? "Remote Control lost its connection and is reconnecting."
+      : `Remote Control is on: ${url}`
+    : pairingTitle(warn, code);
+  const items = url
+    ? [
+        { label: "Open on claude.ai", icon: <ExternalLink size={13} />, onSelect: () => openUrl(url) },
+        { label: "Copy link", icon: <Copy size={13} />, onSelect: () => copy(url) },
+      ]
+    : [
+        ...(code ? [{ label: `Copy pairing code ${code}`, icon: <Copy size={13} />, onSelect: () => copy(code) }] : []),
+        {
+          label: code ? "New pairing code" : "Pair a device…",
+          icon: <KeyRound size={13} />,
+          onSelect: () => change({ kind: "remotePairing" }),
+        },
+      ];
   return (
     <Menu
       trigger={(toggle) => (
         <button
           onClick={toggle}
           aria-label="Remote Control"
-          title={
-            reconnecting
-              ? "Remote Control lost its connection and is reconnecting."
-              : copied
-                ? "Link copied"
-                : `Remote Control is on: ${url}`
-          }
-          className={clsx(barButton, "text-fg")}
+          title={copied ? "Copied" : title}
+          className={clsx(barButton, "text-fg", code && "w-auto gap-1.5 px-2 font-mono text-[11px]")}
         >
           {copied ? <Check size={11} className="text-added" /> : <Smartphone size={11} />}
-          <span
-            className={clsx("absolute top-1 right-1.5 size-1.5 rounded-full", reconnecting ? "bg-warn" : "bg-added")}
-          />
+          {code}
+          {!code && (
+            <span className={clsx("absolute top-1 right-1.5 size-1.5 rounded-full", warn ? "bg-warn" : "bg-added")} />
+          )}
         </button>
       )}
       items={[
-        { label: "Open on claude.ai", icon: <ExternalLink size={13} />, onSelect: () => openUrl(url) },
-        { label: "Copy link", icon: <Copy size={13} />, onSelect: () => copy(url) },
+        ...items,
         { label: "Turn off", icon: <PowerOff size={13} />, danger: true, onSelect: () => turn(false) },
       ]}
     />

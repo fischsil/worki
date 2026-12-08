@@ -634,13 +634,27 @@ pub fn save_agent_profiles(
         .map_err(err)
 }
 
-/// Starts new Claude Code sessions with Remote Control, or without.
+/// Starts new sessions of the agent run by `agent` (its executable) with Remote Control, or
+/// without.
 #[tauri::command]
-pub fn set_remote_control(state: State<'_, AppState>, enabled: bool) -> CmdResult<()> {
+pub fn set_remote_control(
+    state: State<'_, AppState>,
+    agent: String,
+    enabled: bool,
+) -> CmdResult<()> {
+    let mut known = true;
     state
         .projects
-        .update_agent_settings(|s| s.remote_control = enabled)
-        .map_err(err)
+        .update_agent_settings(|s| match s.remote_control_mut(&agent) {
+            Some(setting) => *setting = enabled,
+            None => known = false,
+        })
+        .map_err(err)?;
+    if known {
+        Ok(())
+    } else {
+        Err(format!("{agent} has no Remote Control setting"))
+    }
 }
 
 /// The Claude Code settings passed to sessions in isolated environments.

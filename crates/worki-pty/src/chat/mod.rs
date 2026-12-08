@@ -286,6 +286,8 @@ pub enum ChatSetting {
     PermissionMode(String),
     Effort(String),
     RemoteControl(bool),
+    /// Asks for a code to pair another device with, for agents whose Remote Control needs one.
+    RemotePairing,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

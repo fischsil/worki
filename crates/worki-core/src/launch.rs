@@ -23,7 +23,7 @@ pub fn session_env(session_id: &str, worktree: &Path) -> Vec<(String, String)> {
     ]
 }
 
-/// What only Claude Code is started with.
+/// What Claude Code is started with; Antigravity's terminals take `remote_control` too.
 #[derive(Debug, Clone, Default)]
 pub struct ClaudeOptions {
     /// Terminals only: a chat turns it on over its protocol.
@@ -342,7 +342,7 @@ fn agent_command(
     match profile.executable() {
         Some("claude") => claude_command(profile, session_id, claude, &prompt, mcp),
         Some("codex") => codex_command(profile, session_id, &prompt, mcp),
-        Some("agy") if mcp => agy_command(profile, &prompt),
+        Some("agy") => agy_command(profile, claude.remote_control, &prompt, mcp),
         Some("grok") => grok_command(profile, session_id, &prompt),
         _ => format!("exec {}{prompt}", profile.command),
     }
@@ -385,13 +385,22 @@ then set -- --resume {id}; else set -- --session-id {id}; fi; "
     format!("{conversation}exec {}{args}{prompt}", profile.command)
 }
 
-fn agy_command(profile: &AgentProfile, prompt: &str) -> String {
+fn agy_command(profile: &AgentProfile, remote_control: bool, prompt: &str, mcp: bool) -> String {
+    let remote = if remote_control {
+        " --remote-control"
+    } else {
+        ""
+    };
+    let command = format!("{}{remote}", profile.command);
+    if !mcp {
+        return format!("exec {command}{prompt}");
+    }
     let config = serde_json::json!({ "mcpServers": mcp_servers() }).to_string();
     let folder = agy_folder(&[
         ("mcp_config.json", &config),
         ("AGENTS.md", ORCHESTRATOR_PROMPT),
     ]);
-    format!("{folder}exec {} \"$@\"{prompt}", profile.command)
+    format!("{folder}exec {command} \"$@\"{prompt}")
 }
 
 /// How long a caller's MCP client waits for `run_agent`. worki stops a delegate before that
@@ -1625,6 +1634,17 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
             false,
         );
         assert_eq!(plain, "exec agy");
+        let remote = agent_command(
+            &profile("agy --model m"),
+            None,
+            &ClaudeOptions {
+                remote_control: true,
+                ..Default::default()
+            },
+            Some("hi"),
+            false,
+        );
+        assert_eq!(remote, "exec agy --model m --remote-control 'hi'");
     }
 
     fn profile(command: &str) -> AgentProfile {

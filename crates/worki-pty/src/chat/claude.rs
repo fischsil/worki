@@ -75,6 +75,7 @@ impl ClaudeProtocol {
         self.state.remote_control = Some(RemoteControl {
             state: state.to_owned(),
             url: self.remote.url.clone().filter(|_| self.remote.on),
+            ..Default::default()
         });
         self.changed = true;
     }
@@ -503,6 +504,7 @@ impl ChatProtocol for ClaudeProtocol {
                 }
                 return Some(vec![line]);
             }
+            ChatSetting::RemotePairing => return None,
         };
         Some(vec![self.control(request)])
     }
@@ -1359,6 +1361,7 @@ mod tests {
             Some(RemoteControl {
                 state: state.into(),
                 url: url.map(Into::into),
+                ..Default::default()
             })
         };
         let url = "https://claude.ai/code/session_1";

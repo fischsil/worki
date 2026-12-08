@@ -2,7 +2,7 @@
 //! one message per line both ways. worki starts or resumes a thread, runs each message as a turn
 //! and answers Codex's approval requests.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use base64::Engine;
 use serde_json::{json, Value};
@@ -11,7 +11,7 @@ use super::{
     data_url, non_empty, Attachment, ChatCommand, ChatEvent, ChatProtocol, ChatSetting,
     ModelChoice, PermissionAnswer, Question, QuestionOption, SentAttachment, StateUpdate,
 };
-use crate::{AgentState, ModelUsage};
+use crate::{AgentState, ModelUsage, RemoteControl};
 
 /// Codex's approval policies worki offers, as permission modes.
 const APPROVAL_POLICIES: [&str; 3] = ["untrusted", "on-request", "never"];
@@ -24,6 +24,7 @@ pub struct CodexOptions {
     pub developer_instructions: Option<String>,
     /// worki already confines the agent, so Codex's own sandbox would only get in the way.
     pub confined: bool,
+    pub remote_control: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -34,6 +35,9 @@ enum Asked {
     Skills,
     Account,
     Turn,
+    /// Turning Remote Control on (`true`) or off.
+    Remote(bool),
+    Pairing,
     Other,
 }
 
@@ -62,6 +66,9 @@ pub struct CodexProtocol {
     events: Vec<ChatEvent>,
     state: AgentState,
     usage: Option<Vec<ModelUsage>>,
+    remote: RemoteControl,
+    /// Ids of the messages worki sent, to tell them from those a paired device sends.
+    sent: HashSet<String>,
     changed: bool,
 }
 
@@ -101,8 +108,41 @@ impl CodexProtocol {
             events: Vec::new(),
             state: AgentState::default(),
             usage: None,
+            remote: RemoteControl {
+                state: "off".into(),
+                pairing: true,
+                ..Default::default()
+            },
+            sent: HashSet::new(),
             changed: false,
         }
+    }
+
+    fn remote_control(&mut self, on: bool) -> String {
+        let method = if on {
+            self.remote_status("connecting");
+            "remoteControl/enable"
+        } else {
+            "remoteControl/disable"
+        };
+        // Ephemeral: for this app-server only, not what the user's own Codex remembers.
+        self.request(Asked::Remote(on), method, json!({ "ephemeral": true }))
+    }
+
+    fn report_remote(&mut self) {
+        self.state.remote_control = Some(self.remote.clone());
+        self.changed = true;
+    }
+
+    fn remote_status(&mut self, status: &str) {
+        if status == "disabled" {
+            self.remote.state = "off".into();
+            self.remote.pairing_code = None;
+            self.remote.pairing_expires = None;
+        } else {
+            self.remote.state = status.to_owned();
+        }
+        self.report_remote();
     }
 
     fn request(&mut self, kind: Asked, method: &str, params: Value) -> String {
@@ -183,6 +223,20 @@ impl CodexProtocol {
                 Asked::Thread => vec![ChatEvent::Notice {
                     text: format!("Codex couldn't start the conversation: {error}"),
                 }],
+                Asked::Remote(on) => {
+                    let to = if on {
+                        self.remote_status("disabled");
+                        "on"
+                    } else {
+                        "off"
+                    };
+                    vec![ChatEvent::Notice {
+                        text: format!("Couldn't turn {to} Remote Control: {error}"),
+                    }]
+                }
+                Asked::Pairing => vec![ChatEvent::Notice {
+                    text: format!("Couldn't create a pairing code: {error}"),
+                }],
                 Asked::Initialize
                 | Asked::Models
                 | Asked::Skills
@@ -199,6 +253,22 @@ impl CodexProtocol {
                     .and_then(|first| first.split('/').nth(1))
                     .map(str::to_owned);
                 self.remember_thread();
+                self.report_remote();
+                Vec::new()
+            }
+            Asked::Remote(_) => {
+                if let Some(status) = result["status"].as_str() {
+                    self.remote_status(status);
+                }
+                Vec::new()
+            }
+            Asked::Pairing => {
+                self.remote.pairing_code = result["manualPairingCode"]
+                    .as_str()
+                    .or(result["pairingCode"].as_str())
+                    .map(str::to_owned);
+                self.remote.pairing_expires = result["expiresAt"].as_i64();
+                self.report_remote();
                 Vec::new()
             }
             Asked::Thread => {
@@ -395,6 +465,12 @@ impl CodexProtocol {
                         .unwrap_or("Codex hit an error.")
                 ),
             }],
+            "remoteControl/status/changed" => {
+                if let Some(status) = params["status"].as_str() {
+                    self.remote_status(status);
+                }
+                Vec::new()
+            }
             "model/rerouted" => {
                 self.model = params["toModel"]
                     .as_str()
@@ -412,10 +488,11 @@ impl CodexProtocol {
         let id = item["id"].as_str().unwrap_or_default().to_owned();
         match item["type"].as_str() {
             Some("userMessage") => match item["clientId"].as_str() {
-                Some(client) => vec![ChatEvent::UserRead {
+                Some(client) if self.sent.remove(client) => vec![ChatEvent::UserRead {
                     id: client.to_owned(),
                 }],
-                None => Vec::new(),
+                _ if self.remote.state != "off" => vec![user_message(item)],
+                _ => Vec::new(),
             },
             Some("agentMessage") => vec![ChatEvent::Status {
                 status: "writing".into(),
@@ -577,7 +654,8 @@ impl ChatProtocol for CodexProtocol {
             "initialize",
             json!({
                 "clientInfo": { "name": "worki", "title": "worki", "version": env!("CARGO_PKG_VERSION") },
-                "capabilities": null,
+                // Remote Control is among Codex's experimental methods.
+                "capabilities": { "experimentalApi": true },
             }),
         );
         let initialized = json!({ "method": "initialized" }).to_string();
@@ -595,7 +673,11 @@ impl ChatProtocol for CodexProtocol {
         let models = self.request(Asked::Models, "model/list", json!({}));
         let skills = self.request(Asked::Skills, "skills/list", json!({}));
         let account = self.request(Asked::Account, "account/read", json!({}));
-        vec![initialize, initialized, thread, models, skills, account]
+        let mut lines = vec![initialize, initialized, thread, models, skills, account];
+        if self.options.remote_control {
+            lines.push(self.remote_control(true));
+        }
+        lines
     }
 
     fn message(&mut self, id: &str, text: &str, attachments: &[Attachment]) -> Vec<String> {
@@ -620,6 +702,7 @@ impl ChatProtocol for CodexProtocol {
         if !text.trim().is_empty() {
             input.push(json!({ "type": "text", "text": text, "text_elements": [] }));
         }
+        self.sent.insert(id.to_owned());
         if self.thread.is_none() {
             self.waiting.push((id.to_owned(), input));
             return Vec::new();
@@ -694,7 +777,14 @@ impl ChatProtocol for CodexProtocol {
                 }
                 self.approval_policy = Some(mode.clone());
             }
-            ChatSetting::RemoteControl(_) => return None,
+            ChatSetting::RemoteControl(on) => return Some(vec![self.remote_control(*on)]),
+            ChatSetting::RemotePairing => {
+                return Some(vec![self.request(
+                    Asked::Pairing,
+                    "remoteControl/pairing/start",
+                    json!({ "manualCode": true }),
+                )]);
+            }
         }
         self.update_state();
         let session = self.session();
@@ -706,6 +796,11 @@ impl ChatProtocol for CodexProtocol {
         let Ok(msg) = serde_json::from_str::<Value>(line) else {
             return Vec::new();
         };
+        // A paired device can work in other threads of this app-server.
+        let thread = msg["params"]["threadId"].as_str();
+        if thread.is_some() && self.thread.is_some() && thread != self.thread.as_deref() {
+            return Vec::new();
+        }
         match (msg["method"].as_str(), msg.get("id")) {
             (Some(_), Some(_)) => self.server_request(&msg),
             (Some(method), None) => self.notification(method, &msg["params"]),
@@ -886,34 +981,41 @@ fn past_turns(turns: &Value) -> Vec<ChatEvent> {
         .flat_map(|t| t["items"].as_array().cloned().unwrap_or_default())
     {
         if item["type"] == "userMessage" {
-            let content = item["content"].as_array().cloned().unwrap_or_default();
-            let text = content
-                .iter()
-                .filter(|c| c["type"] == "text")
-                .filter_map(|c| c["text"].as_str())
-                .collect::<Vec<_>>()
-                .join("\n");
-            let attachments = content
-                .iter()
-                .filter(|c| c["type"] != "text")
-                .map(|c| {
-                    let name = c["type"].as_str().unwrap_or("attachment");
-                    match c["url"].as_str() {
-                        Some(url) => SentAttachment::image(name, url.to_owned()),
-                        None => SentAttachment::named(name),
-                    }
-                })
-                .collect();
-            events.push(ChatEvent::User {
-                id: None,
-                text,
-                attachments,
-            });
+            events.push(user_message(&item));
         } else {
             events.extend(item_events(&item, true));
         }
     }
     events
+}
+
+fn user_message(item: &Value) -> ChatEvent {
+    let content = item["content"]
+        .as_array()
+        .map(Vec::as_slice)
+        .unwrap_or_default();
+    let text = content
+        .iter()
+        .filter(|c| c["type"] == "text")
+        .filter_map(|c| c["text"].as_str())
+        .collect::<Vec<_>>()
+        .join("\n");
+    let attachments = content
+        .iter()
+        .filter(|c| c["type"] != "text")
+        .map(|c| {
+            let name = c["type"].as_str().unwrap_or("attachment");
+            match c["url"].as_str() {
+                Some(url) => SentAttachment::image(name, url.to_owned()),
+                None => SentAttachment::named(name),
+            }
+        })
+        .collect();
+    ChatEvent::User {
+        id: None,
+        text,
+        attachments,
+    }
 }
 
 #[cfg(test)]
@@ -922,14 +1024,16 @@ mod tests {
 
     const THREAD: &str = "01a1cc4b-22b1-78f0-a7a9-10d3e94af059";
 
+    fn options() -> CodexOptions {
+        CodexOptions {
+            developer_instructions: Some("be brief".into()),
+            confined: false,
+            remote_control: false,
+        }
+    }
+
     fn protocol() -> CodexProtocol {
-        CodexProtocol::new(
-            "worki-1",
-            CodexOptions {
-                developer_instructions: Some("be brief".into()),
-                confined: false,
-            },
-        )
+        CodexProtocol::new("worki-1", options())
     }
 
     fn sent(lines: &[String]) -> Vec<Value> {
@@ -997,6 +1101,116 @@ mod tests {
     }
 
     #[test]
+    fn turns_remote_control_on_and_pairs_a_device() {
+        let mut p = protocol();
+        let start = sent(&p.start());
+        assert_eq!(start[0]["params"]["capabilities"]["experimentalApi"], true);
+        let remote = |p: &mut CodexProtocol| p.take_state().and_then(|s| s.agent?.remote_control);
+        let expect = |state: &str, code: Option<&str>| {
+            Some(RemoteControl {
+                state: state.into(),
+                pairing: true,
+                pairing_code: code.map(Into::into),
+                pairing_expires: code.map(|_| 33_336_362_096),
+                ..Default::default()
+            })
+        };
+        p.parse(r#"{"id": 1, "result": {"userAgent": "worki/0.167.1", "codexHome": "/h"}}"#);
+        assert_eq!(remote(&mut p), expect("off", None));
+
+        let enable = sent(&p.set(&ChatSetting::RemoteControl(true)).unwrap()).remove(0);
+        assert_eq!(enable["method"], "remoteControl/enable");
+        assert_eq!(enable["params"], json!({ "ephemeral": true }));
+        assert_eq!(remote(&mut p), expect("connecting", None));
+        p.parse(
+            r#"{"method": "remoteControl/status/changed", "params": {"status": "connected", "serverName": "mac", "installationId": "i", "environmentId": "e"}}"#,
+        );
+        assert_eq!(remote(&mut p), expect("connected", None));
+
+        let pair = sent(&p.set(&ChatSetting::RemotePairing).unwrap()).remove(0);
+        assert_eq!(pair["method"], "remoteControl/pairing/start");
+        assert_eq!(pair["params"], json!({ "manualCode": true }));
+        p.parse(
+            &json!({
+                "id": pair["id"],
+                "result": {
+                    "pairingCode": "long",
+                    "manualPairingCode": "ABCD-EFGH",
+                    "environmentId": "e",
+                    "expiresAt": 33_336_362_096_i64,
+                },
+            })
+            .to_string(),
+        );
+        assert_eq!(remote(&mut p), expect("connected", Some("ABCD-EFGH")));
+
+        let disable = sent(&p.set(&ChatSetting::RemoteControl(false)).unwrap()).remove(0);
+        assert_eq!(disable["method"], "remoteControl/disable");
+        p.parse(&json!({ "id": disable["id"], "result": { "status": "disabled" } }).to_string());
+        assert_eq!(remote(&mut p), expect("off", None));
+    }
+
+    #[test]
+    fn starts_with_remote_control_when_asked_to() {
+        let mut p = CodexProtocol::new(
+            "worki-1",
+            CodexOptions {
+                remote_control: true,
+                ..options()
+            },
+        );
+        let start = sent(&p.start());
+        assert_eq!(start.last().unwrap()["method"], "remoteControl/enable");
+        parse_all(&mut p, TURN);
+        let remote = p.take_state().and_then(|s| s.agent?.remote_control);
+        assert_eq!(remote.map(|r| r.state), Some("connecting".into()));
+    }
+
+    #[test]
+    fn says_why_remote_control_did_not_start() {
+        let mut p = protocol();
+        let enable = sent(&p.set(&ChatSetting::RemoteControl(true)).unwrap()).remove(0);
+        let events = p.parse(
+            &json!({ "id": enable["id"], "error": { "code": -32600, "message": "sign in with ChatGPT" } })
+                .to_string(),
+        );
+        assert_eq!(
+            events,
+            vec![ChatEvent::Notice {
+                text: "Couldn't turn on Remote Control: sign in with ChatGPT".into()
+            }]
+        );
+        assert_eq!(
+            p.take_state()
+                .and_then(|s| s.agent?.remote_control)
+                .map(|r| r.state),
+            Some("off".into())
+        );
+    }
+
+    #[test]
+    fn shows_what_a_paired_device_sends_and_skips_its_other_threads() {
+        let mut p = protocol();
+        p.start();
+        parse_all(&mut p, TURN);
+        let from_device = r#"{"method": "item/started", "params": {"threadId": "01a1cc4b-22b1-78f0-a7a9-10d3e94af059", "item": {"type": "userMessage", "id": "u9", "clientId": "phone-1", "content": [{"type": "text", "text": "from my phone"}]}}}"#;
+        assert!(p.parse(from_device).is_empty());
+
+        p.set(&ChatSetting::RemoteControl(true));
+        assert_eq!(
+            p.parse(from_device),
+            vec![ChatEvent::User {
+                id: None,
+                text: "from my phone".into(),
+                attachments: Vec::new(),
+            }]
+        );
+        assert!(p
+            .parse(r#"{"method": "turn/started", "params": {"threadId": "other", "turn": {"id": "t9"}}}"#)
+            .is_empty());
+    }
+
+    #[test]
     fn starts_a_thread_and_records_it_for_resuming() {
         let mut p = protocol();
         let start = sent(&p.start());
@@ -1053,6 +1267,7 @@ mod tests {
             CodexOptions {
                 developer_instructions: None,
                 confined: true,
+                remote_control: false,
             },
         );
         let start = sent(&p.start());
@@ -1088,7 +1303,7 @@ mod tests {
                 &format!(
                     r#"{{"id": {id}, "result": {{"turn": {{"id": "t1", "status": "inProgress"}}}}}}"#
                 ),
-                r#"{"method": "turn/started", "params": {"threadId": "x", "turn": {"id": "t1"}}}"#,
+                r#"{"method": "turn/started", "params": {"threadId": "01a1cc4b-22b1-78f0-a7a9-10d3e94af059", "turn": {"id": "t1"}}}"#,
                 r#"{"method": "item/started", "params": {"item": {"type": "userMessage", "id": "u1", "clientId": "m1", "content": []}}}"#,
                 r#"{"method": "item/started", "params": {"item": {"type": "agentMessage", "id": "msg1", "text": ""}}}"#,
                 r#"{"method": "item/agentMessage/delta", "params": {"itemId": "msg1", "delta": "I'll"}}"#,

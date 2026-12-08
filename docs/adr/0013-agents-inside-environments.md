@@ -24,7 +24,9 @@ for the agent user). Agents must also start without interactive trust prompts.
   the `shell` kit.
 - **YOLO** is just a flag in the profile command (`--dangerously-skip-permissions`, Codex's bypass
   flag); the UI toggles it and shows a badge.
-- **Remote Control** is a global setting; off when signed in with a token.
+- **Remote Control** is a global setting per agent (Claude Code, Codex chats, Antigravity
+  terminals as `agy --remote-control`, left out with a Gemini API key); Claude's is off
+  when signed in with a token.
 
 ## Don't break
 

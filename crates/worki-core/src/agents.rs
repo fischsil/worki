@@ -593,6 +593,11 @@ fn trusted_grok_folders(current: &str, folders: &[&Path]) -> Result<Option<Strin
 /// The variable Antigravity takes a Gemini API key from.
 pub const GEMINI_API_KEY: &str = "GEMINI_API_KEY";
 
+pub fn has_gemini_api_key(env: &[(String, String)]) -> bool {
+    env.iter()
+        .any(|(name, value)| name == GEMINI_API_KEY && !value.is_empty())
+}
+
 /// Finds the token printed by `claude setup-token` in raw terminal output.
 pub fn find_claude_token(output: &str) -> Option<String> {
     let text = strip_ansi(output);

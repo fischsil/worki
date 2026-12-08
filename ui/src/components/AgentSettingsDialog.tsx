@@ -14,6 +14,8 @@ import {
   skipPermissionsFlag,
   withSkipPermissions,
   isYolo,
+  REMOTE_CONTROL_SETTING,
+  type RemoteControlAgent,
 } from "../lib/api";
 import { keys } from "../lib/queries";
 import { useUi } from "../lib/store";
@@ -58,9 +60,9 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
     <DefaultMark isDefault={agent.id === defaultId} onMakeDefault={() => setDefaultId(agent.id)} />
   );
 
-  async function setRemoteControl(on: boolean) {
+  async function setRemoteControl(agent: RemoteControlAgent, on: boolean) {
     try {
-      await api.setRemoteControl(on);
+      await api.setRemoteControl(agent, on);
       setError(null);
       await qc.invalidateQueries({ queryKey: keys.agentSettings });
     } catch (e) {
@@ -89,6 +91,14 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
     grok: "grok --model grok-4.6",
   };
 
+  const remoteHints: Record<RemoteControlAgent, string> = {
+    claude:
+      "Starts all Claude Code sessions with it, except those signing in with a token, which can't use it. For one chat only, turn it on below its message box.",
+    codex:
+      "Starts all Codex chats with it, to continue them from the ChatGPT app; terminals don't have it. Pair the app with a code from below a chat's message box. For one chat only, turn it on there.",
+    agy: "Starts all Antigravity terminals with it, except those signing in with a Gemini API key, which can't use it. Chats don't have it.",
+  };
+
   const open = builtIns.find((p) => p.id === selected);
 
   const dialogs = (
@@ -112,6 +122,7 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
   );
 
   if (open) {
+    const remote = open.id in REMOTE_CONTROL_SETTING ? (open.id as RemoteControlAgent) : null;
     return (
       <Dialog title={agentTitle(open.id)} onClose={onClose} width={600}>
         <div className="-mt-2 flex items-center justify-between">
@@ -131,22 +142,26 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
           {notes[open.id] && <p className="text-xs leading-relaxed text-faint">{notes[open.id]}</p>}
         </Group>
 
-        {open.id === "claude" && (
+        {remote && (
           <Group title="Sessions">
             <Checkbox
-              checked={settings.remoteControl}
-              onChange={setRemoteControl}
-              hint="Starts all Claude Code sessions with it, except those signing in with a token, which can't use it. For one chat only, turn it on below its message box."
+              checked={settings[REMOTE_CONTROL_SETTING[remote]]}
+              onChange={(on) => setRemoteControl(remote, on)}
+              hint={remoteHints[remote]}
             >
               <span className="text-[13px]">Remote Control for every session</span>
             </Checkbox>
-            <div className="flex items-center gap-3">
-              <Button onClick={() => setEditingClaude(true)}>
-                <SlidersHorizontal size={12} />
-                Settings for isolated sessions…
-              </Button>
-              <span className="text-xs text-faint">User Isolation, Docker (sbx), Docker, Podman, Apple containers</span>
-            </div>
+            {remote === "claude" && (
+              <div className="flex items-center gap-3">
+                <Button onClick={() => setEditingClaude(true)}>
+                  <SlidersHorizontal size={12} />
+                  Settings for isolated sessions…
+                </Button>
+                <span className="text-xs text-faint">
+                  User Isolation, Docker (sbx), Docker, Podman, Apple containers
+                </span>
+              </div>
+            )}
           </Group>
         )}
 

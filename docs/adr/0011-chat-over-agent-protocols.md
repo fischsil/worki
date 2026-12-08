@@ -28,7 +28,14 @@ alternative.
 - **Codex**: `codex app-server` (JSON-RPC, profile flags dropped on purpose). Sandbox is
   `danger-full-access` when worki already confines the agent, else `workspace-write`. A message
   during a turn becomes `turn/steer`. Thread id stored at `$CODEX_HOME/worki-sessions/<id>`, shared
-  with the terminal notify script.
+  with the terminal notify script. Remote Control uses Codex's experimental `remoteControl/*`
+  methods (`initialize` opts in with `experimentalApi`): `enable`/`disable` with `ephemeral: true`,
+  so the user's own Codex keeps its preference, and `pairing/start` for the code a device joins
+  with (there is no session link). Chats start with it when
+  `AgentSettings::codex_remote_control` is on, a setting of its own beside Claude's. While it is
+  on, user messages worki didn't send are shown as coming from a paired device, and messages for
+  other threads of the app-server are dropped. Enabling, pairing and disabling were tried against
+  Codex 0.167; **continuing from a paired device was not.**
 - **Antigravity (`agy`)**: ACP (`agy acp` + profile flags). Prompts are serialized (a second
   `session/prompt` would cancel the first). worki can't choose the session id, so it records it in
   `~/.gemini/antigravity-cli/worki-sessions/<id>`; `session/load` replays it.

@@ -200,7 +200,9 @@ a worktree has no session yet, it lists your agents with a Start button each.
 - **Continue on your phone.** Turn on Remote Control below the message box and carry on in the
   Claude app or on claude.ai/code; what you send from there shows up in worki. Under Settings ›
   Agents, new Claude Code sessions, terminals included, start with it. worki allows it in Docker
-  (sbx) for you.
+  (sbx) for you. Codex chats have it too: turn it on, pair the ChatGPT app with the code worki
+  shows, and carry on there. Antigravity terminals start
+  with it when you turn that on under Settings › Agents.
 
 <p align="center">
   <img src="docs/screenshots/terminal.png" alt="Claude Code in its terminal, running the tests in Docker (sbx)" width="900">

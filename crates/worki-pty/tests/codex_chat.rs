@@ -49,6 +49,7 @@ fn options() -> CodexOptions {
     CodexOptions {
         developer_instructions: None,
         confined: false,
+        remote_control: false,
     }
 }
 

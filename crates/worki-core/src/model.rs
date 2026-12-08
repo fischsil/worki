@@ -427,6 +427,13 @@ pub struct AgentSettings {
     /// or the Claude app.
     #[serde(default)]
     pub remote_control: bool,
+    /// Starts Codex chats with Remote Control, to continue them from the ChatGPT app.
+    #[serde(default)]
+    pub codex_remote_control: bool,
+    /// Starts Antigravity terminals with Remote Control (`agy --remote-control`); its chats
+    /// have none.
+    #[serde(default)]
+    pub agy_remote_control: bool,
     /// Claude Code settings passed to sessions in isolated environments, on top of the
     /// environment's own (`--settings`).
     #[serde(default = "default_claude_settings")]
@@ -610,6 +617,8 @@ impl Default for AgentSettings {
             secrets: BTreeMap::new(),
             variables: BTreeMap::new(),
             remote_control: false,
+            codex_remote_control: false,
+            agy_remote_control: false,
             claude_settings: default_claude_settings(),
             token_names: BTreeMap::new(),
             accounts: Vec::new(),
@@ -791,6 +800,17 @@ impl AgentSettings {
             }
         }
         self
+    }
+
+    /// The "Remote Control for every session" setting of the agent run by `executable`, for
+    /// agents that have one.
+    pub fn remote_control_mut(&mut self, executable: &str) -> Option<&mut bool> {
+        match executable {
+            "claude" => Some(&mut self.remote_control),
+            "codex" => Some(&mut self.codex_remote_control),
+            "agy" => Some(&mut self.agy_remote_control),
+            _ => None,
+        }
     }
 
     pub fn profile(&self, id: &str) -> Option<&AgentProfile> {

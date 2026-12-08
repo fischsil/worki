@@ -1,6 +1,6 @@
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 
-import type { ProjectEnvironment } from "../lib/api";
+import { type ProjectEnvironment, REMOTE_CONTROL_SETTING, type RemoteControl, type RemoteControlAgent } from "../lib/api";
 
 const scene = new URLSearchParams(location.search).get("scene") ?? "main";
 
@@ -18,6 +18,7 @@ let dictation: ReturnType<typeof setTimeout>[] = [];
 let stopDictation = () => {};
 const ROOT = "/Users/dev/worki/worktrees";
 const now = Math.floor(Date.now() / 1000);
+const remoteOff: RemoteControl = { state: "off", url: null, pairing: false, pairingCode: null, pairingExpires: null };
 
 const DEFAULT_CLAUDE_SETTINGS = {
   sandbox: {
@@ -42,6 +43,8 @@ let agentSettings = {
   secrets: { global: ["GH_TOKEN"], "project:acme-web": ["STRIPE_TEST_KEY"] } as Record<string, string[]>,
   variables: { global: { NODE_ENV: "development" } } as Record<string, Record<string, string>>,
   remoteControl: false,
+  codexRemoteControl: false,
+  agyRemoteControl: false,
   claudeSettings: DEFAULT_CLAUDE_SETTINGS,
   accounts: [
     { id: "work", agent: "claude", email: "dev@acme.com", plan: "max", organization: "Acme" },
@@ -204,8 +207,8 @@ const sessions = [
       account: { email: "dev@acme.com", plan: "Claude Max", organization: "Acme", token: false, tokenName: null },
       remoteControl:
         scene === "hero" || scene === "chat"
-          ? { state: "connected", url: "https://claude.ai/code/session_demo" }
-          : { state: "off", url: null },
+          ? { ...remoteOff, state: "connected", url: "https://claude.ai/code/session_demo" }
+          : remoteOff,
     },
   })]),
   ...(scene === "agents"
@@ -599,7 +602,7 @@ function handle(cmd: string, args: Record<string, any>): unknown {
       agentSettings = { ...agentSettings, profiles: args.profiles, defaultProfile: args.defaultProfile };
       return null;
     case "set_remote_control":
-      agentSettings = { ...agentSettings, remoteControl: args.enabled };
+      agentSettings = { ...agentSettings, [REMOTE_CONTROL_SETTING[args.agent as RemoteControlAgent]]: args.enabled };
       return null;
     case "set_claude_settings":
       agentSettings = { ...agentSettings, claudeSettings: args.settings };
@@ -974,17 +977,23 @@ function handle(cmd: string, args: Record<string, any>): unknown {
       return null;
     }
     case "change_chat_setting": {
-      if (args.setting.kind === "remoteControl") {
+      if (args.setting.kind === "remoteControl" || args.setting.kind === "remotePairing") {
         const s = sessions.find((s) => s.id === args.id)!;
-        const report = (remoteControl: object) =>
+        const pairing = s.profileId === "codex";
+        const report = (remoteControl: Partial<RemoteControl>) =>
           import("@tauri-apps/api/event").then(({ emit }) => {
-            s.agent = { ...s.agent, remoteControl } as typeof s.agent;
+            s.agent = { ...s.agent, remoteControl: { ...remoteOff, pairing, ...remoteControl } } as typeof s.agent;
             emit("session-changed", s);
           });
-        if (!args.setting.value) report({ state: "off", url: null });
+        if (args.setting.kind === "remotePairing")
+          report({ state: "connected", pairingCode: "ABCD-EFGH", pairingExpires: Date.now() / 1000 + 300 });
+        else if (!args.setting.value) report({});
         else {
-          report({ state: "connecting", url: null });
-          setTimeout(() => report({ state: "connected", url: "https://claude.ai/code/session_demo" }), 1200);
+          report({ state: "connecting" });
+          setTimeout(
+            () => report({ state: "connected", url: pairing ? null : "https://claude.ai/code/session_demo" }),
+            1200,
+          );
         }
         return null;
       }

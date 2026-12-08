@@ -581,7 +581,8 @@ async fn prepare_steps(
         }
     };
     tokio::try_join!(verify, ready)?;
-    let is_claude = profile.as_ref().and_then(AgentProfile::executable) == Some("claude");
+    let executable = profile.as_ref().and_then(AgentProfile::executable);
+    let is_claude = executable == Some("claude");
     let mac_token = if is_claude && home.is_none() {
         projects
             .mac_claude_token(&project, &isolation)
@@ -593,13 +594,6 @@ async fn prepare_steps(
         || home
             .as_ref()
             .is_some_and(|h| h.sign_in == AccountSignIn::Token);
-    let remote_control = settings.remote_control && !with_token;
-    if let Some(p) = &profile {
-        if remote_control && p.executable() == Some("claude") {
-            log.step("Allowing Remote Control…");
-            allow_remote_control(&isolation).await;
-        }
-    }
 
     let id = id.unwrap_or_else(|| uuid::Uuid::new_v4().to_string());
     let title = profile
@@ -660,6 +654,17 @@ async fn prepare_steps(
         .iter()
         .find_map(|(_, value)| settings.token_names.get(&secrets::fingerprint(value)))
         .cloned();
+    let remote_control = match executable {
+        Some("claude") => settings.remote_control && !with_token,
+        Some("codex") => settings.codex_remote_control,
+        // agy exits at once when asked for Remote Control while signing in with an API key.
+        Some("agy") => settings.agy_remote_control && !worki_core::agents::has_gemini_api_key(&env),
+        _ => false,
+    };
+    if remote_control && is_claude {
+        log.step("Allowing Remote Control…");
+        allow_remote_control(&isolation).await;
+    }
     Ok(Prepared {
         project,
         profile,
@@ -1043,9 +1048,7 @@ async fn start_chat(
     // goes first.
     let with_api_key = isolation.is_container()
         && profile.executable() == Some("agy")
-        && env
-            .iter()
-            .any(|(name, value)| name == worki_core::agents::GEMINI_API_KEY && !value.is_empty())
+        && worki_core::agents::has_gemini_api_key(&env)
         && linked_account.is_none();
     let mcp = start_link(
         state,
@@ -1085,6 +1088,7 @@ async fn start_chat(
             CodexOptions {
                 developer_instructions: Some(chat_prompt(mcp)),
                 confined,
+                remote_control,
             },
         )),
         (_, None) => Box::new(ClaudeProtocol::new(id.clone()).with_remote_control(remote_control)),
@@ -1303,7 +1307,13 @@ pub async fn change_chat_setting(
     setting: ChatSetting,
 ) -> CmdResult<()> {
     if setting == ChatSetting::RemoteControl(true) {
-        if let Some(session) = state.sessions.list().into_iter().find(|s| s.id == id) {
+        let settings = state.projects.agent_settings().map_err(err)?;
+        let is_claude = |s: &SessionInfo| {
+            let profile = s.profile_id.as_deref().and_then(|id| settings.profile(id));
+            profile.and_then(AgentProfile::executable) == Some("claude")
+        };
+        let session = state.sessions.list().into_iter().find(|s| s.id == id);
+        if let Some(session) = session.filter(is_claude) {
             let path = &session.worktree_path;
             let project = project_for(&state, path)?;
             let isolation = state

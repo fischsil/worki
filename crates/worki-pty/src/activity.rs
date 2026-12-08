@@ -41,7 +41,7 @@ pub struct AgentState {
     pub cost_usd: Option<f64>,
     pub output_style: Option<String>,
     pub version: Option<String>,
-    /// Only reported by chat agents that can be continued on claude.ai/code.
+    /// Only reported by chat agents that can be continued from another device.
     pub remote_control: Option<RemoteControl>,
     /// Who the agent is signed in as; only chat agents report it.
     pub account: Option<Account>,
@@ -61,14 +61,20 @@ pub struct Account {
     pub token_name: Option<String>,
 }
 
-/// Remote Control, which continues the session from claude.ai/code or the Claude app.
-#[derive(Debug, Clone, Serialize, PartialEq)]
+/// Remote Control, which continues the session from claude.ai/code or the Claude app, or from
+/// the ChatGPT app for Codex.
+#[derive(Debug, Clone, Default, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct RemoteControl {
-    /// `off`, `connecting`, or the agent's own connection state, such as `ready`, `connected`
-    /// or `reconnecting`.
+    /// `off`, `connecting`, or the agent's own connection state, such as `ready`, `connected`,
+    /// `reconnecting` or `errored`.
     pub state: String,
     pub url: Option<String>,
+    /// Devices join with a pairing code instead of a link, as Codex's do.
+    pub pairing: bool,
+    pub pairing_code: Option<String>,
+    /// In Unix seconds.
+    pub pairing_expires: Option<i64>,
 }
 
 /// `key=value` pairs separated by `;`, as printed by worki's status line; empty values are unset.
