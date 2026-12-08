@@ -108,6 +108,14 @@ pub fn app_name(path: &Path) -> String {
         .unwrap_or_else(|| "App".into())
 }
 
+/// Terminals run a file they are handed instead of showing it.
+pub fn is_terminal(path: &Path) -> bool {
+    matches!(
+        app_name(path).as_str(),
+        "Terminal" | "iTerm" | "Ghostty" | "Warp" | "Alacritty" | "kitty" | "WezTerm" | "Hyper"
+    )
+}
+
 pub fn app_from_path(path: &Path) -> OpenerApp {
     let name = app_name(path);
     OpenerApp {

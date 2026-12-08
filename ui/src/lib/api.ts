@@ -786,7 +786,8 @@ export const api = {
   openerSettings: () => invoke<OpenerSettings>("opener_settings"),
   saveOpenerSettings: (settings: OpenerSettings) => invoke<void>("save_opener_settings", { settings }),
   openerAppFromPath: (path: string) => invoke<OpenerApp>("opener_app_from_path", { path }),
-  openInApp: (app: string, target: string) => invoke<void>("open_in_app", { app, target }),
+  openInApp: (app: string, target: string, file?: string | null) =>
+    invoke<void>("open_in_app", { app, target, file }),
   appIcon: (app: string) => invoke<string | null>("app_icon", { app }),
   removeIsolation: (isolation: Isolation) => invoke<void>("isolation_remove", { isolation }),
   agentStatuses: (isolation: Isolation) => invoke<AgentStatus[]>("agent_statuses", { isolation }),

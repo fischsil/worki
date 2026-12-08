@@ -14,8 +14,11 @@ export function AppIcon({ app, size = 16 }: { app: OpenerApp; size?: number }) {
   );
 }
 
-/** Split button: opens the worktree in the default app; the arrow lists all configured apps. */
-export function OpenInMenu({ path }: { path: string }) {
+/**
+ * Split button: opens the worktree in the default app, with `file` (relative to it) open in
+ * editors; the arrow lists all configured apps.
+ */
+export function OpenInMenu({ path, file }: { path: string; file?: string | null }) {
   const { data: settings } = useOpenerSettings();
   const openDialog = useUi((s) => s.openDialog);
   const [open, setOpen] = useState(false);
@@ -36,7 +39,7 @@ export function OpenInMenu({ path }: { path: string }) {
     setOpen(false);
     setError(null);
     try {
-      await api.openInApp(app.path, path);
+      await api.openInApp(app.path, path, file);
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -47,7 +50,11 @@ export function OpenInMenu({ path }: { path: string }) {
       <div className="flex h-7 items-center rounded-md border border-line bg-elevated">
         <button
           onClick={() => (primary ? openWith(primary) : openDialog({ kind: "settings", tab: "openIn" }))}
-          title={primary ? `Open in ${primary.name}` : "Choose apps to open worktrees in"}
+          title={
+            primary
+              ? `Open ${file ? file.split("/").pop() : "worktree"} in ${primary.name}`
+              : "Choose apps to open worktrees in"
+          }
           className="flex h-full items-center gap-1.5 rounded-l-md pr-1.5 pl-2 text-xs hover:bg-hover"
         >
           {primary ? <AppIcon app={primary} /> : <AppWindow size={14} className="text-muted" />}

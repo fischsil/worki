@@ -830,7 +830,7 @@ pub trait Backend: Send + Sync {
 }
 
 /// Paths handed to backends must stay inside the home they are resolved against.
-pub(crate) fn ensure_relative(path: &Path) -> anyhow::Result<()> {
+pub fn ensure_relative(path: &Path) -> anyhow::Result<()> {
     if path.components().all(|c| matches!(c, Component::Normal(_))) && !path.as_os_str().is_empty()
     {
         Ok(())

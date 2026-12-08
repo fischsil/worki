@@ -75,7 +75,7 @@ export function WorktreeView({ project, worktree }: { project: Project; worktree
           <span className="truncate text-xs text-faint">{project.name}</span>
         </div>
         <WorktreeIsolationBadge project={project} worktree={worktree} />
-        <OpenInMenu path={worktree.path} />
+        <OpenInMenu path={worktree.path} file={shownDiff} />
         <Menu
           trigger={(toggle) => (
             <IconButton label="More actions" onClick={toggle}>

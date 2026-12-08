@@ -6,6 +6,7 @@ use std::sync::Mutex;
 use tauri::State;
 use worki_core::openers::{self, OpenerApp, OpenerSettings};
 use worki_core::Host;
+use worki_isolation::ensure_relative;
 use worki_isolation::ssh::{shell_quote, SshTarget};
 
 use crate::{err, AppState, CmdResult};
@@ -29,27 +30,54 @@ pub fn opener_app_from_path(path: PathBuf) -> CmdResult<OpenerApp> {
     Ok(openers::app_from_path(&path))
 }
 
-/// Opens `target` (a worktree) in the app at `app`, as the human user. Worktrees on another
-/// machine open through the app's own SSH support.
+/// Opens `target` (a worktree) in the app at `app`, as the human user, with `file` (relative to
+/// the worktree) open in it when the app is an editor. Worktrees on another machine open through
+/// the app's own SSH support.
 #[tauri::command]
-pub fn open_in_app(state: State<'_, AppState>, app: PathBuf, target: PathBuf) -> CmdResult<()> {
-    if let Host::Ssh(host) = state.projects.host_for_path(&target).map_err(err)? {
-        return open_remote(&app, &host, &target);
+pub async fn open_in_app(
+    state: State<'_, AppState>,
+    app: PathBuf,
+    target: PathBuf,
+    file: Option<PathBuf>,
+) -> CmdResult<()> {
+    let projects = state.projects.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let host = projects.host_for_path(&target).map_err(err)?;
+        open_target(&app, &host, &target, file.as_deref())
+    })
+    .await
+    .map_err(err)?
+}
+
+fn open_target(app: &Path, host: &Host, target: &Path, file: Option<&Path>) -> CmdResult<()> {
+    let file = file
+        .filter(|f| ensure_relative(f).is_ok() && !openers::is_terminal(app))
+        .map(|f| target.join(f));
+    if let Host::Ssh(ssh) = host {
+        return open_remote(app, ssh, target, file.as_deref());
     }
-    let mut open = Command::new("/usr/bin/open");
-    if is_jetbrains(&app) {
+    let file = file.filter(|f| f.exists());
+    let cli = file.as_ref().and_then(|_| editor_cli(app));
+    let mut open = Command::new(cli.as_deref().unwrap_or(Path::new("/usr/bin/open")));
+    match (&cli, &file) {
+        (Some(_), _) => open.arg(target).args(&file),
         // A running JetBrains IDE only activates on `open -a app folder` when it already has a
         // project open; its own launcher hands the folder over as an argument instead.
-        open.arg("-na").arg(&app).arg("--args").arg(&target);
-    } else {
-        open.arg("-a").arg(&app).arg(&target);
-    }
+        _ if is_jetbrains(app) => open
+            .arg("-na")
+            .arg(app)
+            .arg("--args")
+            .arg(target)
+            .args(&file),
+        (None, Some(f)) if openers::app_name(app) == "Finder" => open.arg("-R").arg(f),
+        _ => open.arg("-a").arg(app).arg(target).args(&file),
+    };
     let status = open.status().map_err(err)?;
     if !status.success() {
         return Err(format!(
             "could not open {} in {}",
             target.display(),
-            openers::app_name(&app)
+            openers::app_name(app)
         ));
     }
     Ok(())
@@ -59,27 +87,42 @@ fn is_jetbrains(app: &Path) -> bool {
     app.join("Contents/bin/idea.properties").exists()
 }
 
-fn open_remote(app: &Path, ssh: &SshTarget, target: &Path) -> CmdResult<()> {
-    let name = openers::app_name(app);
-    let host = ssh.display();
-    let host = host.as_str();
-    let target_str = target.to_string_lossy();
-    let vscode_cli = [
+fn vscode_cli(app: &Path) -> Option<PathBuf> {
+    [
         "Contents/Resources/app/bin/code",
         "Contents/Resources/app/bin/cursor",
     ]
     .iter()
     .map(|p| app.join(p))
-    .find(|p| p.is_file());
-    let status = if let Some(cli) = vscode_cli {
+    .find(|p| p.is_file())
+}
+
+fn zed_cli(app: &Path) -> Option<PathBuf> {
+    let cli = app.join("Contents/MacOS/cli");
+    (cli.is_file() && openers::app_name(app).starts_with("Zed")).then_some(cli)
+}
+
+/// A CLI that opens a folder and a file in the same window, where `open -a` would split them.
+fn editor_cli(app: &Path) -> Option<PathBuf> {
+    vscode_cli(app).or_else(|| zed_cli(app))
+}
+
+fn open_remote(app: &Path, ssh: &SshTarget, target: &Path, file: Option<&Path>) -> CmdResult<()> {
+    let name = openers::app_name(app);
+    let host = ssh.display();
+    let host = host.as_str();
+    let target_str = target.to_string_lossy();
+    let status = if let Some(cli) = vscode_cli(app) {
         Command::new(cli)
             .arg("--remote")
             .arg(format!("ssh-remote+{host}"))
             .arg(target)
+            .args(file)
             .status()
-    } else if app.join("Contents/MacOS/cli").is_file() && name.starts_with("Zed") {
-        Command::new(app.join("Contents/MacOS/cli"))
+    } else if let Some(cli) = zed_cli(app) {
+        Command::new(cli)
             .arg(format!("ssh://{host}{target_str}"))
+            .args(file.map(|f| format!("ssh://{host}{}", f.display())))
             .status()
     } else if matches!(name.as_str(), "Terminal" | "iTerm") {
         let script = write_ssh_script(ssh, &target_str).map_err(err)?;
