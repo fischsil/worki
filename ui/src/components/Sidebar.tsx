@@ -562,10 +562,12 @@ function OpenPullRequestRow({ project, pr, opening }: { project: Project; pr: Op
           Check out
         </button>
       )}
-      <span className={clsx("flex shrink-0 items-center gap-2", !creating && "group-hover/pr:hidden")}>
-        {pr.approved && <ApprovedMark />}
-        <PrNumberLink pr={pr} />
-      </span>
+      {pr.approved && (
+        <span className={clsx("flex shrink-0", !creating && "group-hover/pr:hidden")}>
+          <ApprovedMark />
+        </span>
+      )}
+      <PrNumberLink pr={pr} />
     </div>
   );
 }
