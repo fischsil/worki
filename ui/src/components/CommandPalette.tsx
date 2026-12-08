@@ -76,7 +76,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
           id: `agent:${p.id}`,
           label: `New ${p.name} ${canChat(p) && agentView === "chat" ? "chat" : "session"}`,
           detail: p.id === agents?.defaultProfile ? "⌘T" : undefined,
-          icon: <AgentIcon command={p.command} size={14} />,
+          icon: <AgentIcon command={p.command} size={16} />,
           run: () => runCommand({ kind: "newSession", profileId: p.id }),
         });
       }

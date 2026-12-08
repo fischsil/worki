@@ -132,7 +132,7 @@ export function SessionArea({ project, worktree }: { project: Project; worktree:
     ...profiles.map((p) => ({
       key: p.id,
       label: p.name,
-      icon: <AgentIcon command={p.command} size={13} />,
+      icon: <AgentIcon command={p.command} size={15} />,
       detail: p.id === defaultProfile?.id ? "⌘T" : undefined,
       onSelect: ({ altKey }: { altKey: boolean }) => spawn(p.id, null, altKey ? otherKind : agentView),
     })),
@@ -158,7 +158,7 @@ export function SessionArea({ project, worktree }: { project: Project; worktree:
               const kind: SessionKind = canChat(p) ? agentView : "terminal";
               return (
                 <div key={p.id} className="flex items-center gap-2 px-3 py-2">
-                  <AgentIcon command={p.command} size={14} className="shrink-0 text-muted" />
+                  <AgentIcon command={p.command} size={16} className="shrink-0 text-muted" />
                   <span className="min-w-0 flex-1 truncate text-[13px]">{p.name}</span>
                   <Button
                     className="h-7 px-2.5 text-[12px]"
@@ -196,8 +196,8 @@ export function SessionArea({ project, worktree }: { project: Project; worktree:
   return (
     <div className="flex h-full min-h-0 flex-col">
       {signIn && <SignInDialog signIn={signIn} />}
-      <div className="flex h-9 shrink-0 items-center gap-1 border-b border-line px-2">
-        <div className="flex min-w-0 flex-1 items-center gap-1 overflow-x-auto">
+      <div className="flex h-12 shrink-0 items-center gap-1.5 border-b border-line px-2.5">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5 overflow-x-auto">
           {sessions.map((s) => (
             <SessionTab
               key={s.id}
@@ -209,7 +209,7 @@ export function SessionArea({ project, worktree }: { project: Project; worktree:
             />
           ))}
           {starting && (
-            <span className="flex h-7 shrink-0 items-center gap-2 rounded-md px-2.5 text-muted">
+            <span className="flex h-9 shrink-0 items-center gap-2.5 rounded-md px-3.5 text-muted">
               <LoaderCircle size={12} className="animate-spin" />
               {starting}
             </span>
@@ -308,7 +308,7 @@ function SessionTab({
       onClick={onSelect}
       onAuxClick={(e) => e.button === 1 && onClose()}
       className={clsx(
-        "group flex h-7 shrink-0 items-center gap-2 rounded-md pr-1 pl-2.5",
+        "group flex h-9 shrink-0 items-center gap-2.5 rounded-md pr-2 pl-3.5 text-[14px]",
         selected ? "bg-selected text-fg" : "text-muted hover:bg-hover hover:text-fg",
       )}
     >
@@ -321,7 +321,7 @@ function SessionTab({
           <MessageSquare size={11} />
         </Hint>
       )}
-      {command && <AgentIcon command={command} size={12} />}
+      {command && <AgentIcon command={command} size={16} />}
       <span className="max-w-44 truncate">{session.title}</span>
       {yolo && <YoloBadge />}
       {session.runAs && (

@@ -504,7 +504,7 @@ function DelegatedCall({ tool }: { tool: Tool }) {
         className="flex min-w-0 items-center gap-1.5 rounded px-1 py-0.5 text-left fs-chat-xs text-muted hover:bg-hover hover:text-fg"
       >
         <ChevronRight size={12} className={clsx("shrink-0 transition-transform", open && "rotate-90")} />
-        <AgentIcon command={delegated.command} size={13} />
+        <AgentIcon command={delegated.command} size={15} />
         <span className={clsx("shrink-0 font-medium", failed ? "text-removed" : "text-fg")}>{delegated.name}</span>
         <span className="min-w-0 truncate">{delegated.task}</span>
         {!tool.result && (

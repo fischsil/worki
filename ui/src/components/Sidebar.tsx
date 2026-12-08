@@ -211,7 +211,7 @@ function ProjectCard({ path, accounts }: { path: string; accounts: AccountUse[] 
             <span key={agents[0]} className="flex max-w-full min-w-0 items-center gap-1">
               <span className="flex shrink-0 gap-0.5">
                 {agents.map((a) => (
-                  <AgentIcon key={a} command={a} size={11} />
+                  <AgentIcon key={a} command={a} size={13} />
                 ))}
               </span>
               <span className="truncate">{name}</span>
@@ -257,7 +257,7 @@ function useAccountFilter(projects: Project[]) {
     choice(null, "All projects"),
     ...builtInAgents()
       .flatMap(({ executable }) => accountsOf(agents, executable))
-      .map((a) => choice(a.id, accountName(accounts, a), <AgentIcon command={a.agent} size={13} />)),
+      .map((a) => choice(a.id, accountName(accounts, a), <AgentIcon command={a.agent} size={15} />)),
     ...(projects.some((p) => matches(p, NO_ACCOUNT)) ? [choice(NO_ACCOUNT, "Without account")] : []),
   ];
   const account = accounts.find((a) => a.id === selected);

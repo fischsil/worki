@@ -3,7 +3,7 @@ import { Bot } from "lucide-react";
 import { useId } from "react";
 
 /** A small mark for an agent, picked by the executable its command runs. */
-export function AgentIcon({ command, size = 14, className }: { command: string; size?: number; className?: string }) {
+export function AgentIcon({ command, size = 16, className }: { command: string; size?: number; className?: string }) {
   const gradient = useId();
   const props = { width: size, height: size, viewBox: "0 0 16 16", "aria-hidden": true, className: clsx("shrink-0", className) };
   switch (command.trim().split(/\s+/)[0]) {
