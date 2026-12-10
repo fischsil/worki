@@ -659,33 +659,14 @@ function WorktreeRow({ project, worktree, openPr }: { project: Project; worktree
       <span className={clsx("min-w-0 flex-1 truncate", worktree.prunable && "text-faint line-through")}>
         {worktreeLabel(worktree)}
       </span>
-      <span className="flex shrink-0 items-center gap-2 group-hover/row:hidden group-data-open/row:hidden">
-        {badge}
-      </span>
+      <span className="flex shrink-0 items-center gap-2">{badge}</span>
       {activity && activity !== "exited" && (
         <ActivityDot
           state={activity}
           title={waitingOn ? `${waitingOn.title} is waiting${waitingOn.attention ? `: ${waitingOn.attention}` : ""}` : undefined}
         />
       )}
-      {openPr && (
-        <span className="flex shrink-0 group-hover/row:hidden group-data-open/row:hidden">
-          <PrNumberLink pr={openPr} />
-        </span>
-      )}
-      <span className="hidden group-hover/row:flex group-data-open/row:flex">
-        <IconButton
-          label="Worktree actions"
-          onClick={(e) => {
-            e.stopPropagation();
-            const r = e.currentTarget.getBoundingClientRect();
-            setMenuAt({ x: r.left, y: r.bottom + 2 });
-          }}
-          className="size-5"
-        >
-          <MoreHorizontal size={13} />
-        </IconButton>
-      </span>
+      {openPr && <PrNumberLink pr={openPr} />}
       {menuAt && (
         <ContextMenu at={menuAt} items={worktreeActions(project, worktree, openDialog)} onClose={() => setMenuAt(null)} />
       )}
