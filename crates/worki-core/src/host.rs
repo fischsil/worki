@@ -89,10 +89,7 @@ impl Host {
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).into_owned())
         } else {
-            Err(Error::Git {
-                args: args.join(" "),
-                stderr: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
-            })
+            Err(Error::git(args.join(" "), &out))
         }
     }
 

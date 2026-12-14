@@ -1,24 +1,6 @@
-//! Apps a worktree can be opened in ("Open in VS Code", "Open in IntelliJ IDEA", …).
-
 use std::path::{Path, PathBuf};
 
-use serde::{Deserialize, Serialize};
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct OpenerApp {
-    pub id: String,
-    pub name: String,
-    /// Path of the `.app` bundle.
-    pub path: PathBuf,
-}
-
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct OpenerSettings {
-    pub apps: Vec<OpenerApp>,
-    pub default_app: Option<String>,
-}
+use super::{slug, OpenerApp};
 
 /// Well-known apps, by display name and bundle names to look for (first found wins).
 const KNOWN: &[(&str, &[&str])] = &[
@@ -72,13 +54,6 @@ fn search_dirs() -> Vec<PathBuf> {
     dirs
 }
 
-fn slug(name: &str) -> String {
-    name.to_ascii_lowercase()
-        .chars()
-        .filter(char::is_ascii_alphanumeric)
-        .collect()
-}
-
 /// Installed well-known apps, in the order of [`KNOWN`].
 pub fn detect_installed() -> Vec<OpenerApp> {
     detect_in(&search_dirs())
@@ -116,18 +91,15 @@ pub fn is_terminal(path: &Path) -> bool {
     )
 }
 
-pub fn app_from_path(path: &Path) -> OpenerApp {
-    let name = app_name(path);
-    OpenerApp {
-        id: format!("{}-{}", slug(&name), uuid::Uuid::new_v4().simple()),
-        name,
-        path: path.into(),
-    }
+/// Whether `path` is an app bundle.
+pub fn is_app(path: &Path) -> bool {
+    path.extension().is_some_and(|e| e == "app") && path.is_dir()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::openers::app_from_path;
 
     #[test]
     fn detects_apps_in_given_folders() {

@@ -14,6 +14,7 @@ import {
 import { keys, useAgentStatuses, useRefreshSecrets } from "../lib/queries";
 import { SignInDialog } from "./SignInDialog";
 import { Button, ErrorText, IconButton, LogView } from "./ui";
+import { VAULT } from "../lib/platform";
 
 type Action = "share" | "token" | "removeToken";
 
@@ -46,7 +47,7 @@ export function AgentsPanel({ isolation }: { isolation: AgentsIsolation }) {
       if (action === "share") push({ stream: "info", line: `Linked ${await api.shareAgent(isolation, exe)}` });
       if (action === "token" && agent.auth) {
         await api.signInAgent(isolation, exe, tokenName, push);
-        push({ stream: "info", line: `Saved ${agent.auth.secret} in your Keychain for agents running as ${user}.` });
+        push({ stream: "info", line: `Saved ${agent.auth.secret} in your ${VAULT} for agents running as ${user}.` });
         await refreshSecrets();
       }
       if (action === "removeToken" && agent.auth) {

@@ -2,6 +2,7 @@ import clsx from "clsx";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
 import { ArrowUp, GitBranch, GitCompareArrows, MoreHorizontal, PanelBottom, Send, X } from "lucide-react";
 
+import { kbd, modKey } from "../lib/platform";
 import { branchName, type ChangedFile, errorMessage, type Project, remoteDefaultBase, type Worktree, worktreeLabel } from "../lib/api";
 import { useBranchChanges, useCompareBase, useSessions, useWorktreeStatus } from "../lib/queries";
 import { type ReviewComment, reviewPrompt, reviewTarget, sendReview, useReview, useWorktreeComments } from "../lib/review";
@@ -34,7 +35,7 @@ export function WorktreeView({ project, worktree }: { project: Project; worktree
   useEffect(() => {
     if (!diffOpen) return;
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.metaKey && !e.shiftKey && e.key.toLowerCase() === "i") {
+      if (modKey(e) && !e.shiftKey && e.key.toLowerCase() === "i") {
         e.preventDefault();
         toggleExpanded();
       }
@@ -92,7 +93,7 @@ export function WorktreeView({ project, worktree }: { project: Project; worktree
           <PanelBottom size={14} />
         </IconButton>
         <IconButton
-          label={`${showChanges ? "Hide" : "Show"} changes (⌘J)${pending > 0 ? ` · ${plural(pending, "local comment")}` : ""}`}
+          label={`${showChanges ? "Hide" : "Show"} changes (${kbd("⌘J")})${pending > 0 ? ` · ${plural(pending, "local comment")}` : ""}`}
           onClick={toggleChanges}
           className={clsx("relative", showChanges && "text-fg")}
         >
@@ -175,7 +176,7 @@ export function WorktreeView({ project, worktree }: { project: Project; worktree
                     )}
                   </button>
                 ))}
-              <IconButton label="Close (⌘J)" onClick={toggleChanges} className="ml-auto">
+              <IconButton label={kbd("Close (⌘J)")} onClick={toggleChanges} className="ml-auto">
                 <X size={14} />
               </IconButton>
             </div>

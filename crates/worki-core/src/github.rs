@@ -481,11 +481,7 @@ fn log_excerpt(log: &str) -> Option<String> {
     }
     let mut text = parts.join("\n…\n");
     if text.len() > MAX_LOG {
-        let cut = (0..=MAX_LOG)
-            .rev()
-            .find(|i| text.is_char_boundary(*i))
-            .unwrap_or(0);
-        text.truncate(cut);
+        text.truncate(text.floor_char_boundary(MAX_LOG));
         text.push_str("\n…");
     }
     Some(text)

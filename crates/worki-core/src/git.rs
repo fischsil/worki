@@ -513,18 +513,11 @@ pub async fn file_diff(
     let (_, out) = host.git_output(worktree, &args).await?;
     // `--no-index` exits 1 when the files differ, which is the expected case here.
     if !out.status.success() && !(out.status.code() == Some(1) && !tracked) {
-        return Err(Error::Git {
-            args: args.join(" "),
-            stderr: String::from_utf8_lossy(&out.stderr).trim().into(),
-        });
+        return Err(Error::git(args.join(" "), &out));
     }
     let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
     if text.len() > MAX_DIFF_BYTES {
-        let cut = (0..=MAX_DIFF_BYTES)
-            .rev()
-            .find(|i| text.is_char_boundary(*i))
-            .unwrap_or(0);
-        text.truncate(cut);
+        text.truncate(text.floor_char_boundary(MAX_DIFF_BYTES));
         text.push_str("\n\\ worki: diff truncated (larger than 1 MB)\n");
     }
     Ok(text)
@@ -663,11 +656,7 @@ pub fn parse_commits(answer: &str, files: &[String]) -> Option<Vec<CommitDraft>>
 
 fn cut_off(mut diff: String) -> String {
     if diff.len() > MAX_DIFF {
-        let cut = (0..=MAX_DIFF)
-            .rev()
-            .find(|&i| diff.is_char_boundary(i))
-            .unwrap_or(0);
-        diff.truncate(cut);
+        diff.truncate(diff.floor_char_boundary(MAX_DIFF));
         diff.push_str("\n[diff cut off]\n");
     }
     diff
@@ -785,7 +774,7 @@ pub async fn branch_log(
     Ok(parse_log(&text))
 }
 
-pub fn parse_log(text: &str) -> Vec<CommitInfo> {
+fn parse_log(text: &str) -> Vec<CommitInfo> {
     text.split('\x1e')
         .filter_map(|record| {
             let mut f = record.trim_matches(['\n', '\r']).split('\x1f');
@@ -868,10 +857,7 @@ pub async fn update_from_base(host: &Host, worktree: &Path, base: &str) -> Resul
         .map(String::from)
         .collect();
     if files.is_empty() {
-        return Err(Error::Git {
-            args: format!("rebase {base}"),
-            stderr: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
-        });
+        return Err(Error::git(format!("rebase {base}"), &out));
     }
     Ok(BaseUpdate::Conflicts { files })
 }

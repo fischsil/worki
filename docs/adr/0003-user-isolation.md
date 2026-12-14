@@ -62,6 +62,14 @@ through one interface, `acl::Acl`, implemented with `chmod +a` (`acl/macos.rs`) 
   default entries on granted trees; no default entries on route folders.
 - Needs `sudo`, `setfacl` (acl package) and `bwrap` with unprivileged user namespaces; the doctor
   checks the last two. Repositories outside your home are protected only by their own modes.
+- **AppArmor**: Ubuntu 24.04+ (`kernel.apparmor_restrict_unprivileged_userns=1`) denies user
+  namespaces to programs without a profile that allows them. Setup installs
+  `/etc/apparmor.d/worki-bwrap` (`userns` for `/usr/bin/bwrap`), unless another profile already
+  covers bwrap; it applies to every user's bwrap, as AppArmor can't scope by user. Removing the
+  last agent user removes it.
+- The doctor's access probes run the way a session does, inside the sandbox: outside it the
+  agent can read your other-readable dotfiles by name through its `--x` route entry, but no
+  agent process runs there.
 - The ACL mask clamps named entries: a file created with mode 0600 is unreadable for the other
   side until `GrantAccess` runs again.
 

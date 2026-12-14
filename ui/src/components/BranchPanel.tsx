@@ -47,6 +47,7 @@ import {
   useSessions,
   useWorktreeStatus,
 } from "../lib/queries";
+import { kbd } from "../lib/platform";
 import { askPrompt } from "../lib/askPrompts";
 import { reviewTarget, sendReview, useReview } from "../lib/review";
 import { useUi } from "../lib/store";
@@ -253,7 +254,7 @@ export function CommitBox({ worktreePath, files, total }: { worktreePath: string
           className="flex-1"
           onClick={commit}
           disabled={busy || writing || !!blocked}
-          title={blocked ?? `Commit ${files.length} of ${total} uncommitted ${total === 1 ? "file" : "files"} (⌘↩)`}
+          title={blocked ?? kbd(`Commit ${files.length} of ${total} uncommitted ${total === 1 ? "file" : "files"} (⌘↩)`)}
         >
           {busy ? <LoaderCircle size={12} className="animate-spin" /> : <GitCommitHorizontal size={13} />}
           Commit{files.length < total && ` ${files.length}/${total}`}

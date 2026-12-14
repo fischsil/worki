@@ -9,13 +9,10 @@ permissions:
   contents: read
 
 jobs:
-  dmg:
-    runs-on: macos-latest
-    permissions:
-      contents: write
+  version:
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-
       - name: Check the tag matches the app version
         if: startsWith(github.ref, 'refs/tags/')
         run: |
@@ -24,6 +21,12 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME doesn't match version $version in src-tauri/tauri.conf.json"
             exit 1
           fi
+
+  macos:
+    needs: version
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
 
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
@@ -59,32 +62,94 @@ jobs:
 
       - uses: actions/upload-artifact@v4
         with:
-          name: worki-dmg
-          path: target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          name: macos
+          path: |
+            target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            target/universal-apple-darwin/release/bundle/macos/worki.app.tar.gz
+            target/universal-apple-darwin/release/bundle/macos/worki.app.tar.gz.sig
           if-no-files-found: error
 
-      - name: Describe the update for the app (latest.json)
-        if: startsWith(github.ref, 'refs/tags/')
+  linux:
+    needs: version
+    strategy:
+      matrix:
+        include:
+          - runner: ubuntu-24.04
+            arch: x86_64
+          - runner: ubuntu-24.04-arm
+            arch: aarch64
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Tauri system libraries
         run: |
-          bundle=target/universal-apple-darwin/release/bundle/macos
-          url="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/worki.app.tar.gz"
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libdbus-1-dev pkg-config
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build the deb and the AppImage
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: pnpm tauri build --bundles deb,appimage --config '{"bundle":{"createUpdaterArtifacts":true}}'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: |
+            target/release/bundle/deb/*.deb
+            target/release/bundle/deb/*.deb.sig
+            target/release/bundle/appimage/*.AppImage
+            target/release/bundle/appimage/*.AppImage.sig
+          if-no-files-found: error
+
+  publish:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [macos, linux]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Describe the update for the app (latest.json)
+        run: |
+          base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}"
+          entry() { jq -n --arg url "$base/$(basename "$1")" --arg signature "$(cat "$1.sig")" '{url: $url, signature: $signature}'; }
+          mac=$(entry dist/worki.app.tar.gz)
+          platforms=$(jq -n --argjson mac "$mac" '{"darwin-aarch64": $mac, "darwin-x86_64": $mac}')
+          for arch in x86_64 aarch64; do
+            case $arch in x86_64) deb=amd64 ;; aarch64) deb=arm64 ;; esac
+            platforms=$(jq --arg arch "$arch" \
+              --argjson deb "$(entry "$(ls dist/*_"$deb".deb)")" \
+              --argjson appimage "$(entry "$(ls dist/*_"$arch".AppImage)")" \
+              '. + {"linux-\($arch)-deb": $deb, "linux-\($arch)-appimage": $appimage}' <<<"$platforms")
+          done
           jq -n \
             --arg version "${GITHUB_REF_NAME#v}" \
             --arg date "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-            --arg signature "$(cat "$bundle/worki.app.tar.gz.sig")" \
-            --arg url "$url" \
-            '{version: $version, pub_date: $date, platforms: {
-              "darwin-aarch64": {signature: $signature, url: $url},
-              "darwin-x86_64": {signature: $signature, url: $url}}}' > "$bundle/latest.json"
+            --argjson platforms "$platforms" \
+            '{version: $version, pub_date: $date, platforms: $platforms}' > dist/latest.json
 
-      - name: Attach the DMG and the update to the GitHub release
-        if: startsWith(github.ref, 'refs/tags/')
+      - name: Attach the packages and the update to the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          dmg=$(ls target/universal-apple-darwin/release/bundle/dmg/*.dmg)
-          bundle=target/universal-apple-darwin/release/bundle/macos
-          files=("$dmg" "$bundle/worki.app.tar.gz" "$bundle/latest.json")
+          files=(dist/*.dmg dist/worki.app.tar.gz dist/*.deb dist/*.AppImage dist/latest.json)
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
           else
@@ -93,7 +158,6 @@ jobs:
 
       # Needs a token that can write fischsil/homebrew-tap (contents: write); skipped without it.
       - name: Update the Homebrew cask
-        if: startsWith(github.ref, 'refs/tags/')
         env:
           GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
         run: |
@@ -101,9 +165,9 @@ jobs:
             echo "::notice::No HOMEBREW_TAP_TOKEN, so the cask stays as it is."
             exit 0
           fi
-          dmg=$(ls target/universal-apple-darwin/release/bundle/dmg/*.dmg)
+          dmg=$(ls dist/*.dmg)
           version=${GITHUB_REF_NAME#v}
-          cask=$(sh scripts/homebrew_cask.sh "$version" "$(shasum -a 256 "$dmg" | cut -d' ' -f1)")
+          cask=$(sh scripts/homebrew_cask.sh "$version" "$(sha256sum "$dmg" | cut -d' ' -f1)")
           path=repos/fischsil/homebrew-tap/contents/Casks/worki.rb
           current=$(gh api "$path" --jq .sha 2>/dev/null || true)
           gh api -X PUT "$path" \

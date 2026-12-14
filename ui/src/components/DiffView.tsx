@@ -19,6 +19,7 @@ import { Fragment, memo, type MouseEvent, type ReactNode, useEffect, useMemo, us
 import Markdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
+import { kbd } from "../lib/platform";
 import { changedWords, type DiffLine, diffRows, type GapReveal, parseDiff, type Range } from "../lib/diff";
 import { highlightDiff, type ThemedToken } from "../lib/highlight";
 import { api, errorMessage } from "../lib/api";
@@ -230,7 +231,7 @@ export function DiffView({
         </span>
         {base && <span className="fs-diff-sm text-faint">vs {base}</span>}
         {parsed && <DiffStat insertions={added} deletions={removed} />}
-        <IconButton label={expanded ? "Show the agent again (⌘I)" : "Expand the diff (⌘I)"} onClick={onToggleExpand}>
+        <IconButton label={kbd(expanded ? "Show the agent again (⌘I)" : "Expand the diff (⌘I)")} onClick={onToggleExpand}>
           {expanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
         </IconButton>
         <IconButton label="Close diff" onClick={onClose}>
@@ -621,7 +622,7 @@ function CommentEditor({
       />
       <div className="flex flex-wrap items-center justify-end gap-2 border-t border-line bg-panel/60 px-3 py-2 [&_button]:whitespace-nowrap">
         <span className="mr-auto hidden fs-diff-sm text-faint @2xl:inline">
-          {canSend ? "↩ sends now · ⌘↩ adds to the review" : "↩ adds to the review"} · Esc cancels
+          {canSend ? kbd("↩ sends now · ⌘↩ adds to the review") : "↩ adds to the review"} · Esc cancels
         </span>
         <Button variant="ghost" onClick={onCancel}>
           Cancel
@@ -630,7 +631,7 @@ function CommentEditor({
           variant={canSend ? undefined : "primary"}
           onClick={submit}
           disabled={!text.trim()}
-          title={canSend ? "⌘↩" : "↩"}
+          title={canSend ? kbd("⌘↩") : "↩"}
         >
           {submitLabel}
         </Button>

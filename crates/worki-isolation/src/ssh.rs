@@ -369,7 +369,7 @@ impl Ssh {
     fn connect_error(&self) -> Option<String> {
         match self.sh("true", &[], None) {
             Ok(out) if out.status.success() => None,
-            Ok(out) => Some(String::from_utf8_lossy(&out.stderr).trim().to_owned()),
+            Ok(out) => Some(crate::stderr_text(&out)),
             Err(e) => Some(e.to_string()),
         }
     }

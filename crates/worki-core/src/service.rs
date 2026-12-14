@@ -720,7 +720,7 @@ impl ProjectService {
     /// After signing `account` in through worki with `config` as Claude Code's folder: keeps who
     /// it signed in as next to the login, and gives that to the config folders sessions on the
     /// login use, so they don't hold on to who it was before.
-    pub fn keep_signed_in_identity(&self, account: &str, config: &Path) -> Result<()> {
+    fn keep_signed_in_identity(&self, account: &str, config: &Path) -> Result<()> {
         let login = Self::login_dir(account)?;
         agents::keep_login_identity(&login, config).map_err(Error::isolation)?;
         let configs = self.login_configs(account)?;

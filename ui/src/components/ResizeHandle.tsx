@@ -37,16 +37,16 @@ export function ResizeHandle({ panel, edge }: { panel: Panel; edge: "left" | "ri
       }}
       onDoubleClick={() => setSize(panel, PANEL_LIMITS[panel].initial)}
       className={clsx(
-        "group absolute z-20",
+        "group absolute z-20 flex",
         vertical
-          ? "inset-x-0 -top-1 flex h-2 cursor-row-resize items-center"
-          : ["top-0 bottom-0 w-2 cursor-col-resize", edge === "right" ? "-right-1" : "-left-1"],
+          ? "inset-x-0 top-0 h-2 cursor-row-resize items-start"
+          : ["inset-y-0 w-2 cursor-col-resize", edge === "right" ? "right-0 justify-end" : "left-0 justify-start"],
       )}
     >
       <div
         className={clsx(
           "bg-transparent transition-colors group-hover:bg-accent group-active:bg-accent",
-          vertical ? "h-px w-full" : "mx-auto h-full w-px",
+          vertical ? "h-px w-full" : "h-full w-px",
         )}
       />
     </div>

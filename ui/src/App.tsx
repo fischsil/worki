@@ -26,6 +26,7 @@ import { useAutoUpdates } from "./lib/updates";
 import { useTauriEvent } from "./lib/events";
 import { useFollowSignIns } from "./lib/signIns";
 import { toast } from "./lib/toast";
+import { HOST, kbd, modKey } from "./lib/platform";
 
 export function App() {
   const { data: projects = [], isFetched } = useProjects();
@@ -86,12 +87,12 @@ export function App() {
 
   useEffect(() => {
     function onKey(e: KeyboardEvent) {
-      if (e.metaKey && e.key === ",") {
+      if (modKey(e) && e.key === ",") {
         e.preventDefault();
         openDialog({ kind: "settings", tab: "general" });
         return;
       }
-      if (e.metaKey && !e.shiftKey && e.key.toLowerCase() === "k") {
+      if (modKey(e) && !e.shiftKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
         setPalette((open) => !open);
         return;
@@ -101,12 +102,12 @@ export function App() {
         useUi.getState().toggleTerminal();
         return;
       }
-      if (e.metaKey && !e.shiftKey && e.key.toLowerCase() === "j") {
+      if (modKey(e) && !e.shiftKey && e.key.toLowerCase() === "j") {
         e.preventDefault();
         useUi.getState().toggleChanges();
         return;
       }
-      if (!e.metaKey || !project) return;
+      if (!modKey(e) || !project) return;
       if (e.shiftKey && e.key.toLowerCase() === "n") {
         e.preventDefault();
         openDialog({ kind: "newWorktree", projectId: project.id });
@@ -183,7 +184,7 @@ function Welcome() {
         <Step n={1} title="Choose where agents run">
           <span className="text-xs text-muted">
             Now: {current ? isolationLabel(current) : "…"}. Isolation keeps agents away from the rest of
-            your Mac.
+            your {HOST}.
           </span>
           <Button className="self-start" onClick={() => openDialog({ kind: "settings", tab: "isolation" })}>
             Choose isolation…
@@ -200,7 +201,7 @@ function Welcome() {
         </Step>
         <Step n={3} title="Create a worktree and start an agent">
           <span className="text-xs text-muted">
-            <kbd>⌘⇧N</kbd> creates a worktree, <kbd>⌘T</kbd> starts your default agent in it, <kbd>⌘K</kbd> finds
+            <kbd>{kbd("⌘⇧N")}</kbd> creates a worktree, <kbd>{kbd("⌘T")}</kbd> starts your default agent in it, <kbd>{kbd("⌘K")}</kbd> finds
             everything else.
           </span>
         </Step>
@@ -234,7 +235,7 @@ function EmptyProject({ onCreate }: { onCreate: () => void }) {
       <Button variant="primary" onClick={onCreate}>
         New worktree
       </Button>
-      <span className="text-[11px] text-faint">⌘⇧N</span>
+      <span className="text-[11px] text-faint">{kbd("⌘⇧N")}</span>
     </Centered>
   );
 }

@@ -12,6 +12,7 @@ import { SnapshotSettings } from "./SnapshotSettings";
 import { SshHostsSettings } from "./SshHostsSettings";
 import { Dialog, EmbeddedDialog } from "./ui";
 import { VariablesEditor } from "./VariablesEditor";
+import { VAULT } from "../lib/platform";
 
 export const SETTINGS_PAGES: SettingsPage<SettingsTab>[] = [
   { id: "general", label: "General", icon: <Settings size={14} /> },
@@ -52,7 +53,7 @@ export function SettingsView({ tab }: { tab: SettingsTab }) {
           {tab === "variables" && (
             <Dialog
               title="Variables and secrets"
-              info="Every agent gets these as environment variables, wherever it runs. A project's own with the same name wins; projects add theirs in their settings. Secrets are stored in your Keychain, other variables in worki's settings."
+              info={`Every agent gets these as environment variables, wherever it runs. A project's own with the same name wins; projects add theirs in their settings. Secrets are stored in your ${VAULT}, other variables in worki's settings.`}
               onClose={closeDialog}
             >
               <VariablesEditor scope="global" />

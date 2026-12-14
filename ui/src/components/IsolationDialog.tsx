@@ -4,15 +4,18 @@ import { LoaderCircle, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { accountsOf, api, errorMessage, type Isolation, type LocalIsolation, isContainer } from "../lib/api";
-import { hostIsMac } from "../lib/platform";
-
-const REMOVING = hostIsMac ? "Waiting for Terminal…" : "Removing…";
+import { AGENT_HOMES, hostIsMac } from "../lib/platform";
 import { keys, useAgentSettings, useDoctor, useIsolationSettings, useUpdateIsolationSettings } from "../lib/queries";
 import { AgentsPanel } from "./AgentsPanel";
 import { DoctorPanel } from "./DoctorPanel";
 import { IsolationPicker } from "./IsolationPicker";
 import { ResourceFields } from "./ResourceFields";
 import { Button, Dialog, ErrorText, Group } from "./ui";
+
+const REMOVING = hostIsMac ? "Waiting for Terminal…" : "Removing…";
+const REMOVAL_NOTE = hostIsMac
+  ? "macOS only allows deleting accounts from Terminal, so worki opens a Terminal window: enter your password there. worki finishes once the account is gone."
+  : "The system asks for an administrator password.";
 
 export function IsolationDialog({ current, onClose }: { current: Isolation; onClose: () => void }) {
   const qc = useQueryClient();
@@ -31,7 +34,7 @@ export function IsolationDialog({ current, onClose }: { current: Isolation; onCl
   async function removeUser() {
     if (isolation.kind !== "macUser") return;
     const ok = await ask(
-      `Remove the agent user “${isolation.user}”?\n\nThis stops its sessions, removes all file permissions worki gave it, and deletes the account and its home folder (/Users/${isolation.user}), including agents installed there and copied config. Your worktrees are not touched.\n\nmacOS only allows deleting accounts from Terminal, so worki opens a Terminal window: enter your password there. worki finishes once the account is gone.`,
+      `Remove the agent user “${isolation.user}”?\n\nThis stops its sessions, removes all file permissions worki gave it, and deletes the account and its home folder (${AGENT_HOMES}/${isolation.user}), including agents installed there and copied config. Your worktrees are not touched.\n\n${REMOVAL_NOTE}`,
       { title: "Remove agent user", kind: "warning", okLabel: "Remove user" },
     );
     if (!ok) return;

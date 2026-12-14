@@ -842,7 +842,7 @@ pub async fn reconnect_session(
     let info = session_info(&state, &id)?;
     let host = remote_of(&state, &info).ok_or("this session can't be reconnected")?;
     let project = project_for(&state, &info.worktree_path)?;
-    let (host, exists) = tauri::async_runtime::spawn_blocking(move || {
+    let (host, exists) = crate::spawn_traced(move || {
         let exists = host.session_exists(&id);
         (host, exists)
     })
@@ -916,7 +916,7 @@ pub async fn restore_remote_sessions(state: State<'_, AppState>) -> CmdResult<us
     for target in hosts {
         let host_name = target.display();
         let host = Ssh::new(target.clone(), true);
-        let (host, found) = match tauri::async_runtime::spawn_blocking(move || {
+        let (host, found) = match crate::spawn_traced(move || {
             let found = host.sessions();
             (host, found)
         })
@@ -1402,14 +1402,6 @@ pub fn resize_session(
 #[tauri::command]
 pub fn dismiss_attention(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     state.sessions.dismiss_attention(&id).map_err(err)
-}
-
-#[tauri::command]
-pub fn kill_session(state: State<'_, AppState>, id: String) -> CmdResult<()> {
-    end_remote(&state, &id);
-    state.app.state::<McpLinks>().end(&id);
-    state.projects.forget_session(&id).ok();
-    state.sessions.kill(&id).map_err(err)
 }
 
 #[tauri::command]

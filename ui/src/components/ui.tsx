@@ -16,6 +16,7 @@ import {
   useState,
 } from "react";
 
+import { kbd } from "../lib/platform";
 import type { LogLine } from "../lib/api";
 
 /**
@@ -616,7 +617,7 @@ export function YoloBadge() {
 export function DefaultMark({
   isDefault,
   onMakeDefault,
-  label = "Default · ⌘T",
+  label = kbd("Default · ⌘T"),
 }: {
   isDefault: boolean;
   onMakeDefault: () => void;

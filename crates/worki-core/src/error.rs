@@ -50,4 +50,11 @@ impl Error {
     pub fn isolation(e: anyhow::Error) -> Self {
         Self::Isolation(format!("{e:#}"))
     }
+
+    pub fn git(args: impl Into<String>, out: &std::process::Output) -> Self {
+        Self::Git {
+            args: args.into(),
+            stderr: String::from_utf8_lossy(&out.stderr).trim().to_owned(),
+        }
+    }
 }

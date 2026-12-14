@@ -18,7 +18,7 @@ import {
   usedAccountOf,
   type LoginEvent,
 } from "../lib/api";
-import { hostIsMac } from "../lib/platform";
+import { HOST, hostIsMac } from "../lib/platform";
 import { keys, useAgentSettings, useProjects, useSaveAgentSettings } from "../lib/queries";
 import { AgentIcon } from "./AgentIcon";
 import {
@@ -87,7 +87,7 @@ export function AccountList({ agent }: { agent: AccountAgent }) {
         <>
           Accounts
           <InfoTip>
-            Logins of worki's own for agents in containers and sandboxes, and for Claude Code also on this Mac for
+            Logins of worki's own for agents in containers and sandboxes, and for Claude Code also on this {HOST} for
             projects that pick one. Projects use the default account unless they pick another in their settings.
           </InfoTip>
         </>
@@ -257,7 +257,7 @@ export function ProjectAgentAccount({
         : "Containers share the account's login, renewed wherever it's used. A worktree's container switches over at its next session start while no agent runs in it."
       : "The account isn't signed in yet: sign it in under Settings › Agents."
     : onMac
-      ? `${meta.title} uses your own login and files on this Mac.`
+      ? `${meta.title} uses your own login and files on this ${HOST}.`
       : `${meta.title} signs in inside each container by itself.`;
 
   return (
@@ -270,7 +270,7 @@ export function ProjectAgentAccount({
         <AccountSelect
           projectId={projectId}
           agent={agent}
-          none={onMac ? "None: your own login on this Mac" : "None: sign in inside each container"}
+          none={onMac ? `None: your own login on this ${HOST}` : "None: sign in inside each container"}
           noDefault={onMac}
           disabled={busy}
           onChange={save}

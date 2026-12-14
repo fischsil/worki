@@ -92,8 +92,8 @@ export function DoctorPanel({ isolation, projectId }: { isolation: Isolation; pr
       ))}
       {isolation.kind === "macUser" && checks?.some((c) => c.fix === "provision") && (
         <p className="px-1 pt-1 text-[13px] leading-relaxed text-faint">
-          Setup creates a hidden user and a sudoers rule that only lets you run commands as worki agent users. macOS
-          asks for an administrator password once.
+          Setup creates a hidden user and a sudoers rule that only lets you run commands as worki agent users. The
+          system asks for an administrator password once.
         </p>
       )}
       <ErrorText>{fixError}</ErrorText>

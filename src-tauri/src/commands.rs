@@ -682,7 +682,7 @@ pub async fn host_claude_settings() -> CmdResult<JsonObject> {
 /// (the web clipboard refuses those), such as a terminal program copying through OSC 52.
 #[tauri::command]
 pub async fn write_clipboard(text: String) -> CmdResult<()> {
-    tauri::async_runtime::spawn_blocking(move || -> std::io::Result<()> {
+    crate::spawn_traced(move || -> std::io::Result<()> {
         use std::io::Write;
         let mut child = std::process::Command::new("/usr/bin/pbcopy")
             .stdin(std::process::Stdio::piped())
@@ -703,7 +703,7 @@ pub async fn write_clipboard(text: String) -> CmdResult<()> {
 /// Writes a file the user picked a location for in the save dialog, such as a chat diagram.
 #[tauri::command]
 pub async fn save_file(path: PathBuf, contents: Vec<u8>) -> CmdResult<()> {
-    tauri::async_runtime::spawn_blocking(move || std::fs::write(&path, contents))
+    crate::spawn_traced(move || std::fs::write(&path, contents))
         .await
         .map_err(err)?
         .map_err(err)

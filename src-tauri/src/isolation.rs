@@ -45,9 +45,13 @@ pub async fn isolation_doctor(
 ) -> CmdResult<Vec<Check>> {
     isolation.validate().map_err(err)?;
     let ws = workspace(&state, project_id.as_deref())?;
-    tauri::async_runtime::spawn_blocking(move || isolation.backend().doctor(ws.as_ref()))
-        .await
-        .map_err(err)
+    crate::spawn_traced(move || {
+        let mut checks = isolation.backend().doctor(ws.as_ref());
+        checks.extend(worki_isolation::vault::check());
+        checks
+    })
+    .await
+    .map_err(err)
 }
 
 #[tauri::command]
@@ -106,7 +110,7 @@ pub async fn isolation_remove(state: State<'_, AppState>, isolation: Isolation) 
         .map(|p| ProjectService::workspace(p, None))
         .collect();
     let backend_isolation = isolation.clone();
-    let (removed, gone) = tauri::async_runtime::spawn_blocking(move || {
+    let (removed, gone) = crate::spawn_traced(move || {
         let backend = backend_isolation.backend();
         let removed = backend.remove(&workspaces).map_err(err_chain);
         (removed, !backend.exists())
@@ -258,11 +262,15 @@ pub async fn isolation_build_image(
 }
 
 #[tauri::command]
-pub fn secret_status(scope: String, names: Vec<String>) -> Vec<(String, bool)> {
-    names
-        .into_iter()
-        .map(|n| (n.clone(), secrets::is_set(&scope, &n)))
-        .collect()
+pub async fn secret_status(scope: String, names: Vec<String>) -> CmdResult<Vec<(String, bool)>> {
+    crate::spawn_traced(move || {
+        names
+            .into_iter()
+            .map(|n| (n.clone(), secrets::is_set(&scope, &n)))
+            .collect()
+    })
+    .await
+    .map_err(err)
 }
 
 /// Stores a secret for agents in `scope` and lists it there.

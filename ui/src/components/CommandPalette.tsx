@@ -20,6 +20,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
+import { kbd } from "../lib/platform";
 import { api, canChat, defaultOpener, errorMessage, worktreeLabel } from "../lib/api";
 import { runCommand } from "../lib/commands";
 import { keys, useAddProject, useAgentSettings, useFetchProject, useOpenerSettings, useProjects } from "../lib/queries";
@@ -75,7 +76,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         out.push({
           id: `agent:${p.id}`,
           label: `New ${p.name} ${canChat(p) && agentView === "chat" ? "chat" : "session"}`,
-          detail: p.id === agents?.defaultProfile ? "⌘T" : undefined,
+          detail: p.id === agents?.defaultProfile ? kbd("⌘T") : undefined,
           icon: <AgentIcon command={p.command} size={16} />,
           run: () => runCommand({ kind: "newSession", profileId: p.id }),
         });
@@ -83,11 +84,11 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       out.push({
         id: "shell",
         label: `New ${shellLabel.charAt(0).toLowerCase()}${shellLabel.slice(1)}`,
-        detail: "⌘⇧T",
+        detail: kbd("⌘⇧T"),
         icon: <SquareTerminal size={14} />,
         run: () => runCommand({ kind: "newSession", profileId: null }),
       });
-      out.push({ id: "changes", label: "Toggle changes panel", detail: "⌘J", icon: <GitCompareArrows size={14} />, run: toggleChanges });
+      out.push({ id: "changes", label: "Toggle changes panel", detail: kbd("⌘J"), icon: <GitCompareArrows size={14} />, run: toggleChanges });
       out.push({
         id: "terminal",
         label: `Toggle ${terminalPanelName(project)}`,
@@ -130,7 +131,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       out.push({
         id: "newWorktree",
         label: `New worktree in ${project.name}…`,
-        detail: "⌘⇧N",
+        detail: kbd("⌘⇧N"),
         icon: <GitBranchPlus size={14} />,
         run: () => openDialog({ kind: "newWorktree", projectId: project.id }),
       });
@@ -164,7 +165,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       out.push({
         id: `settings:${page.id}`,
         label: `Settings: ${page.label}`,
-        detail: page.id === "general" ? "⌘," : undefined,
+        detail: page.id === "general" ? kbd("⌘,") : undefined,
         icon: <Settings size={14} />,
         run: () => openDialog({ kind: "settings", tab: page.id }),
       });

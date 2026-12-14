@@ -14,6 +14,7 @@ import {
   isYolo,
   type Worktree,
 } from "../lib/api";
+import { kbd, modKey } from "../lib/platform";
 import { lastStep, useWorktreeActivity } from "../lib/activities";
 import { onCommand } from "../lib/commands";
 import { useCopy } from "../lib/useCopy";
@@ -108,7 +109,7 @@ export function SessionArea({ project, worktree }: { project: Project; worktree:
       else if (c.kind === "nextTab") step(c.step);
     });
     const onKey = (e: KeyboardEvent) => {
-      if (!e.metaKey) return;
+      if (!modKey(e)) return;
       if (e.key.toLowerCase() === "t") {
         e.preventDefault();
         spawn(e.shiftKey ? null : (defaultProfile?.id ?? null));
@@ -133,10 +134,10 @@ export function SessionArea({ project, worktree }: { project: Project; worktree:
       key: p.id,
       label: p.name,
       icon: <AgentIcon command={p.command} size={15} />,
-      detail: p.id === defaultProfile?.id ? "⌘T" : undefined,
+      detail: p.id === defaultProfile?.id ? kbd("⌘T") : undefined,
       onSelect: ({ altKey }: { altKey: boolean }) => spawn(p.id, null, altKey ? otherKind : agentView),
     })),
-    { key: "shell", label: shellLabel, icon: <SquareTerminal size={13} />, detail: "⌘⇧T", onSelect: () => spawn(null) },
+    { key: "shell", label: shellLabel, icon: <SquareTerminal size={13} />, detail: kbd("⌘⇧T"), onSelect: () => spawn(null) },
   ];
   const menuNote = profiles.some(canChat) && (
     <>
@@ -185,7 +186,7 @@ export function SessionArea({ project, worktree }: { project: Project; worktree:
         <p className="text-[11px] text-faint">
           {starting ?? (
             <>
-              <Kbd>⌘T</Kbd> starts {defaultProfile?.name ?? "an agent"}, <Kbd>⌘⇧T</Kbd> a shell
+              <Kbd>{kbd("⌘T")}</Kbd> starts {defaultProfile?.name ?? "an agent"}, <Kbd>{kbd("⌘⇧T")}</Kbd> a shell
             </>
           )}
         </p>

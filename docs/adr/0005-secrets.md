@@ -12,8 +12,15 @@ must not leak through `ps`, logs or disk.
 - **Storage**: one login-Keychain item, service `ch.worki`, account `vault`, holding a JSON map
   (`worki-isolation/src/vault.rs`). Key names live in the item's comment attribute so status checks
   never prompt; the data is read at most once per process and cached.
-- **Debug builds** use `<data_dir>/dev-secrets.json` (0600, atomic write): the Keychain would prompt
-  again after every unsigned rebuild.
+- **Debug builds on macOS** use `<data_dir>/dev-secrets.json` (0600, atomic write): the Keychain
+  would prompt again after every unsigned rebuild.
+- **Linux** keeps the same JSON map in one Secret Service item (attribute `application` =
+  `io.fibe.worki`, label `worki`), over D-Bus with an encrypted session; GNOME Keyring, KWallet
+  and KeePassXC provide it. Unlike the Keychain it has no per-app prompt: any of your processes
+  can read it while it is unlocked, so key names need no separate attribute. When no Secret
+  Service answers, worki falls back to that file, as `gh` does, and the doctor shows
+  a "vault" warning; the next write while one answers moves the secrets into it and deletes the
+  file.
 - **Keys**: `env:<scope>:<name>`. Scopes: isolation `scope_key`, `global`, `project:<id>`,
   `account:<id>`. Layering for a launch: isolation scope → global → project, later wins
   (`worki-core/src/secrets.rs`, `ProjectService`). Only value fingerprints are kept outside the
@@ -32,4 +39,5 @@ must not leak through `ps`, logs or disk.
 
 - Secret values never appear in argv or traced command lines ([0014](0014-activities-and-tracing.md)).
 - Status checks use `vault::has` / `is_set`, never read the data.
-- No plaintext secrets on disk in release builds.
+- No plaintext secrets on disk in release builds, except the Linux fallback file, which only
+  exists while no Secret Service answers and always shows in the doctor.

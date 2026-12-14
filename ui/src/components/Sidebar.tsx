@@ -73,6 +73,7 @@ import { PrStateIcon } from "./BranchPanel";
 import { ResizeHandle } from "./ResizeHandle";
 import { ContextMenu, ErrorText, Hint, IconButton, Menu } from "./ui";
 import { worktreeActions } from "./worktreeActions";
+import { HOST, kbd, REVEAL_LABEL } from "../lib/platform";
 
 export function Sidebar() {
   const { data: allProjects = [] } = useProjects();
@@ -162,7 +163,7 @@ export function StatusBar({ fullWidth = false }: { fullWidth?: boolean }) {
     >
       <button
         onClick={() => openDialog({ kind: "settings", tab: "general" })}
-        title="Settings (⌘,)"
+        title={kbd("Settings (⌘,)")}
         className="flex h-7 items-center gap-2 rounded-md px-2 text-muted hover:bg-hover hover:text-fg"
       >
         <Settings size={14} />
@@ -388,7 +389,7 @@ function ProjectNode({
               <Server size={14} />
             </Hint>
           ) : (
-            <Hint title="Repository on this Mac" className="text-muted">
+            <Hint title={`Repository on this ${HOST}`} className="text-muted">
               <FolderGit2 size={14} />
             </Hint>
           )}
@@ -400,7 +401,7 @@ function ProjectNode({
           </Hint>
         )}
         <div className="flex opacity-0 group-hover:opacity-100 has-[[data-open]]:opacity-100">
-          <IconButton label="New worktree (⌘⇧N)" onClick={() => openDialog({ kind: "newWorktree", projectId: project.id })}>
+          <IconButton label={kbd("New worktree (⌘⇧N)")} onClick={() => openDialog({ kind: "newWorktree", projectId: project.id })}>
             <Plus size={14} />
           </IconButton>
           <Menu
@@ -681,11 +682,11 @@ function projectActions(
   fetching: boolean,
 ) {
   return [
-    { label: "New worktree…", icon: <GitBranchPlus size={13} />, detail: "⌘⇧N", onSelect: () => openDialog({ kind: "newWorktree", projectId: project.id }) },
+    { label: "New worktree…", icon: <GitBranchPlus size={13} />, detail: kbd("⌘⇧N"), onSelect: () => openDialog({ kind: "newWorktree", projectId: project.id }) },
     ...(fetching ? [] : [{ label: "Fetch from remote", icon: <RefreshCw size={13} />, onSelect: fetch }]),
     ...(project.remote
       ? []
-      : [{ label: "Reveal in Finder", icon: <FolderOpen size={13} />, onSelect: () => revealItemInDir(project.repoPath) }]),
+      : [{ label: REVEAL_LABEL, icon: <FolderOpen size={13} />, onSelect: () => revealItemInDir(project.repoPath) }]),
     { label: "Project settings…", icon: <Settings2 size={13} />, onSelect: () => openDialog({ kind: "projectSettings", projectId: project.id }) },
   ];
 }
@@ -805,7 +806,7 @@ function KeepAwakeButton() {
     <button
       onClick={() => setOn(!on)}
       aria-pressed={on}
-      title={on ? "Keeping the Mac awake while agents run. Click to allow sleep." : "Keep the Mac awake while agents run"}
+      title={on ? `Keeping the ${HOST} awake while agents run. Click to allow sleep.` : `Keep the ${HOST} awake while agents run`}
       className={clsx(
         "flex size-7 items-center justify-center rounded-md hover:bg-hover",
         on ? "text-accent" : "text-faint hover:text-fg",

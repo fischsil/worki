@@ -8,6 +8,7 @@ set -eu
 
 GROUP=_worki_agents
 SUDOERS=/etc/sudoers.d/worki
+APPARMOR=/etc/apparmor.d/worki-bwrap
 HOMES=/var/lib/worki-agents
 MARK="worki agent"
 
@@ -55,6 +56,30 @@ install_sudoers() {
     rm -f "$tmp"
 }
 
+# Ubuntu only lets programs with an AppArmor profile that says so create user namespaces, and
+# bwrap needs one. Skipped where nothing restricts them or another profile already covers bwrap.
+install_apparmor() {
+    [ "$(cat /proc/sys/kernel/apparmor_restrict_unprivileged_userns 2>/dev/null)" = 1 ] || return 0
+    command -v apparmor_parser >/dev/null || return 0
+    grep -lsx '.*profile .*/usr/bin/bwrap.*' /etc/apparmor.d/* | grep -qvx "$APPARMOR" && return 0
+    cat >"$APPARMOR" <<'PROFILE'
+# Managed by worki: lets bubblewrap create the user namespace User Isolation runs agents in.
+abi <abi/4.0>,
+include <tunables/global>
+
+profile worki-bwrap /usr/bin/bwrap flags=(unconfined) {
+  userns,
+}
+PROFILE
+    apparmor_parser -r "$APPARMOR"
+}
+
+remove_apparmor() {
+    [ -e "$APPARMOR" ] || return 0
+    apparmor_parser -R "$APPARMOR" 2>/dev/null || true
+    rm -f "$APPARMOR"
+}
+
 cmd=${1:-}
 case "$cmd" in
     setup)
@@ -65,6 +90,7 @@ case "$cmd" in
         ensure_group
         ensure_user "$user"
         install_sudoers "$human"
+        install_apparmor
         ;;
     remove)
         user=$2
@@ -79,6 +105,7 @@ case "$cmd" in
         if ! getent passwd | cut -d: -f4 | grep -qx "$gid"; then
             groupdel "$GROUP" 2>/dev/null || true
             rm -f "$SUDOERS"
+            remove_apparmor
         fi
         ;;
     *)

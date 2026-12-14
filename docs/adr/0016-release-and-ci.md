@@ -8,20 +8,25 @@ Status: Accepted
   `package.json`, `src-tauri/tauri.conf.json` (+ `Cargo.lock`). A bump is its own
   "Release x.y.z" commit touching only those.
 - **Release** (`.github/workflows/release.yml`) runs on a `v*` tag, which must equal the
-  `tauri.conf.json` version. It builds a universal app + DMG, signs and notarizes, verifies
-  (`codesign`, `stapler`, `spctl`), writes `latest.json` for the updater, creates the GitHub
-  release, and updates the Homebrew cask (`scripts/homebrew_cask.sh`) when the tap token is set.
+  `tauri.conf.json` version. The `macos` job builds a universal app + DMG, signs and notarizes,
+  and verifies (`codesign`, `stapler`, `spctl`). The `linux` job builds a deb and an AppImage on
+  x86_64 and arm64 runners, both with signed update files. `publish` writes one `latest.json`
+  (`darwin-*`, `linux-<arch>-deb`, `linux-<arch>-appimage`: the updater installs the package type
+  it was installed from), creates the GitHub release, and updates the Homebrew cask
+  (`scripts/homebrew_cask.sh`) when the tap token is set.
 - Bundle id `io.fibe.worki`, macOS ≥ 13, hardened runtime.
 - **CI** (`ci.yml`, macOS and Linux): `pnpm build` (tsc + vite), `cargo fmt --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`.
-- **Linux** is a build target, not a release target yet. CI runs every check on macOS and Ubuntu
-  (one matrix job); on pushes to `main` Ubuntu also bundles a deb, in its own target folder so
-  the release build stays out of the test cache.
-  `src-tauri/tauri.linux.conf.json` turns off the transparent window and updater artifacts.
-  macOS-only features compile to stubs or `cfg` gates on Linux: dictation
-  (`dictation_unsupported.rs`, mic hidden), Apple containers (refused, hidden), the Keychain
-  vault (debug builds use the file vault; release builds have none), vibrancy and the macOS app
-  menu. The UI asks `ui/src/lib/platform.ts` whether it runs on a Mac.
+- **Linux** is released next to macOS. CI runs every check on macOS and Ubuntu (one matrix job);
+  on pushes to `main` Ubuntu also bundles a deb, in its own target folder so the release build
+  stays out of the test cache. `src-tauri/tauri.linux.conf.json` turns off the transparent window
+  and, outside releases, updater artifacts (they need the signing key). Linux has its own
+  implementation where macOS uses a system API: the Secret Service vault ([0005](0005-secrets.md)),
+  desktop entries for "Open in" (`openers/linux.rs` in `worki-core` and `src-tauri`),
+  `systemd-inhibit` for keeping awake, and User Isolation ([0003](0003-user-isolation.md)).
+  Only dictation (`dictation_unsupported.rs`, mic hidden) and Apple containers (refused, hidden)
+  are macOS-only, with vibrancy and the macOS app menu. The UI asks `ui/src/lib/platform.ts`
+  whether it runs on a Mac, and takes "Mac"/"computer", "Keychain"/"keyring" from there.
 - Tests needing real engines or agent CLIs are `#[ignore]`
   (`cargo test -p worki-isolation --test containers -- --ignored`, `worki-pty/tests/*`).
 - `pages.yml` publishes `site/` with the screenshots.

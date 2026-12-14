@@ -7,6 +7,9 @@
 //!
 //! Debug builds keep their secrets in a file only the human can read instead: without an Apple
 //! Team ID, macOS ties Keychain access to the binary's hash, so it would ask after every rebuild.
+//!
+//! Elsewhere the item lives in the desktop's Secret Service (GNOME Keyring, KWallet, KeePassXC).
+//! Without one, worki falls back to that file, as `gh` does, and the doctor says so.
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -19,21 +22,25 @@ fn cache() -> std::sync::MutexGuard<'static, Option<BTreeMap<String, String>>> {
     CACHE.lock().unwrap_or_else(|e| e.into_inner())
 }
 
-/// Whether `key` has a value, without reading any secret data.
+/// Whether `key` has a value. Reads no secret data where the store lists key names separately.
 pub fn has(key: &str) -> bool {
     if let Some(map) = cache().as_ref() {
         return map.contains_key(key);
     }
-    imp::stored_keys().iter().any(|k| k == key)
+    match imp::key_names() {
+        Some(names) => names.iter().any(|k| k == key),
+        None => get(key).is_some(),
+    }
 }
 
 pub fn get(key: &str) -> Option<String> {
     let mut cache = cache();
     if cache.is_none() {
-        if !imp::exists() {
-            return None;
-        }
-        *cache = Some(imp::read()?);
+        *cache = Some(if imp::exists() {
+            imp::read()?
+        } else {
+            BTreeMap::new()
+        });
     }
     cache.as_ref().and_then(|m| m.get(key).cloned())
 }
@@ -58,7 +65,7 @@ fn update(change: impl FnOnce(&mut BTreeMap<String, String>)) -> Result<()> {
     let mut map = match cache.take() {
         Some(map) => map,
         None if imp::exists() => {
-            imp::read().ok_or_else(|| anyhow::anyhow!("could not read worki's Keychain item"))?
+            imp::read().ok_or_else(|| anyhow::anyhow!("could not read worki's stored secrets"))?
         }
         None => BTreeMap::new(),
     };
@@ -105,16 +112,18 @@ mod imp {
     }
 
     /// Key names from the comment attribute (`icmt`).
-    pub fn stored_keys() -> Vec<String> {
-        attributes()
-            .and_then(|a| a.get("icmt").cloned())
-            .map(|c| {
-                c.lines()
-                    .map(str::to_owned)
-                    .filter(|l| !l.is_empty())
-                    .collect()
-            })
-            .unwrap_or_default()
+    pub fn key_names() -> Option<Vec<String>> {
+        Some(
+            attributes()
+                .and_then(|a| a.get("icmt").cloned())
+                .map(|c| {
+                    c.lines()
+                        .map(str::to_owned)
+                        .filter(|l| !l.is_empty())
+                        .collect()
+                })
+                .unwrap_or_default(),
+        )
     }
 
     pub fn read() -> Option<BTreeMap<String, String>> {
@@ -146,8 +155,37 @@ mod imp {
     }
 }
 
-#[cfg(all(debug_assertions, unix))]
-mod imp {
+/// Whether secrets are kept in the Secret Service, rather than in [`file`].
+#[cfg(all(unix, not(target_os = "macos")))]
+pub fn check() -> Option<crate::Check> {
+    let ok = imp::in_keyring();
+    Some(
+        crate::Check::new(
+            "vault",
+            ok,
+            "Secrets are in your keyring",
+            "Secrets are in a file only you can read",
+        )
+        .detail(if ok {
+            "worki keeps tokens and passwords in the Secret Service."
+        } else {
+            "No Secret Service answered (GNOME Keyring, KWallet or KeePassXC), so worki keeps \
+             tokens and passwords in a file in its data folder. Start one, and worki moves \
+             them there the next time a secret changes."
+        }),
+    )
+}
+
+#[cfg(not(all(unix, not(target_os = "macos"))))]
+pub fn check() -> Option<crate::Check> {
+    None
+}
+
+#[cfg(all(target_os = "macos", debug_assertions))]
+use file as imp;
+
+#[cfg(all(unix, any(debug_assertions, not(target_os = "macos"))))]
+mod file {
     use std::collections::BTreeMap;
     use std::fs;
     use std::io::Write;
@@ -160,12 +198,18 @@ mod imp {
         crate::data_dir().join("dev-secrets.json")
     }
 
+    #[cfg(not(target_os = "macos"))]
+    pub fn remove() {
+        fs::remove_file(path()).ok();
+    }
+
     pub fn exists() -> bool {
         path().exists()
     }
 
-    pub fn stored_keys() -> Vec<String> {
-        read().map(|m| m.into_keys().collect()).unwrap_or_default()
+    #[cfg(target_os = "macos")]
+    pub fn key_names() -> Option<Vec<String>> {
+        None
     }
 
     pub fn read() -> Option<BTreeMap<String, String>> {
@@ -216,23 +260,137 @@ mod imp {
     }
 }
 
-#[cfg(not(any(
-    all(debug_assertions, unix),
-    all(target_os = "macos", not(debug_assertions))
-)))]
+#[cfg(all(unix, not(target_os = "macos")))]
+mod keyring {
+    use std::collections::{BTreeMap, HashMap};
+
+    use anyhow::{anyhow, Result};
+    use dbus_secret_service::{EncryptionType, Item, SecretService};
+
+    pub const ITEM: (&str, &str) = ("application", "io.fibe.worki");
+
+    /// The Secret Service, waiting at most a minute for the user to unlock it.
+    pub fn service() -> Option<SecretService> {
+        SecretService::connect_with_max_prompt_timeout(EncryptionType::Dh, 60).ok()
+    }
+
+    fn item<'a>(service: &'a SecretService, attribute: (&str, &str)) -> Option<Item<'a>> {
+        let found = service.search_items(HashMap::from([attribute])).ok()?;
+        found.unlocked.into_iter().chain(found.locked).next()
+    }
+
+    pub fn has_item(service: &SecretService, attribute: (&str, &str)) -> bool {
+        item(service, attribute).is_some()
+    }
+
+    pub fn read(
+        service: &SecretService,
+        attribute: (&str, &str),
+    ) -> Option<BTreeMap<String, String>> {
+        let item = item(service, attribute)?;
+        item.ensure_unlocked().ok()?;
+        serde_json::from_slice(&item.get_secret().ok()?).ok()
+    }
+
+    pub fn write(
+        service: &SecretService,
+        attribute: (&str, &str),
+        map: &BTreeMap<String, String>,
+    ) -> Result<()> {
+        let collection = service
+            .get_default_collection()
+            .or_else(|_| service.create_collection("Login", "default"))
+            .map_err(|e| anyhow!("no default keyring: {e}"))?;
+        collection
+            .ensure_unlocked()
+            .map_err(|e| anyhow!("the keyring stayed locked: {e}"))?;
+        collection
+            .create_item(
+                "worki",
+                HashMap::from([attribute]),
+                &serde_json::to_vec(map)?,
+                true,
+                "application/json",
+            )
+            .map_err(|e| anyhow!("could not save to the keyring: {e}"))?;
+        Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        #[ignore = "needs a running, unlocked Secret Service"]
+        fn keeps_secrets_in_one_keyring_item() {
+            let service = service().expect("Secret Service");
+            let attribute = ("application", "io.fibe.worki.test");
+            let map = BTreeMap::from([("TOKEN".to_owned(), "s3cret".to_owned())]);
+            write(&service, attribute, &map).unwrap();
+            assert!(has_item(&service, attribute));
+            assert_eq!(read(&service, attribute), Some(map));
+            item(&service, attribute).unwrap().delete().unwrap();
+        }
+    }
+}
+
+/// The Secret Service when one answers, else [`file`]. Secrets left in the file move into the
+/// keyring with the next write.
+#[cfg(all(unix, not(target_os = "macos")))]
+mod imp {
+    use std::collections::BTreeMap;
+
+    use anyhow::Result;
+
+    use super::{file, keyring};
+
+    pub(super) fn in_keyring() -> bool {
+        !file::exists() && keyring::service().is_some()
+    }
+
+    pub fn exists() -> bool {
+        file::exists() || keyring::service().is_some_and(|s| keyring::has_item(&s, keyring::ITEM))
+    }
+
+    pub fn key_names() -> Option<Vec<String>> {
+        None
+    }
+
+    pub fn read() -> Option<BTreeMap<String, String>> {
+        if file::exists() {
+            return file::read();
+        }
+        keyring::read(&keyring::service()?, keyring::ITEM)
+    }
+
+    pub fn write(map: &BTreeMap<String, String>) -> Result<()> {
+        let saved = keyring::service()
+            .ok_or_else(|| anyhow::anyhow!("no Secret Service"))
+            .and_then(|s| keyring::write(&s, keyring::ITEM, map));
+        match saved {
+            Ok(()) => {
+                file::remove();
+                Ok(())
+            }
+            Err(_) => file::write(map),
+        }
+    }
+}
+
+#[cfg(not(unix))]
 mod imp {
     use std::collections::BTreeMap;
 
     pub fn exists() -> bool {
         false
     }
-    pub fn stored_keys() -> Vec<String> {
-        Vec::new()
+    pub fn key_names() -> Option<Vec<String>> {
+        Some(Vec::new())
     }
     pub fn read() -> Option<BTreeMap<String, String>> {
         None
     }
     pub fn write(_: &BTreeMap<String, String>) -> anyhow::Result<()> {
-        anyhow::bail!("the vault is macOS-only")
+        anyhow::bail!("the vault is not available on this platform")
     }
 }

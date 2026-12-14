@@ -10,7 +10,7 @@ use anyhow::{bail, Context, Result};
 
 use super::{admin_dir, worktree_admin_dir, write_private, MacUser};
 use crate::trace::Traced;
-use crate::{Check, Workspace};
+use crate::{Check, Fix, Workspace};
 
 const BWRAP: &str = "/usr/bin/bwrap";
 pub(super) const AGENT_SHELL: &str = "/bin/bash";
@@ -50,7 +50,7 @@ pub(super) fn run_admin(args: &[&str], _prompt: &str) -> Result<()> {
     match out.status.code() {
         Some(0) => Ok(()),
         Some(126) => bail!("Cancelled."),
-        _ => bail!("{}", String::from_utf8_lossy(&out.stderr).trim()),
+        _ => bail!("{}", crate::stderr_text(&out)),
     }
 }
 
@@ -74,8 +74,11 @@ pub(super) fn checks(backend: &MacUser) -> Vec<Check> {
         .detail(if sandbox {
             "Sessions run with your home hidden and git's pointer files read-only."
         } else {
-            "Install bubblewrap (bwrap). It needs unprivileged user namespaces; on Ubuntu, AppArmor must allow them for bwrap."
-        }),
+            "bwrap needs a user namespace. Set up installs an AppArmor profile that allows one \
+             where the system restricts them, as Ubuntu does. Install bubblewrap first if it's \
+             missing."
+        })
+        .fix_if_failed(Fix::Provision),
     ]
 }
 

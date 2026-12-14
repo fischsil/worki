@@ -49,14 +49,18 @@ fn err_chain(e: anyhow::Error) -> String {
     format!("{e:#}")
 }
 
+/// Runs blocking work off the async runtime, still reporting to the activity it belongs to.
+fn spawn_traced<T: Send + 'static>(
+    f: impl FnOnce() -> T + Send + 'static,
+) -> tauri::async_runtime::JoinHandle<T> {
+    tauri::async_runtime::spawn_blocking(worki_core::trace::carry(f))
+}
+
 /// Runs blocking work off the async runtime; errors keep their whole context chain.
 async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
 ) -> CmdResult<T> {
-    tauri::async_runtime::spawn_blocking(worki_core::trace::carry(f))
-        .await
-        .map_err(err)?
-        .map_err(err_chain)
+    spawn_traced(f).await.map_err(err)?.map_err(err_chain)
 }
 
 /// Opens the window at most of the screen's usable area, up to a size where more room stops
@@ -263,7 +267,6 @@ pub fn run() {
             sessions::detach_session,
             sessions::write_session,
             sessions::resize_session,
-            sessions::kill_session,
             sessions::dismiss_attention,
             sessions::close_session,
             sessions::reconnect_session,

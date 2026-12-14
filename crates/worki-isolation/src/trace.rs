@@ -71,9 +71,7 @@ fn redact(arg: &str) -> String {
     let secret = ["TOKEN", "KEY", "SECRET", "PASSWORD", "PASSWD", "CREDENTIAL"]
         .iter()
         .any(|word| upper.contains(word));
-    let plain_name =
-        !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_');
-    if secret && plain_name {
+    if secret && crate::valid_env_name(name) {
         format!("{name}=…")
     } else {
         arg.to_owned()
