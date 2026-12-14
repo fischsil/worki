@@ -32,6 +32,9 @@ Users want a work and a personal Claude subscription at the same time, real subs
 - Sign-ins run in throwaway containers with throwaway config folders. The identity is verified and
   rejected if it belongs to another organization or an already-added account. Lines containing
   tokens are never logged.
+- Off the Mac, sign-ins run on the host (`host_account_launch`) with the same folder variables:
+  the agents keep their login in a file there anyway, so no container is needed. The agent must
+  already be installed; worki never runs its installer in the user's own home.
 - On the Mac without containers: the user's own Keychain login, or the account's token if picked.
   Codex and agy on the Mac use the project's account, when it picks one, the same way as in
   containers: `grant_access` gives them their own folder (`add_linked_agent_homes`), seeded once

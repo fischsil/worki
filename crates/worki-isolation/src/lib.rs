@@ -24,7 +24,7 @@ pub use container::{
     Engine, CLAUDE_INSTALLER, DEFAULT_CONTAINER_IMAGE, LOGIN_FILE, SANDBOX_KIT,
 };
 pub use mac_user::{MacUser, AGENT_GROUP, DEFAULT_AGENT_USER};
-pub use none::{host_which, mac_agent_home, NoIsolation};
+pub use none::{host_which, mac_agent_home, user_shell, NoIsolation};
 pub use ssh::Ssh;
 
 /// A concrete isolation mechanism and its parameters. New mechanisms are new variants.
@@ -172,7 +172,12 @@ impl Isolation {
             Self::DockerSandbox { template } => {
                 template.as_deref().map_or(Ok(()), validate_image_ref)
             }
-            Self::Docker { image } | Self::Podman { image } | Self::AppleContainer { image } => {
+            Self::Docker { image } | Self::Podman { image } => validate_image_ref(image),
+            Self::AppleContainer { image } => {
+                anyhow::ensure!(
+                    cfg!(target_os = "macos"),
+                    "Apple containers are only available on macOS"
+                );
                 validate_image_ref(image)
             }
             Self::Ssh { .. } => self.ssh_target().unwrap_or_default().validate(),
@@ -908,18 +913,13 @@ pub(crate) fn run_with_stdin(cmd: &mut Command, stdin: Option<&[u8]>) -> anyhow:
 /// and leaving out macOS-only metadata the other side can't restore.
 pub(crate) fn pack_home_files(from_home: &Path, paths: &[PathBuf]) -> Command {
     let mut tar = Command::new("/usr/bin/tar");
-    tar.args([
-        "--no-acls",
-        "--no-xattrs",
-        "--no-mac-metadata",
-        "--no-fflags",
-        "-L",
-        "-cf",
-        "-",
-        "-C",
-    ])
-    .arg(from_home)
-    .args(paths);
+    tar.args(["--no-acls", "--no-xattrs"]);
+    if cfg!(target_os = "macos") {
+        tar.args(["--no-mac-metadata", "--no-fflags"]);
+    }
+    tar.args(["-h", "-cf", "-", "-C"])
+        .arg(from_home)
+        .args(paths);
     tar
 }
 
@@ -1030,6 +1030,16 @@ mod tests {
         for bad in ["", "-n", "a b", "x;rm", "a,b"] {
             assert!(user(bad).validate().is_err(), "{bad}");
         }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    #[test]
+    fn refuses_apple_containers() {
+        assert!(Isolation::AppleContainer {
+            image: "alpine:3".into()
+        }
+        .validate()
+        .is_err());
     }
 
     #[test]

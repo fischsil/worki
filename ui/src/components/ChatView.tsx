@@ -68,6 +68,7 @@ import {
 } from "../lib/api";
 import { type Chat, type ChatItem, useChat } from "../lib/chat";
 import { useDictation } from "../lib/dictation";
+import { hostIsMac } from "../lib/platform";
 import { keys, useAgentSettings } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { elapsed, useNow } from "../lib/time";
@@ -1013,20 +1014,22 @@ function Composer({
             >
               <Paperclip size={14} />
             </button>
-            <button
-              onClick={() => {
-                dictation.toggle();
-                input.current?.focus();
-              }}
-              title={dictation.listening ? "Stop dictating" : "Dictate"}
-              aria-pressed={dictation.listening}
-              className={clsx(
-                "flex size-7 shrink-0 items-center justify-center rounded-md",
-                dictation.listening ? "animate-pulse bg-red-500/15 text-red-500" : "text-muted hover:bg-hover hover:text-fg",
-              )}
-            >
-              <Mic size={14} />
-            </button>
+            {hostIsMac && (
+              <button
+                onClick={() => {
+                  dictation.toggle();
+                  input.current?.focus();
+                }}
+                title={dictation.listening ? "Stop dictating" : "Dictate"}
+                aria-pressed={dictation.listening}
+                className={clsx(
+                  "flex size-7 shrink-0 items-center justify-center rounded-md",
+                  dictation.listening ? "animate-pulse bg-red-500/15 text-red-500" : "text-muted hover:bg-hover hover:text-fg",
+                )}
+              >
+                <Mic size={14} />
+              </button>
+            )}
           </div>
           <Textarea
             ref={input}

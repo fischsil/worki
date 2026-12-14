@@ -12,8 +12,15 @@ Status: Accepted
   (`codesign`, `stapler`, `spctl`), writes `latest.json` for the updater, creates the GitHub
   release, and updates the Homebrew cask (`scripts/homebrew_cask.sh`) when the tap token is set.
 - Bundle id `io.fibe.worki`, macOS ≥ 13, hardened runtime.
-- **CI** (`ci.yml`, macOS): `pnpm build` (tsc + vite), `cargo fmt --check`,
+- **CI** (`ci.yml`, macOS and Linux): `pnpm build` (tsc + vite), `cargo fmt --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`.
+- **Linux** is a build target, not a release target yet. CI runs every check on macOS and Ubuntu
+  (one matrix job); on pushes to `main` Ubuntu also bundles a deb and an AppImage.
+  `src-tauri/tauri.linux.conf.json` turns off the transparent window and updater artifacts.
+  macOS-only features compile to stubs or `cfg` gates on Linux: dictation
+  (`dictation_unsupported.rs`, mic hidden), Apple containers (refused, hidden), the Keychain
+  vault (debug builds use the file vault; release builds have none), vibrancy and the macOS app
+  menu. The UI asks `ui/src/lib/platform.ts` whether it runs on a Mac.
 - Tests needing real engines or agent CLIs are `#[ignore]`
   (`cargo test -p worki-isolation --test containers -- --ignored`, `worki-pty/tests/*`).
 - `pages.yml` publishes `site/` with the screenshots.
@@ -24,3 +31,5 @@ Status: Accepted
 
 - Keep the three version fields equal to the tag.
 - Code must pass fmt, clippy with `-D warnings`, tests and typecheck before it's considered done.
+- Code must also compile and pass clippy on Linux: gate macOS-only APIs with
+  `cfg(target_os = "macos")` and keep a non-macOS path.

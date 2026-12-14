@@ -43,7 +43,14 @@ and Docker Sandboxes (`sbx`, microVMs). The sbx spike is recorded in
 - **Resources**: `--cpus`, `-m Ng`; project overrides global; Apple defaults to 4 GB.
 - **Image**: `worki-agent.Containerfile` (Alpine, git, gh, ripgrep, Claude binary verified against
   the release manifest's sha256), tagged `worki-agent:1`.
-- Throwaway sign-in containers are named `worki_account-<pid>-<n>` and removed on drop.
+- Throwaway sign-in containers are named `worki_account-<pid>-<n>` and removed on drop. Off the
+  Mac, sign-ins run on the host instead ([0012](0012-claude-accounts.md)).
+- **Linux**: agents still run as root inside, so file ownership on the host depends on the
+  engine. Rootless Docker and Podman (Podman's default) map container root to the user; Docker
+  running as root makes the agents' files root's, which the doctor's `rootless` check reports.
+  worki doesn't run containers as the user's UID, because the image, the agent installers and
+  `HOME` all assume root. Podman runs natively (no `podman machine`); Apple containers are
+  macOS-only.
 
 ## Don't break
 

@@ -359,7 +359,7 @@ pub fn purge_routes(dir: &Path, user: &str) -> Result<()> {
     purge(dir, user, false)
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod tests {
     use std::os::unix::fs::PermissionsExt;
 

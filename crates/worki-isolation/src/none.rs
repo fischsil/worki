@@ -27,11 +27,17 @@ pub fn host_which(command: &str) -> Option<String> {
 /// Runs agents as the human user, with no boundary at all.
 pub struct NoIsolation;
 
-fn user_shell() -> String {
+const DEFAULT_SHELL: &str = if cfg!(target_os = "macos") {
+    "/bin/zsh"
+} else {
+    "/bin/sh"
+};
+
+pub fn user_shell() -> String {
     std::env::var("SHELL")
         .ok()
         .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "/bin/zsh".into())
+        .unwrap_or_else(|| DEFAULT_SHELL.into())
 }
 
 pub(crate) fn shell_args(req: &LaunchRequest) -> Vec<String> {

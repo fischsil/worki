@@ -1,5 +1,5 @@
-//! Keeps the Mac from idle sleep while the user wants it and an agent session is open, through
-//! `caffeinate`, which also ends with worki.
+//! Keeps the computer from idle sleep while the user wants it and an agent session is open, through
+//! `caffeinate` on macOS or `systemd-inhibit` on Linux, which also end with worki.
 
 use std::collections::HashSet;
 use std::process::{Child, Command};
@@ -69,13 +69,34 @@ impl Inner {
             child.wait().ok();
         }
         if wanted {
-            self.caffeinate = Command::new("/usr/bin/caffeinate")
-                .args(["-i", "-w", &std::process::id().to_string()])
+            self.caffeinate = inhibitor()
                 .spawn()
-                .inspect_err(|e| tracing::warn!("couldn't start caffeinate: {e}"))
+                .inspect_err(|e| tracing::warn!("couldn't keep the computer awake: {e}"))
                 .ok();
         }
     }
+}
+
+#[cfg(target_os = "macos")]
+fn inhibitor() -> Command {
+    let mut command = Command::new("/usr/bin/caffeinate");
+    command.args(["-i", "-w", &std::process::id().to_string()]);
+    command
+}
+
+#[cfg(not(target_os = "macos"))]
+fn inhibitor() -> Command {
+    let mut command = Command::new("systemd-inhibit");
+    command.args([
+        "--what=idle:sleep",
+        "--who=worki",
+        "--why=An agent session is open",
+        "tail",
+        &format!("--pid={}", std::process::id()),
+        "-f",
+        "/dev/null",
+    ]);
+    command
 }
 
 #[tauri::command]
@@ -90,7 +111,7 @@ pub fn set_keep_awake(state: State<'_, AppState>, on: bool) -> CmdResult<()> {
     Ok(())
 }
 
-#[cfg(test)]
+#[cfg(all(test, target_os = "macos"))]
 mod tests {
     use super::*;
 

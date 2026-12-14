@@ -110,8 +110,7 @@ impl Host {
                     cmd.args(args).current_dir(dir);
                     return run(cmd).await;
                 }
-                let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/zsh".into());
-                let mut cmd = Command::new(shell);
+                let mut cmd = Command::new(worki_isolation::user_shell());
                 cmd.args(["-lc", script, "_"]).args(&full);
                 run(cmd).await
             }

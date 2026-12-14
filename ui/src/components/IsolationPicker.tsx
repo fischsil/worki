@@ -7,6 +7,7 @@ import {
   type Isolation,
   type ProjectIsolation,
 } from "../lib/api";
+import { hostIsMac } from "../lib/platform";
 import { useEnvironmentTemplates } from "../lib/queries";
 import { Field, Input, Select } from "./ui";
 
@@ -14,7 +15,7 @@ type Kind = ProjectIsolation["kind"];
 
 const options: { kind: Kind; label: string; hint: string }[] = [
   { kind: "inherit", label: "Default isolation", hint: "" },
-  { kind: "none", label: "This Mac, not isolated", hint: "Agents run as you, with full access to your account." },
+  { kind: "none", label: hostIsMac ? "This Mac, not isolated" : "This computer, not isolated", hint: "Agents run as you, with full access to your account." },
   {
     kind: "macUser",
     label: "User Isolation",
@@ -28,12 +29,16 @@ const options: { kind: Kind; label: string; hint: string }[] = [
   {
     kind: "docker",
     label: "Docker",
-    hint: "Each worktree gets its own Docker container. Needs Docker Desktop.",
+    hint: hostIsMac
+      ? "Each worktree gets its own Docker container. Needs Docker Desktop."
+      : "Each worktree gets its own Docker container. Needs Docker, best in rootless mode.",
   },
   {
     kind: "podman",
     label: "Podman",
-    hint: "Each worktree gets its own container in the Podman machine VM. Needs Podman.",
+    hint: hostIsMac
+      ? "Each worktree gets its own container in the Podman machine VM. Needs Podman."
+      : "Each worktree gets its own Podman container. Needs Podman.",
   },
   {
     kind: "appleContainer",
@@ -58,7 +63,10 @@ export function IsolationPicker<T extends ProjectIsolation>({
   /** What "inherit" means here: the global default (projects) or the project default (worktrees). */
   inheritName?: string;
 }) {
-  const visible = options.filter((o) => allowInherit || o.kind !== "inherit");
+  const visible = options.filter(
+    (o) =>
+      (allowInherit || o.kind !== "inherit") && (hostIsMac || o.kind !== "appleContainer" || o.kind === value.kind),
+  );
   const current = visible.find((o) => o.kind === value.kind);
 
   function pick(kind: Kind) {
