@@ -1,4 +1,4 @@
-# 0003 — User Isolation (hidden macOS user + ACLs)
+# 0003 — User Isolation (agent user + ACLs; bubblewrap on Linux)
 
 Status: Accepted
 
@@ -34,6 +34,36 @@ later run as the human.
   hooks under a writable checkout the way mounts can.
 - "Use my installation": `share_host_executable` grants read-only on the install dir and symlinks
   the binary into the agent's `~/.local/bin`.
+
+## Linux
+
+The same backend (`MacUser`, `Isolation::MacUser`, serde tag `macUser`) runs on Linux. ACLs go
+through one interface, `acl::Acl`, implemented with `chmod +a` (`acl/macos.rs`) and with
+`setfacl` (`acl/linux.rs`); the rest of the platform differences live in `mac_user/macos.rs` and
+`mac_user/linux.rs`, so `MacUser` itself has no `cfg`.
+
+- **Setup**: `worki-admin-linux.sh`, run with `pkexec`. A system user in `_worki_agents`, home
+  `/var/lib/worki-agents/<user>` (0700), shell `/bin/bash`, GECOS `worki agent`; the same sudoers
+  rule. Removal (`userdel --remove`) needs no Terminal. The profile hook goes into `.profile`.
+- **Why a sandbox**: on Linux, write access to a folder lets a user delete or rename any file in
+  it, whatever that file's ACL says. The agent must write the worktree and its admin folder, so
+  ACLs alone can't protect the pointer files. Reproduced: an agent rewriting
+  `.git/worktrees/<name>/commondir` made the human's plain `git status` run its `core.fsmonitor`.
+  The sticky bit (breaks git's lock-and-rename of `index`/`HEAD`) and `chattr +i` (root per
+  worktree) don't fit.
+- **Launch**: `sudo … -- /usr/bin/bwrap --dev-bind / / --tmpfs $HOME --bind <.git> --bind <wt>
+  --ro-bind <pointer files and .git/config> [--ro-bind-try <shared installs>] --chdir <cwd> --
+  /bin/bash -l…` (`mac_user/linux.rs`). Read-only bind mounts can't be written, renamed or deleted.
+  The tmpfs hides your home except what is bound back in, which replaces the macOS sibling-deny
+  entries (POSIX ACLs have no deny entries and no inherit-only defaults). Shared installs are
+  recorded in `<data>/user-isolation/<user>.shared`. `continue_command` is built from `Backend::launch`, so it uses the same sandbox.
+- **ACLs** (`setfacl -P`, never following symlinks): `u:agent:--x` on every folder of yours on the
+  way to the targets (a named entry wins over "other", so they can't be listed); `rX`/`rwX` plus
+  default entries on granted trees; no default entries on route folders.
+- Needs `sudo`, `setfacl` (acl package) and `bwrap` with unprivileged user namespaces; the doctor
+  checks the last two. Repositories outside your home are protected only by their own modes.
+- The ACL mask clamps named entries: a file created with mode 0600 is unreadable for the other
+  side until `GrantAccess` runs again.
 
 ## Consequences
 

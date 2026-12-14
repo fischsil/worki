@@ -4,6 +4,9 @@ import { LoaderCircle, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { accountsOf, api, errorMessage, type Isolation, type LocalIsolation, isContainer } from "../lib/api";
+import { hostIsMac } from "../lib/platform";
+
+const REMOVING = hostIsMac ? "Waiting for Terminal…" : "Removing…";
 import { keys, useAgentSettings, useDoctor, useIsolationSettings, useUpdateIsolationSettings } from "../lib/queries";
 import { AgentsPanel } from "./AgentsPanel";
 import { DoctorPanel } from "./DoctorPanel";
@@ -67,7 +70,7 @@ export function IsolationDialog({ current, onClose }: { current: Isolation; onCl
         userExists && (
           <Button variant="ghost" className="mr-auto text-removed" onClick={removeUser} disabled={removing}>
             {removing ? <LoaderCircle size={13} className="animate-spin" /> : <Trash2 size={13} />}
-            {removing ? "Waiting for Terminal…" : "Remove user…"}
+            {removing ? REMOVING : "Remove user…"}
           </Button>
         )
       }

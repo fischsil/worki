@@ -2,26 +2,33 @@ use crate::trace::Traced;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
-use std::time::{Duration, Instant};
 
 use anyhow::{bail, Context, Result};
 
+use crate::acl::{Access, Acl, ACL};
 use crate::none::shell_args;
-use crate::ssh::shell_quote;
 use crate::{
-    acl, canonical, check_output, command_path, current_user, ensure_relative, ensure_valid_env,
+    canonical, check_output, command_path, current_user, ensure_relative, ensure_valid_env,
     file_contents, home_path, pack_home_files, run_with_stdin, vault, Backend, Capabilities, Check,
     Fix, Isolation, Launch, LaunchRequest, Workspace, READ_FILE_SCRIPT, WRITE_FILE_SCRIPT,
 };
 
+#[cfg(not(target_os = "macos"))]
+mod linux;
+#[cfg(target_os = "macos")]
+mod macos;
+#[cfg(not(target_os = "macos"))]
+use linux as platform;
+#[cfg(target_os = "macos")]
+use macos as platform;
+use platform::{run_admin, AGENT_SHELL, PROFILE_FILE};
+
 pub const DEFAULT_AGENT_USER: &str = "_worki";
 pub const AGENT_GROUP: &str = "_worki_agents";
 
-const AGENT_SHELL: &str = "/bin/zsh";
 const SYSTEM_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
-const ADMIN_SCRIPT: &str = include_str!("worki-admin.sh");
 
-/// Sourced from the agent's `~/.zprofile`; rewritten by every `prepare`, so it can evolve.
+/// Sourced from the agent's [`PROFILE_FILE`]; rewritten by every `prepare`, so it can evolve.
 const AGENT_PROFILE: &str = r#"# Managed by worki; rewritten on setup.
 if [ -x /opt/homebrew/bin/brew ]; then eval "$(/opt/homebrew/bin/brew shellenv)"; fi
 if [ -x /usr/local/bin/brew ]; then eval "$(/usr/local/bin/brew shellenv)"; fi
@@ -99,16 +106,6 @@ impl MacUser {
         format!("keychain:{}", self.user)
     }
 
-    /// Earlier versions granted the whole repository and worktree folder recursively.
-    fn revoke_legacy_grants(&self, ws: &Workspace) -> Result<()> {
-        for path in [&ws.repo, &ws.worktree_root] {
-            if path.exists() && acl::has_full(path, &self.user)? {
-                acl::revoke_tree(path, &self.user, acl::FULL_ACCESS)?;
-            }
-        }
-        Ok(())
-    }
-
     fn can_read(&self, path: &Path) -> bool {
         self.sudo_ok(&["/bin/test", "-r", &path.to_string_lossy()])
     }
@@ -130,66 +127,6 @@ impl MacUser {
     }
 }
 
-/// macOS refuses deleting accounts when the request comes from an app without Full Disk
-/// Access (dev builds never keep it), even as root, while the same command run from Terminal
-/// works. So the deletion is handed to Terminal: a `.command` script runs the admin script with
-/// `sudo` (the user types their password there), and worki waits until the account is gone.
-fn remove_account_in_terminal(
-    user: &str,
-    timeout: Duration,
-    exists: impl Fn() -> bool,
-) -> Result<()> {
-    let dir = admin_dir()?;
-    let script = write_private(&dir.join("worki-admin.sh"), ADMIN_SCRIPT)?;
-    let command_file = write_private(
-        &dir.join(format!("remove-{user}.command")),
-        &removal_command_script(&script, user),
-    )?;
-
-    let opened = Command::new("/usr/bin/open")
-        .args(["-a", "Terminal"])
-        .arg(&command_file)
-        .traced()
-        .status()?;
-    if !opened.success() {
-        bail!("could not open Terminal; run `sudo sysadminctl -deleteUser {user}` there yourself");
-    }
-    if !wait_while(exists, timeout, Duration::from_secs(1)) {
-        bail!("the account {user} still exists; finish the removal in the Terminal window worki opened");
-    }
-    Ok(())
-}
-
-/// Polls until `condition` is false; returns whether that happened before `timeout`.
-fn wait_while(condition: impl Fn() -> bool, timeout: Duration, every: Duration) -> bool {
-    let deadline = Instant::now() + timeout;
-    while condition() {
-        if Instant::now() > deadline {
-            return false;
-        }
-        std::thread::sleep(every);
-    }
-    true
-}
-
-fn removal_command_script(admin_script: &Path, user: &str) -> String {
-    let admin = shell_quote(&admin_script.to_string_lossy());
-    let quoted_user = shell_quote(user);
-    format!(
-        r#"#!/bin/sh
-clear
-echo "worki: removing the agent user {user}."
-echo "macOS only allows deleting accounts from Terminal, so enter your password here."
-echo
-sudo /bin/sh {admin} remove {quoted_user}
-status=$?
-rm -f {admin} "$0"
-echo
-if [ "$status" -eq 0 ]; then echo "Done. You can close this window."; else echo "Removal failed (exit $status)."; fi
-"#
-    )
-}
-
 fn admin_dir() -> Result<PathBuf> {
     let dir = std::env::temp_dir().join(format!("worki-admin-{}", current_user()));
     std::fs::create_dir_all(&dir)?;
@@ -204,38 +141,6 @@ fn write_private(path: &Path, contents: &str) -> Result<PathBuf> {
     Ok(path.to_path_buf())
 }
 
-/// Runs the bundled admin script as root through the system authentication dialog.
-fn run_admin(args: &[&str], prompt: &str) -> Result<()> {
-    let script = write_private(&admin_dir()?.join("worki-admin.sh"), ADMIN_SCRIPT)?;
-    let mut command = format!(
-        "\"/bin/sh \" & quoted form of {}",
-        applescript_string(&script.to_string_lossy())
-    );
-    for arg in args {
-        command.push_str(&format!(
-            " & \" \" & quoted form of {}",
-            applescript_string(arg)
-        ));
-    }
-    let apple = format!(
-        "do shell script {command} with administrator privileges with prompt {}",
-        applescript_string(prompt)
-    );
-    let out = Command::new("/usr/bin/osascript")
-        .args(["-e", &apple])
-        .traced()
-        .output()?;
-    std::fs::remove_file(&script).ok();
-    if !out.status.success() {
-        let err = String::from_utf8_lossy(&out.stderr);
-        if err.contains("-128") {
-            bail!("Cancelled.");
-        }
-        bail!("{}", err.trim());
-    }
-    Ok(())
-}
-
 /// The `.git/worktrees/<name>` folder a linked worktree's `.git` file points to.
 fn worktree_admin_dir(worktree: &Path) -> Result<PathBuf> {
     let gitfile = std::fs::read_to_string(worktree.join(".git"))
@@ -245,10 +150,6 @@ fn worktree_admin_dir(worktree: &Path) -> Result<PathBuf> {
         .map(str::trim)
         .with_context(|| format!("unexpected .git file in {}", worktree.display()))?;
     canonical(&worktree.join(dir))
-}
-
-fn applescript_string(s: &str) -> String {
-    format!("\"{}\"", s.replace('\\', "\\\\").replace('"', "\\\""))
 }
 
 impl Backend for MacUser {
@@ -269,6 +170,7 @@ impl Backend for MacUser {
             args.push(format!("--preserve-env={}", names.join(",")));
         }
         args.push("--".into());
+        args.extend(platform::sandbox(&self.user, &req.cwd));
         args.push(AGENT_SHELL.into());
         args.extend(shell_args(req));
 
@@ -292,7 +194,7 @@ impl Backend for MacUser {
         if !git_dir.is_dir() {
             bail!("{} has no .git folder", ws.repo.display());
         }
-        self.revoke_legacy_grants(ws)?;
+        platform::revoke_legacy_grants(&self.user, ws)?;
 
         let linked = match &ws.worktree {
             Some(worktree) => {
@@ -304,25 +206,23 @@ impl Backend for MacUser {
         };
         let mut targets = vec![git_dir.clone()];
         targets.extend(linked.as_ref().map(|(worktree, _)| worktree.clone()));
-        acl::confine(&targets, user)?;
+        ACL.confine(&targets, user)?;
 
-        acl::grant_tree(&git_dir, user, acl::READ_ONLY)?;
+        ACL.grant_tree(&git_dir, &[user], Access::ReadOnly)?;
         for sub in ["objects", "refs", "logs"] {
             let dir = git_dir.join(sub);
             std::fs::create_dir_all(&dir)?;
-            acl::grant_tree(&dir, user, acl::FULL_ACCESS)?;
-            acl::grant_tree(&dir, &self.human, acl::FULL_ACCESS)?;
+            ACL.grant_tree(&dir, &[user, &self.human], Access::Full)?;
         }
         let fetch_head = git_dir.join("FETCH_HEAD");
         if !fetch_head.exists() {
             std::fs::write(&fetch_head, "")?;
         }
-        acl::grant_file(&fetch_head, user, acl::READ_WRITE_FILE)?;
+        ACL.grant_file(&fetch_head, user, Access::ReadWriteFile)?;
 
         if let Some((worktree, admin)) = linked {
             for dir in [&worktree, &admin] {
-                acl::grant_tree(dir, user, acl::FULL_ACCESS)?;
-                acl::grant_tree(dir, &self.human, acl::FULL_ACCESS)?;
+                ACL.grant_tree(dir, &[user, &self.human], Access::Full)?;
             }
             // These files tell git where the repository lives; rewriting them could point your
             // own git at config the agent controls.
@@ -332,7 +232,7 @@ impl Backend for MacUser {
                 admin.join("commondir"),
             ] {
                 if pointer.exists() {
-                    acl::deny_modify(&pointer, user)?;
+                    ACL.deny_modify(&pointer, user)?;
                 }
             }
         }
@@ -361,11 +261,11 @@ impl Backend for MacUser {
         }
         self.write_home_file(Path::new(".worki/profile.sh"), AGENT_PROFILE.as_bytes())?;
         let out = self.sh(
-            r#"touch .zprofile && { grep -qF "$1" .zprofile || printf '\n%s\n' "$1" >> .zprofile; }"#,
-            &[SOURCE_PROFILE],
+            r#"touch "$2" && { grep -qF "$1" "$2" || printf '\n%s\n' "$1" >> "$2"; }"#,
+            &[SOURCE_PROFILE, PROFILE_FILE],
             None,
         )?;
-        check_output(out, "updating .zprofile").map(drop)
+        check_output(out, &format!("updating {PROFILE_FILE}")).map(drop)
     }
 
     fn provision(&self) -> Result<()> {
@@ -382,22 +282,22 @@ impl Backend for MacUser {
             return vault::delete(&self.vault_key());
         }
         if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
-            acl::purge_routes(&home, &self.user)?;
+            ACL.purge_routes(&home, &self.user)?;
         }
         for ws in workspaces {
             for path in [ws.repo.join(".git"), ws.worktree_root.clone()] {
                 if path.exists() {
-                    acl::purge(&path, &self.user, true)?;
+                    ACL.purge(&path, &self.user, true)?;
                 }
             }
             for dir in ws.repo.ancestors().chain(ws.worktree_root.ancestors()) {
                 if dir.exists() {
-                    acl::purge_routes(dir, &self.user)?;
+                    ACL.purge_routes(dir, &self.user)?;
                 }
             }
         }
         vault::delete(&self.vault_key())?;
-        remove_account_in_terminal(&self.user, Duration::from_secs(600), || self.user_exists())
+        platform::remove_account(&self.user, || self.user_exists())
     }
 
     fn capabilities(&self) -> Capabilities {
@@ -415,8 +315,8 @@ impl Backend for MacUser {
         }
         for dir in [&ws.repo, &ws.worktree_root] {
             if dir.exists() {
-                acl::purge_routes(dir, &self.user)?;
-                acl::purge(dir, &self.user, false)?;
+                ACL.purge_routes(dir, &self.user)?;
+                ACL.purge(dir, &self.user, false)?;
             }
         }
         Ok(())
@@ -463,8 +363,9 @@ impl Backend for MacUser {
             .parent()
             .context("executable has no parent folder")?
             .to_path_buf();
-        acl::confine(&[host_path.to_path_buf(), install_dir.clone()], &self.user)?;
-        acl::grant_tree(&install_dir, &self.user, acl::READ_ONLY)?;
+        ACL.confine(&[host_path.to_path_buf(), install_dir.clone()], &self.user)?;
+        ACL.grant_tree(&install_dir, &[&self.user], Access::ReadOnly)?;
+        platform::shared_install(&self.user, &[host_path.to_path_buf(), install_dir])?;
         let out = self.sh(
             r#"mkdir -p .local/bin && ln -sfn "$1" ".local/bin/$2""#,
             &[&host_path.to_string_lossy(), name],
@@ -582,6 +483,7 @@ impl Backend for MacUser {
             )
             .fix_if_failed(Fix::Prepare),
         );
+        checks.extend(platform::checks(self));
 
         if let Some(ws) = ws {
             let objects = ws.repo.join(".git/objects");
@@ -657,42 +559,6 @@ mod tests {
     }
 
     #[test]
-    fn launches_through_sudo_without_values_in_argv() {
-        let req = LaunchRequest {
-            cwd: "/w".into(),
-            command: Some("exec claude".into()),
-            interactive: true,
-            stdin: false,
-            env: vec![
-                ("TERM".into(), "xterm-256color".into()),
-                ("SECRET_TOKEN".into(), "s3cr3t".into()),
-            ],
-            session: None,
-        };
-        let l = backend().launch(&req).unwrap();
-        assert_eq!(l.program, "/usr/bin/sudo");
-        assert_eq!(
-            l.args,
-            [
-                "-n",
-                "-u",
-                "_worki_test_no_such_user",
-                "-H",
-                "--preserve-env=TERM,SECRET_TOKEN",
-                "--",
-                "/bin/zsh",
-                "-l",
-                "-i",
-                "-c",
-                "exec claude"
-            ]
-        );
-        assert!(l.clear_env);
-        assert!(!l.args.iter().any(|a| a.contains("s3cr3t")));
-        assert!(l.env.contains(&("SECRET_TOKEN".into(), "s3cr3t".into())));
-    }
-
-    #[test]
     fn rejects_env_names_that_could_smuggle_options() {
         let req = LaunchRequest {
             cwd: "/w".into(),
@@ -703,46 +569,5 @@ mod tests {
             session: None,
         };
         assert!(backend().launch(&req).is_err());
-    }
-
-    #[test]
-    fn removal_script_quotes_paths_and_cleans_up() {
-        let script = removal_command_script(Path::new("/tmp/it's here/worki-admin.sh"), "_worki");
-        assert!(script.contains(r"sudo /bin/sh '/tmp/it'\''s here/worki-admin.sh' remove '_worki'"));
-        assert!(script.contains(r#"rm -f '/tmp/it'\''s here/worki-admin.sh' "$0""#));
-        let path = std::env::temp_dir().join("worki-removal-syntax.sh");
-        std::fs::write(&path, &script).unwrap();
-        assert!(Command::new("/bin/sh")
-            .arg("-n")
-            .arg(&path)
-            .status()
-            .unwrap()
-            .success());
-        std::fs::remove_file(path).ok();
-    }
-
-    #[test]
-    fn waits_until_account_is_gone_or_times_out() {
-        let calls = std::cell::Cell::new(0);
-        let exists_twice = || {
-            calls.set(calls.get() + 1);
-            calls.get() < 3
-        };
-        assert!(wait_while(
-            exists_twice,
-            Duration::from_secs(5),
-            Duration::from_millis(1)
-        ));
-        assert_eq!(calls.get(), 3);
-        assert!(!wait_while(
-            || true,
-            Duration::from_millis(20),
-            Duration::from_millis(5)
-        ));
-    }
-
-    #[test]
-    fn quotes_applescript_strings() {
-        assert_eq!(applescript_string(r#"a"b\c"#), r#""a\"b\\c""#);
     }
 }

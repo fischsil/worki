@@ -1,4 +1,4 @@
-//! macOS ACL helpers. Access is granted per path, and everything next to the path is explicitly
+//! macOS ACLs (`chmod +a`). Access is granted per path, and everything next to the path is explicitly
 //! denied from the first folder others couldn't enter (or, where every folder is open, among
 //! your own folders), so granting a path never exposes its siblings.
 
@@ -10,17 +10,19 @@ use std::process::Command;
 
 use anyhow::{bail, Context, Result};
 
+use super::{current_uid, route_start, Access, Acl};
+
 /// Full read/write access, inherited by everything created below a directory later.
-pub const FULL_ACCESS: &str =
+const FULL_ACCESS: &str =
     "allow list,add_file,search,delete,add_subdirectory,delete_child,readattr,writeattr,\
 readextattr,writeextattr,readsecurity,read,write,append,execute,file_inherit,directory_inherit";
 
 /// Read and execute only, inherited the same way.
-pub const READ_ONLY: &str =
+const READ_ONLY: &str =
     "allow list,search,readattr,readextattr,readsecurity,read,execute,file_inherit,directory_inherit";
 
 /// Read and write for a single file, no inheritance.
-pub const READ_WRITE_FILE: &str =
+const READ_WRITE_FILE: &str =
     "allow read,write,append,readattr,writeattr,readextattr,writeextattr,readsecurity";
 
 /// Lets a path be traversed without listing it.
@@ -93,7 +95,7 @@ fn has(path: &Path, user: &str, pred: impl Fn(&str) -> bool) -> Result<bool> {
 }
 
 /// Whether `user` has an explicit full-access entry on `path`.
-pub fn has_full(path: &Path, user: &str) -> Result<bool> {
+fn has_full(path: &Path, user: &str) -> Result<bool> {
     has(path, user, |l| {
         l.contains(" allow ") && l.contains("add_subdirectory") && !l.contains("inherited")
     })
@@ -148,7 +150,7 @@ fn same_rights(line: &str, access: &str) -> bool {
 
 /// Grants `user` `access` on `path` and everything below it. Skipped when the top already has
 /// that explicit entry, since `chmod -R` over a large tree is slow.
-pub fn grant_tree(path: &Path, user: &str, access: &str) -> Result<()> {
+fn grant_tree(path: &Path, user: &str, access: &str) -> Result<()> {
     if has(path, user, |l| {
         !l.contains("inherited") && same_rights(l, access)
     })? {
@@ -160,36 +162,18 @@ pub fn grant_tree(path: &Path, user: &str, access: &str) -> Result<()> {
     Ok(())
 }
 
-pub fn grant_file(path: &Path, user: &str, access: &str) -> Result<()> {
+fn grant_file(path: &Path, user: &str, access: &str) -> Result<()> {
     add(path, user, access)
 }
 
-pub fn deny_modify(path: &Path, user: &str) -> Result<()> {
+fn deny_modify(path: &Path, user: &str) -> Result<()> {
     add(path, user, DENY_MODIFY)
 }
 
 /// Removes every entry for `user` with exactly `access` below `path`, including inherited copies.
-pub fn revoke_tree(path: &Path, user: &str, access: &str) -> Result<()> {
+fn revoke_tree(path: &Path, user: &str, access: &str) -> Result<()> {
     chmod(&["-R", "-a", &entry(user, access)], &[path])?;
     Ok(())
-}
-
-fn others_can_enter(path: &Path) -> Result<bool> {
-    Ok(std::fs::metadata(path)
-        .with_context(|| format!("stat {}", path.display()))?
-        .mode()
-        & 0o001
-        != 0)
-}
-
-fn current_uid() -> u32 {
-    Command::new("/usr/bin/id")
-        .arg("-u")
-        .traced()
-        .output()
-        .ok()
-        .and_then(|o| String::from_utf8_lossy(&o.stdout).trim().parse().ok())
-        .unwrap_or(u32::MAX)
 }
 
 /// Makes each target reachable for `user` and nothing else.
@@ -202,31 +186,8 @@ fn current_uid() -> u32 {
 /// When every ancestor is open to others (a 755 home, `/Users/Shared`, most external drives),
 /// the same starts at the first ancestor you own, else at the target's parent, but only your
 /// own folders and entries get entries: other people's can't be changed by you.
-pub fn confine(targets: &[PathBuf], user: &str) -> Result<()> {
+fn confine(targets: &[PathBuf], user: &str) -> Result<()> {
     confine_below(targets, user, Path::new("/"))
-}
-
-/// Where a target's route starts in `chain` (its ancestors from the top), and whether the folders
-/// there are open to others.
-struct RouteStart {
-    index: usize,
-    open: bool,
-}
-
-fn route_start(chain: &[&Path], owned: impl Fn(&Path) -> bool) -> Result<Option<RouteStart>> {
-    if chain.is_empty() {
-        return Ok(None);
-    }
-    for (index, dir) in chain.iter().enumerate() {
-        if !others_can_enter(dir)? {
-            return Ok(Some(RouteStart { index, open: false }));
-        }
-    }
-    let index = chain
-        .iter()
-        .position(|d| owned(d))
-        .unwrap_or(chain.len() - 1);
-    Ok(Some(RouteStart { index, open: true }))
 }
 
 fn confine_below(targets: &[PathBuf], user: &str, floor: &Path) -> Result<()> {
@@ -241,7 +202,7 @@ fn confine_below(targets: &[PathBuf], user: &str, floor: &Path) -> Result<()> {
             .filter(|a| a.starts_with(floor))
             .collect();
         chain.reverse();
-        let Some(RouteStart { index: start, open }) = route_start(&chain, owned)? else {
+        let Some((start, open)) = route_start(&chain, owned)? else {
             continue;
         };
         let may_change = |p: &Path| !open || owned(p);
@@ -320,7 +281,7 @@ fn all_entry_kinds() -> Vec<String> {
 }
 
 /// Removes all of worki's entries for `user` from `path` and, if `recursive`, below it.
-pub fn purge(path: &Path, user: &str, recursive: bool) -> Result<()> {
+fn purge(path: &Path, user: &str, recursive: bool) -> Result<()> {
     let flags = if recursive { "-R" } else { "-h" };
     for kind in all_entry_kinds() {
         chmod(&[flags, "-a", &entry(user, &kind)], &[path])?;
@@ -330,7 +291,7 @@ pub fn purge(path: &Path, user: &str, recursive: bool) -> Result<()> {
 
 /// Follows the traverse-only routes from `dir` and removes every entry for `user` on them, on
 /// the entries next to them, and inside granted trees.
-pub fn purge_routes(dir: &Path, user: &str) -> Result<()> {
+fn purge_routes(dir: &Path, user: &str) -> Result<()> {
     if !has(dir, user, |_| true)? {
         return Ok(());
     }
@@ -359,7 +320,52 @@ pub fn purge_routes(dir: &Path, user: &str) -> Result<()> {
     purge(dir, user, false)
 }
 
-#[cfg(all(test, target_os = "macos"))]
+pub struct MacAcl;
+
+fn rights(access: Access) -> &'static str {
+    match access {
+        Access::Full => FULL_ACCESS,
+        Access::ReadOnly => READ_ONLY,
+        Access::ReadWriteFile => READ_WRITE_FILE,
+    }
+}
+
+impl MacAcl {
+    /// Whether `user` has an explicit full-access entry on `path`.
+    pub fn has_full(&self, path: &Path, user: &str) -> Result<bool> {
+        has_full(path, user)
+    }
+
+    /// Removes the `access` entries [`Acl::grant_tree`] added below `path`.
+    pub fn revoke_tree(&self, path: &Path, user: &str, access: Access) -> Result<()> {
+        revoke_tree(path, user, rights(access))
+    }
+}
+
+impl Acl for MacAcl {
+    fn grant_tree(&self, path: &Path, users: &[&str], access: Access) -> Result<()> {
+        users
+            .iter()
+            .try_for_each(|user| grant_tree(path, user, rights(access)))
+    }
+    fn grant_file(&self, path: &Path, user: &str, access: Access) -> Result<()> {
+        grant_file(path, user, rights(access))
+    }
+    fn deny_modify(&self, path: &Path, user: &str) -> Result<()> {
+        deny_modify(path, user)
+    }
+    fn confine(&self, targets: &[PathBuf], user: &str) -> Result<()> {
+        confine(targets, user)
+    }
+    fn purge(&self, path: &Path, user: &str, recursive: bool) -> Result<()> {
+        purge(path, user, recursive)
+    }
+    fn purge_routes(&self, dir: &Path, user: &str) -> Result<()> {
+        purge_routes(dir, user)
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use std::os::unix::fs::PermissionsExt;
 

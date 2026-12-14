@@ -188,11 +188,24 @@ pub fn continue_command(
     let in_dir = format!("cd {dir} && {claude}");
     match isolation {
         Isolation::None => in_dir,
-        Isolation::MacUser { user } => format!(
-            "sudo -u {} -H /bin/zsh -lc {}",
-            shell_quote(user),
-            shell_quote(&in_dir)
-        ),
+        Isolation::MacUser { .. } => {
+            let req = LaunchRequest {
+                cwd: worktree.to_path_buf(),
+                command: Some(in_dir.clone()),
+                interactive: true,
+                stdin: false,
+                env: vec![],
+                session: None,
+            };
+            match isolation.backend().launch(&req) {
+                Ok(l) => std::iter::once(l.program)
+                    .chain(l.args)
+                    .map(|a| shell_quote(&a))
+                    .collect::<Vec<_>>()
+                    .join(" "),
+                Err(e) => format!("echo {} >&2; false", shell_quote(&e.to_string())),
+            }
+        }
         Isolation::DockerSandbox { .. }
         | Isolation::Docker { .. }
         | Isolation::Podman { .. }
@@ -987,17 +1000,16 @@ mod tests {
             continue_command(&Isolation::None, wt, ChatAgent::Claude, "abc"),
             in_dir
         );
-        assert_eq!(
-            continue_command(
-                &Isolation::MacUser {
-                    user: "_worki".into()
-                },
-                wt,
-                ChatAgent::Claude,
-                "abc"
-            ),
-            format!("sudo -u '_worki' -H /bin/zsh -lc {}", shell_quote(in_dir))
+        let as_agent = continue_command(
+            &Isolation::MacUser {
+                user: "_worki".into(),
+            },
+            wt,
+            ChatAgent::Claude,
+            "abc",
         );
+        assert!(as_agent.starts_with("'/usr/bin/sudo' '-n' '-u' '_worki' '-H' '--' "));
+        assert!(as_agent.ends_with(&format!("'-l' '-i' '-c' {}", shell_quote(in_dir))));
         let sbx = continue_command(
             &Isolation::DockerSandbox { template: None },
             wt,

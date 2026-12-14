@@ -15,7 +15,8 @@ Status: Accepted
 - **CI** (`ci.yml`, macOS and Linux): `pnpm build` (tsc + vite), `cargo fmt --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`.
 - **Linux** is a build target, not a release target yet. CI runs every check on macOS and Ubuntu
-  (one matrix job); on pushes to `main` Ubuntu also bundles a deb and an AppImage.
+  (one matrix job); on pushes to `main` Ubuntu also bundles a deb, in its own target folder so
+  the release build stays out of the test cache.
   `src-tauri/tauri.linux.conf.json` turns off the transparent window and updater artifacts.
   macOS-only features compile to stubs or `cfg` gates on Linux: dictation
   (`dictation_unsupported.rs`, mic hidden), Apple containers (refused, hidden), the Keychain

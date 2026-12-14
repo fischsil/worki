@@ -14,7 +14,7 @@ under a "Changed" heading, or add a new ADR and mark the old one superseded.
 |---|---|---|
 | [0001](0001-crate-layering.md) | Crate layering and service facade | Domain logic in `worki-core`, no Tauri there; `ProjectService` is the only entry point |
 | [0002](0002-pluggable-isolation-backends.md) | Pluggable isolation backends | Every process an agent runs goes through `Backend::launch`; callers never special-case a mechanism |
-| [0003](0003-user-isolation.md) | User Isolation (hidden macOS user + ACLs) | Group-based sudoers, own primary group, never the main checkout |
+| [0003](0003-user-isolation.md) | User Isolation (agent user + ACLs; bubblewrap on Linux) | Group-based sudoers, own primary group, never the main checkout; pointer files read-only |
 | [0004](0004-container-isolation.md) | Container isolation (Docker, Podman, Apple, sbx) | Same-path mounts, `.git` config/hooks/pointers read-only, only `worki-*` touched |
 | [0005](0005-secrets.md) | Secrets | One Keychain vault item, scoped keys, values never in argv |
 | [0006](0006-git-and-github-via-cli.md) | Git and GitHub via CLI | All git through `Host`; `gh` for GitHub; push only with lease |

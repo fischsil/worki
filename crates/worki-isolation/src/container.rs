@@ -32,6 +32,8 @@ const AGENT_CONTAINERFILE: &str = include_str!("worki-agent.Containerfile");
 /// Environments worki creates; anything else belongs to the user and is never touched.
 const NAME_PREFIX: &str = "worki-";
 
+const MACOS: bool = cfg!(target_os = "macos");
+
 /// Writes a command's stdin, e.g. a tar stream.
 type Feed = Box<dyn FnOnce(&mut std::process::ChildStdin) -> std::io::Result<()>>;
 
@@ -41,7 +43,7 @@ pub enum Engine {
     /// Docker Sandboxes: a microVM per sandbox, agent images built in.
     Sbx,
     Docker,
-    /// Containers in a Podman machine VM.
+    /// Containers in a Podman machine VM on macOS, rootless on the host elsewhere.
     Podman,
     /// Apple's `container`: a lightweight VM per container (Virtualization.framework).
     Apple,
@@ -65,6 +67,38 @@ impl Engine {
             Engine::Docker => "Docker",
             Engine::Podman => "Podman",
             Engine::Apple => "Apple containers",
+        }
+    }
+
+    /// What has to be running for the engine to answer, for "… is running".
+    fn service(self) -> &'static str {
+        match self {
+            Engine::Sbx => "The sandbox daemon",
+            Engine::Docker => "Docker",
+            Engine::Podman if MACOS => "The Podman machine",
+            Engine::Podman => "Podman",
+            Engine::Apple => "The container services",
+        }
+    }
+
+    fn install_hint(self) -> &'static str {
+        match self {
+            Engine::Sbx => "Install it from https://docs.docker.com/ai/sandboxes/",
+            Engine::Docker if MACOS => {
+                "Install Docker Desktop: https://www.docker.com/products/docker-desktop/"
+            }
+            Engine::Docker => {
+                "Install Docker Engine in rootless mode: \
+                 https://docs.docker.com/engine/security/rootless/"
+            }
+            Engine::Podman if MACOS => {
+                "Install Podman: https://podman.io (e.g. `brew install podman`)"
+            }
+            Engine::Podman => "Install Podman: https://podman.io (e.g. `sudo apt install podman`)",
+            Engine::Apple => {
+                "Install it from https://github.com/apple/container/releases \
+                 (needs a Mac with Apple silicon and macOS 26)"
+            }
         }
     }
 
@@ -605,12 +639,11 @@ impl Container {
 
     /// Rootless Docker maps root in a container to the user who runs it.
     fn docker_rootless(&self) -> bool {
-        self.command().is_ok_and(|mut cmd| {
-            cmd.args(["info", "--format", "{{json .SecurityOptions}}"])
-                .traced()
-                .output()
-                .is_ok_and(|o| String::from_utf8_lossy(&o.stdout).contains("rootless"))
-        })
+        self.checked(
+            ["info", "--format", "{{json .SecurityOptions}}"],
+            "docker info",
+        )
+        .is_ok_and(|out| out.contains("rootless"))
     }
 
     fn engine_running(&self) -> bool {
@@ -1271,7 +1304,7 @@ fn network_check(engine: Engine, probe: Probe) -> Option<Check> {
             format!("Connections from containers are slow ({secs:.1} s to {PROBE_HOST})"),
         )
         .detail(match engine {
-            Engine::Docker if cfg!(target_os = "macos") => "Agents time out like this. Docker Desktop is probably waiting on your Mac's automatic proxy discovery: in Docker Desktop → Settings → Resources → Proxies, turn on Manual proxy configuration and leave the fields empty.".to_string(),
+            Engine::Docker if MACOS => "Agents time out like this. Docker Desktop is probably waiting on your Mac's automatic proxy discovery: in Docker Desktop → Settings → Resources → Proxies, turn on Manual proxy configuration and leave the fields empty.".to_string(),
             _ => format!("Agents time out like this. Check the {} network and proxy settings.", engine.display()),
         }),
         Probe::Failed(error) => Check::new(
@@ -1329,7 +1362,7 @@ pub fn account_launch(
         (Some(config), crate::CLAUDE_CONFIG_ENV),
         (login, crate::CLAUDE_LOGIN_ENV),
     ])?;
-    throwaway_launch("claude", &mounts, None, command, interactive)
+    sign_in_launch("claude", &mounts, None, command, interactive)
 }
 
 /// Runs `command` for signing an agent of [`crate::BUILT_IN_AGENTS`] in, after `install`, in a
@@ -1347,7 +1380,7 @@ pub fn agent_login_launch(
         .map(|(var, value)| format!("{var}={value} "))
         .unwrap_or_default();
     let command = format!("HOME=\"${}\" {file_login}{command}", login.env);
-    throwaway_launch(login.executable, &mounts, Some(install), &command, true)
+    sign_in_launch(login.executable, &mounts, Some(install), &command, true)
 }
 
 /// Runs `command` on this computer with each of `mounts` in its variable. Off the Mac, agents
@@ -1376,23 +1409,39 @@ fn host_account_launch(
     })
 }
 
-/// Runs `command` in a throwaway container or sandbox with `mounts`, each also in its variable,
-/// after `install`. Without it, sbx's sandboxes get Claude Code, which worki's image has. Off
-/// the Mac it runs `executable` on the host instead ([`host_account_launch`]).
-fn throwaway_launch(
+/// Runs a sign-in `command` of `executable` with `mounts`: on the Mac in a throwaway container
+/// ([`throwaway_launch`]), elsewhere on the host ([`host_account_launch`]).
+fn sign_in_launch(
     executable: &str,
     mounts: &[(Mount, &str)],
     install: Option<&str>,
     command: &str,
     interactive: bool,
 ) -> Result<AccountRun> {
-    let env: Vec<(String, String)> = mounts
+    if MACOS {
+        throwaway_launch(mounts, install, command, interactive)
+    } else {
+        host_account_launch(executable, mount_env(mounts), command)
+    }
+}
+
+/// Each mount's path in its variable.
+fn mount_env(mounts: &[(Mount, &str)]) -> Vec<(String, String)> {
+    mounts
         .iter()
         .map(|(mount, var)| (var.to_string(), mount.path.display().to_string()))
-        .collect();
-    if !cfg!(target_os = "macos") {
-        return host_account_launch(executable, env, command);
-    }
+        .collect()
+}
+
+/// Runs `command` in a throwaway container or sandbox with `mounts`, each also in its variable,
+/// after `install`. Without it, sbx's sandboxes get Claude Code, which worki's image has.
+fn throwaway_launch(
+    mounts: &[(Mount, &str)],
+    install: Option<&str>,
+    command: &str,
+    interactive: bool,
+) -> Result<AccountRun> {
+    let env = mount_env(mounts);
     static RUNS: AtomicU64 = AtomicU64::new(0);
     let name = format!(
         "worki_account-{}-{}",
@@ -1487,13 +1536,11 @@ impl Drop for AccountRun {
     }
 }
 
-fn start_docker() -> &'static str {
-    if cfg!(target_os = "macos") {
-        "Start Docker Desktop"
-    } else {
-        "Start Docker (`systemctl --user start docker` when rootless)"
-    }
-}
+const START_DOCKER: &str = if MACOS {
+    "Start Docker Desktop"
+} else {
+    "Start Docker (`systemctl --user start docker` when rootless)"
+};
 
 /// `exec` arguments (the same for sbx, docker and podman). Values of `env` stay in the CLI's own
 /// environment (`-e KEY`), so they never show up in `ps`.
@@ -1780,7 +1827,7 @@ impl Backend for Container {
                 }
                 Ok(())
             }
-            Engine::Podman if !cfg!(target_os = "macos") => {
+            Engine::Podman if !MACOS => {
                 bail!("Podman doesn't answer. Run `podman info` in a terminal to see why.")
             }
             Engine::Podman => self
@@ -1805,7 +1852,7 @@ impl Backend for Container {
                 }
                 Ok(())
             }
-            Engine::Docker => bail!("{}, then re-run the checks.", start_docker()),
+            Engine::Docker => bail!("{}, then re-run the checks.", START_DOCKER),
         }
     }
 
@@ -1852,27 +1899,7 @@ impl Backend for Container {
             )
             .detail(match &binary {
                 Ok(path) => path.display().to_string(),
-                Err(_) => match self.engine {
-                    Engine::Sbx => "Install it from https://docs.docker.com/ai/sandboxes/".into(),
-                    Engine::Docker if !cfg!(target_os = "macos") => {
-                        "Install Docker Engine in rootless mode: \
-                         https://docs.docker.com/engine/security/rootless/"
-                            .into()
-                    }
-                    Engine::Docker => {
-                        "Install Docker Desktop: https://www.docker.com/products/docker-desktop/"
-                            .into()
-                    }
-                    Engine::Podman if !cfg!(target_os = "macos") => {
-                        "Install Podman: https://podman.io (e.g. `sudo apt install podman`)".into()
-                    }
-                    Engine::Podman => {
-                        "Install Podman: https://podman.io (e.g. `brew install podman`)".into()
-                    }
-                    Engine::Apple => "Install it from https://github.com/apple/container/releases \
-                         (needs a Mac with Apple silicon and macOS 26)"
-                        .into(),
-                },
+                Err(_) => self.engine.install_hint().into(),
             }),
         );
         if binary.is_err() {
@@ -1885,13 +1912,7 @@ impl Backend for Container {
             Engine::Apple => apple_status.is_some(),
             _ => self.engine_running(),
         };
-        let what = match self.engine {
-            Engine::Sbx => "The sandbox daemon",
-            Engine::Docker => "Docker",
-            Engine::Podman if !cfg!(target_os = "macos") => "Podman",
-            Engine::Podman => "The Podman machine",
-            Engine::Apple => "The container services",
-        };
+        let what = self.engine.service();
         let mut check = Check::new(
             "running",
             running,
@@ -1899,7 +1920,7 @@ impl Backend for Container {
             format!("{what} is not running"),
         );
         if self.engine == Engine::Docker && !running {
-            check = check.detail(format!("{}.", start_docker()));
+            check = check.detail(format!("{}.", START_DOCKER));
         } else {
             check = check.fix_if_failed(Fix::Provision);
         }
@@ -1907,7 +1928,7 @@ impl Backend for Container {
         if !running {
             return checks;
         }
-        if self.engine == Engine::Docker && !cfg!(target_os = "macos") {
+        if self.engine == Engine::Docker && !MACOS {
             checks.push(
                 Check::new(
                     "rootless",
@@ -2113,7 +2134,7 @@ mod tests {
     fn host_sign_in_keeps_the_login_in_its_folder() {
         let dir = tempfile::tempdir().unwrap();
         let (config, login) = (dir.path().join("config"), dir.path().join("login"));
-        let run = throwaway_launch(
+        let run = sign_in_launch(
             "sh",
             &writable_mounts([
                 (Some(config.as_path()), crate::CLAUDE_CONFIG_ENV),

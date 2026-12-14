@@ -17,7 +17,7 @@ pub struct KeepAwake(Mutex<Inner>);
 struct Inner {
     enabled: bool,
     open_agents: HashSet<String>,
-    caffeinate: Option<Child>,
+    inhibitor: Option<Child>,
 }
 
 impl KeepAwake {
@@ -58,18 +58,18 @@ impl Inner {
     fn apply(&mut self) {
         let wanted = self.enabled && !self.open_agents.is_empty();
         let running = self
-            .caffeinate
+            .inhibitor
             .as_mut()
             .is_some_and(|child| matches!(child.try_wait(), Ok(None)));
         if wanted == running {
             return;
         }
-        if let Some(mut child) = self.caffeinate.take() {
+        if let Some(mut child) = self.inhibitor.take() {
             child.kill().ok();
             child.wait().ok();
         }
         if wanted {
-            self.caffeinate = inhibitor()
+            self.inhibitor = inhibitor()
                 .spawn()
                 .inspect_err(|e| tracing::warn!("couldn't keep the computer awake: {e}"))
                 .ok();
@@ -116,7 +116,7 @@ mod tests {
     use super::*;
 
     fn holding(awake: &KeepAwake) -> bool {
-        awake.lock().caffeinate.is_some()
+        awake.lock().inhibitor.is_some()
     }
 
     #[test]

@@ -19,7 +19,9 @@ const options: { kind: Kind; label: string; hint: string }[] = [
   {
     kind: "macUser",
     label: "User Isolation",
-    hint: "Agents run as a separate hidden macOS user that can only reach the worktrees assigned to it.",
+    hint: hostIsMac
+      ? "Agents run as a separate hidden macOS user that can only reach the worktrees assigned to it."
+      : "Agents run as a separate system user, in a bubblewrap sandbox that hides your home except the worktrees assigned to it.",
   },
   {
     kind: "dockerSandbox",
