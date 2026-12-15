@@ -18,6 +18,8 @@
     "targets": ["nsis"],
     "createUpdaterArtifacts": false,
     "windows": {
+      "digestAlgorithm": "sha256",
+      "timestampUrl": "http://timestamp.digicert.com",
       "nsis": {
         "installerHooks": "windows/installer-hooks.nsh"
       }

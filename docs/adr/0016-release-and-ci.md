@@ -15,7 +15,7 @@ Status: Accepted
   for x86_64, which is also its update file; it is Authenticode-signed when the
   `WINDOWS_CERTIFICATE` secret (a base64 `.pfx`) is set, else unsigned with a warning. The
   installer doesn't bundle Git for Windows: a hook (`src-tauri/windows/installer-hooks.nsh`)
-  offers its download page when it is missing. `publish` writes one `latest.json`
+  offers its download page when it finds no Git where the app looks for it. `publish` writes one `latest.json`
   (`darwin-*`, `linux-<arch>-{deb,rpm,appimage}`, `windows-x86_64`: the updater installs the
   package type it was installed from), creates the GitHub release, and updates the Homebrew cask
   (`scripts/homebrew_cask.sh`) when the tap token is set.
@@ -27,7 +27,7 @@ Status: Accepted
   (`os::sh`). Until the port is done ([docs/plans/windows-native.md](../plans/windows-native.md)),
   test failures there don't fail the job.
 - **Linux** is released next to macOS. CI runs every check on macOS and Ubuntu (one matrix job);
-  on pushes to `main` Ubuntu also bundles a deb and Windows the NSIS installer, in its own target folder so the release build
+  on pushes to `main` Ubuntu also bundles a deb, in its own target folder so the release build
   stays out of the test cache. `src-tauri/tauri.linux.conf.json` turns off the transparent window
   and, outside releases, updater artifacts (they need the signing key). Linux has its own
   implementation where macOS uses a system API: the Secret Service vault ([0005](0005-secrets.md)),

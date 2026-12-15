@@ -170,8 +170,7 @@ Left:
 - Installer checks for Git for Windows and links to it; worki doesn't bundle it.
 
 Done: the `windows` release job, `windows-x86_64` in `latest.json`, signing when the
-`WINDOWS_CERTIFICATE` secret is set, the installer hook and the `.ico` in the bundle; CI bundles
-the installer on pushes to `main`. Left: a certificate (or Azure Trusted Signing), and a tagged
+`WINDOWS_CERTIFICATE` secret is set, the installer hook and the `.ico` in the bundle. Left: a certificate (or Azure Trusted Signing), and a tagged
 pre-release installed and updated on a Windows machine.
 
 ## Phases and how each is verified
