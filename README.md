@@ -269,9 +269,9 @@ commit messages and pull request descriptions is under Settings › Agents. Pull
 
 ## Getting started
 
-1. Download `worki_<version>_aarch64.dmg` (Apple silicon) or `worki_<version>_x64.dmg` (Intel)
-   from the [latest release](https://github.com/fischsil/worki/releases/latest). It runs on
-   macOS 13 or later, and is signed and notarized by Apple.
+1. Download `worki_<version>_aarch64.dmg` from the
+   [latest release](https://github.com/fischsil/worki/releases/latest). It runs on Macs with
+   Apple silicon and macOS 13 or later, and is signed and notarized by Apple.
 2. Open the DMG and drag **worki** into **Applications**. Or install it with Homebrew:
 
    ```bash
