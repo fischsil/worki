@@ -174,7 +174,7 @@ path. Map instead, and keep everything else in 0004.
 | 0 (done, [0018](../adr/0018-platform-layer.md)) | Platform layer on macOS and Linux only: one module pattern, `os`, `Isolation::available`, `platform.ts` table. No behaviour change | Existing tests and CI on macOS and Ubuntu |
 | 0b (done) | `windows.rs` stubs, compile gates, Windows CI job (build only) | `cargo check --target x86_64-pc-windows-msvc` here, CI on `windows-latest` |
 | 1 (done) | Bash locator, path conversion, vault, keep awake, openers, UI strings | Cross-clippy for `x86_64-pc-windows-gnu` (mingw) in a container, path tests on every OS. Not yet run on Windows |
-| 2 | Spikes for tty, FIFOs, kill; redesign of what fails | `#[ignore]` tests run on the Windows runner or a Windows machine |
+| 2 (spikes written) | Spikes for tty, FIFOs, kill; redesign of what fails | `worki-pty/tests/windows_spikes.rs`, run by the "Windows spikes" CI step; redesign waits for its results |
 | 3 | SSH projects | Manual, against a Linux host |
 | 4 | Containers with path mapping, relative worktree pointers | `containers` tests with Docker Desktop on a Windows machine |
 | 5 | Release job, signing, updater | A tagged pre-release installed on a Windows machine |

@@ -61,6 +61,12 @@ jobs:
       - name: Build tests
         if: runner.os == 'Windows'
         run: cargo test --workspace --no-run
+      # The Phase 2 spikes: what Git Bash under ConPTY can do. A failure names the fallback to
+      # build, so it doesn't fail the job.
+      - name: Windows spikes
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        run: cargo test -p worki-pty --test windows_spikes -- --ignored --nocapture --test-threads 1
       - name: Bundle
         if: runner.os == 'Linux' && github.event_name == 'push'
         env:

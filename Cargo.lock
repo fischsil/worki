@@ -5856,6 +5856,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "uuid",
+ "worki-isolation",
 ]
 
 [[package]]
