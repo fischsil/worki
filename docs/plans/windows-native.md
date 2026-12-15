@@ -29,11 +29,78 @@ needs for git and which Claude Code needs for its hooks and Bash tool.
   tests). `-l -i` keeps the user's `.bashrc` / version managers.
 - Agents themselves are native (`claude.exe`, `codex.exe`); they run as children of Git Bash.
 
+## Decision: one platform layer, one pattern
+
+Today each OS-specific part picks its code in its own way: `not(target_os = "macos")` meaning
+Linux (`openers`, `acl`, `mac_user`), `cfg` blocks inside one file (`vault.rs`, `awake.rs`), a
+`#[path]` swap (`dictation`). A third OS breaks every `not(macos)`. The port first moves all of
+them to one pattern, on macOS and Linux too, and adds no feature while it does.
+
+### The pattern
+
+Every OS-specific concern is a folder with the same three files:
+
+```text
+awake/
+  mod.rs       shared code + the interface (re-exports of `platform::*`)
+  macos.rs     same items, same signatures
+  linux.rs
+  windows.rs
+```
+
+```rust
+#[cfg_attr(target_os = "macos", path = "macos.rs")]
+#[cfg_attr(target_os = "linux", path = "linux.rs")]
+#[cfg_attr(windows, path = "windows.rs")]
+mod platform;
+
+pub use platform::{hold, Hold};
+```
+
+- **The compiler is the interface check**: `mod.rs` re-exports named items, so a file that lacks
+  one fails that OS's build (and CI runs all three). No trait, no `dyn`, no per-OS `if`.
+- **Traits only where the choice is made at run time**: `Backend` (isolation picked by the user)
+  and `Acl` stay traits. An OS is known at compile time, so it gets modules, not traits.
+- **No `not(...)` for an OS.** Every `cfg` names the OS it is for; the three `path` lines are
+  the only place an OS is picked.
+- **A missing feature is a function that says so**, in the same file layout: Windows'
+  `dictation` returns "unsupported", like Linux today. Callers never `cfg`.
+- Code that is the same on two OSes lives in `mod.rs` or in a `unix.rs` that `macos.rs` and
+  `linux.rs` both `pub use`, not in a fourth `cfg` branch.
+
+### The concerns
+
+| Module | Interface (sketch) | macOS | Linux | Windows |
+|---|---|---|---|---|
+| `worki-isolation::os` | `posix_shell() -> PathBuf`, `shell_path(&Path) -> String`, `native_path(&str) -> PathBuf`, `make_private(&Path)`, `make_executable(&Path)`, `link_dir(target, link)` | zsh, identity paths, `chmod`, symlink | sh, identity, `chmod`, symlink | Git Bash, `C:\x` ↔ `/c/x`, no-op, no-op, junction |
+| `worki-isolation::vault` | `exists`, `key_names`, `read`, `write`, `remove`, `check` | Keychain | Secret Service | Credential Manager |
+| `worki-isolation::acl`, `mac_user` | unchanged | ACLs, `dscl` | `setfacl`, `useradd` | not built |
+| `worki-core::openers` | `detect_installed`, `is_app`, `app_name`, `is_terminal`, `open` | `.app` | `.desktop` | `.lnk`, App Paths |
+| `src-tauri::awake` | `hold() -> Hold` (released on drop) | `caffeinate` | `systemd-inhibit` | `SetThreadExecutionState` |
+| `src-tauri::openers` | as above, Tauri side | | | |
+| `src-tauri::dictation` | `start`, `stop`, `supported()` | Speech framework | unsupported | unsupported |
+
+- `os` is the one new module and the only home of the shell and path rules. Everything else
+  calls it: `none.rs` (`user_shell` → `os::posix_shell`), `Host::sh` (`/bin/sh`), `ssh.rs`
+  askpass, `agents.rs` links, container mounts (`shell_path` is also the container path, see
+  §5). It lives in `worki-isolation`, the lowest crate; `worki-core` already depends on it.
+- **Isolation availability** is one predicate, `Isolation::available() -> bool`, built from
+  `cfg!` in one place. `validate`, the doctor and the picker use it; Apple containers on Linux,
+  User Isolation and Apple containers on Windows, and sbx without path mapping are all "not
+  available" through it. `backend()` stays one `match` with no `cfg`.
+- **UI**: `platform.ts` exports `os: "mac" | "linux" | "windows"` and one table of strings per
+  OS (`HOST`, `VAULT`, `REVEAL_LABEL`, `AGENT_HOMES`). Components read the table, never
+  `navigator.userAgent`, and never test for an OS themselves.
+- Runtime primitives (status channel, MCP link) stay one `sh` implementation. Only if a
+  Phase 2 spike fails do they get an `os` function (`os::session_pipe`), with the same shell
+  code on every OS reading the path it returns.
+
 ## Work by area
 
 ### 1. Compile and CI (Phase 0)
 
-- Gate every unguarded `std::os::unix` use, imports included (`clippy -D warnings` flags unused
+- After Phase 0 the Unix-only calls sit behind `os` (`make_private`, `make_executable`,
+  `link_dir`) and the per-OS files. Gate what is left, imports included (`clippy -D warnings` flags unused
   imports on the other OS): `worki-core` `agents.rs`, `git.rs`, `launch.rs`; `worki-isolation`
   `none.rs`, `ssh.rs`, `vault.rs`, `acl/mod.rs`, `mac_user/mod.rs`; `src-tauri/openers/macos.rs`.
 - `mac_user` and `acl` compile out on Windows; `Isolation::MacUser` is refused there like Apple
@@ -121,7 +188,8 @@ path. Map instead, and keep everything else in 0004.
 
 | Phase | Content | Verified by |
 |---|---|---|
-| 0 | Compile gates, Windows CI job | `cargo check --target x86_64-pc-windows-msvc` here, CI on `windows-latest` |
+| 0 | Platform layer on macOS and Linux only: one module pattern, `os`, `Isolation::available`, `platform.ts` table. No behaviour change | Existing tests and CI on macOS and Ubuntu |
+| 0b | `windows.rs` stubs, compile gates, Windows CI job | `cargo check --target x86_64-pc-windows-msvc` here, CI on `windows-latest` |
 | 1 | Bash locator, path conversion, vault, keep awake, openers, UI strings | Unit tests on the Windows runner |
 | 2 | Spikes for tty, FIFOs, kill; redesign of what fails | `#[ignore]` tests run on the Windows runner or a Windows machine |
 | 3 | SSH projects | Manual, against a Linux host |
@@ -130,7 +198,8 @@ path. Map instead, and keep everything else in 0004.
 
 ## When this lands
 
-- New ADR "Windows (native, Git Bash)" with the decisions above; 0004 and 0016 get "Changed"
+- New ADR "Platform layer" (the pattern and the concerns table), landed with Phase 0, so
+  later OS code follows it. New ADR "Windows (native, Git Bash)" with the other decisions; 0004 and 0016 get "Changed"
   sections; README index and `CLAUDE.md` line 1 ("macOS and Linux") are updated.
 - 0016 "Don't break" adds: code must compile and pass clippy on Windows; Unix-only APIs behind
   `cfg(unix)` with a Windows path.
