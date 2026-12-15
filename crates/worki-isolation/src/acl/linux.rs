@@ -179,7 +179,7 @@ pub fn available() -> bool {
         .is_ok_and(|o| o.status.success())
 }
 
-pub struct LinuxAcl;
+pub struct PlatformAcl;
 
 fn spec(access: Access) -> &'static str {
     match access {
@@ -189,7 +189,7 @@ fn spec(access: Access) -> &'static str {
     }
 }
 
-impl Acl for LinuxAcl {
+impl Acl for PlatformAcl {
     fn grant_tree(&self, path: &Path, users: &[&str], access: Access) -> Result<()> {
         grant_tree(path, users, spec(access))
     }

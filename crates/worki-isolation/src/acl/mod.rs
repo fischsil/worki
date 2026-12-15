@@ -9,15 +9,13 @@ use anyhow::{Context, Result};
 
 use crate::trace::Traced;
 
-#[cfg(not(target_os = "macos"))]
-mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
+#[cfg_attr(target_os = "macos", path = "macos.rs")]
+#[cfg_attr(target_os = "linux", path = "linux.rs")]
+mod platform;
 
-#[cfg(not(target_os = "macos"))]
-pub use linux::{available, LinuxAcl as PlatformAcl};
-#[cfg(target_os = "macos")]
-pub use macos::MacAcl as PlatformAcl;
+#[cfg(target_os = "linux")]
+pub use platform::available;
+pub use platform::PlatformAcl;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Access {

@@ -1,4 +1,4 @@
-#![cfg(not(target_os = "macos"))]
+#![cfg(target_os = "linux")]
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

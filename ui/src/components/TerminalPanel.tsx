@@ -10,7 +10,7 @@ import { ResizeHandle } from "./ResizeHandle";
 import { TerminalView } from "./TerminalView";
 import { Button, ErrorText, IconButton } from "./ui";
 import { useEffectiveIsolation } from "./WorktreeIsolation";
-import { HOST, hostIsMac } from "../lib/platform";
+import { HOST, platform } from "../lib/platform";
 
 /** Your own shells in the worktree, as tabs below its sessions; they run outside the worktree's
  * isolation. */
@@ -139,5 +139,5 @@ function ShellTab({
 }
 
 export function terminalPanelName(project: Project): string {
-  return project.remote ? "Host terminal" : hostIsMac ? "Mac terminal" : "Local terminal";
+  return project.remote ? "Host terminal" : platform.terminalTitle;
 }

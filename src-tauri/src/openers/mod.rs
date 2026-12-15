@@ -58,14 +58,9 @@ fn open_target(app: &Path, host: &Host, target: &Path, file: Option<&Path>) -> C
     platform::open_local(app, target, file.filter(|f| f.exists()).as_deref())
 }
 
-#[cfg(not(target_os = "macos"))]
-mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(not(target_os = "macos"))]
-use linux as platform;
-#[cfg(target_os = "macos")]
-use macos as platform;
+#[cfg_attr(target_os = "macos", path = "macos.rs")]
+#[cfg_attr(target_os = "linux", path = "linux.rs")]
+mod platform;
 
 /// Editors that open worktrees on another machine through their own SSH support.
 enum RemoteEditor {

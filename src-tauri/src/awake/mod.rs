@@ -2,7 +2,6 @@
 //! `caffeinate` on macOS or `systemd-inhibit` on Linux, which also end with worki.
 
 use std::collections::HashSet;
-use std::process::{Child, Command};
 use std::sync::{Mutex, MutexGuard};
 
 use tauri::State;
@@ -17,7 +16,7 @@ pub struct KeepAwake(Mutex<Inner>);
 struct Inner {
     enabled: bool,
     open_agents: HashSet<String>,
-    inhibitor: Option<Child>,
+    hold: Option<platform::Hold>,
 }
 
 impl KeepAwake {
@@ -57,47 +56,24 @@ impl KeepAwake {
 impl Inner {
     fn apply(&mut self) {
         let wanted = self.enabled && !self.open_agents.is_empty();
-        let running = self
-            .inhibitor
-            .as_mut()
-            .is_some_and(|child| matches!(child.try_wait(), Ok(None)));
-        if wanted == running {
+        let holding = self.hold.as_mut().is_some_and(platform::Hold::holding);
+        if wanted == holding {
             return;
         }
-        if let Some(mut child) = self.inhibitor.take() {
-            child.kill().ok();
-            child.wait().ok();
-        }
+        self.hold = None;
         if wanted {
-            self.inhibitor = inhibitor()
-                .spawn()
+            self.hold = platform::hold()
                 .inspect_err(|e| tracing::warn!("couldn't keep the computer awake: {e}"))
                 .ok();
         }
     }
 }
 
-#[cfg(target_os = "macos")]
-fn inhibitor() -> Command {
-    let mut command = Command::new("/usr/bin/caffeinate");
-    command.args(["-i", "-w", &std::process::id().to_string()]);
-    command
-}
-
-#[cfg(not(target_os = "macos"))]
-fn inhibitor() -> Command {
-    let mut command = Command::new("systemd-inhibit");
-    command.args([
-        "--what=idle:sleep",
-        "--who=worki",
-        "--why=An agent session is open",
-        "tail",
-        &format!("--pid={}", std::process::id()),
-        "-f",
-        "/dev/null",
-    ]);
-    command
-}
+#[cfg_attr(target_os = "macos", path = "macos.rs")]
+#[cfg_attr(target_os = "linux", path = "linux.rs")]
+mod platform;
+#[cfg(unix)]
+mod unix;
 
 #[tauri::command]
 pub fn keep_awake(state: State<'_, AppState>) -> CmdResult<bool> {
@@ -116,7 +92,7 @@ mod tests {
     use super::*;
 
     fn holding(awake: &KeepAwake) -> bool {
-        awake.lock().inhibitor.is_some()
+        awake.lock().hold.is_some()
     }
 
     #[test]

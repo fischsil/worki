@@ -68,7 +68,7 @@ import {
 } from "../lib/api";
 import { type Chat, type ChatItem, useChat } from "../lib/chat";
 import { useDictation } from "../lib/dictation";
-import { hostIsMac } from "../lib/platform";
+import { platform } from "../lib/platform";
 import { keys, useAgentSettings } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { elapsed, useNow } from "../lib/time";
@@ -1014,7 +1014,7 @@ function Composer({
             >
               <Paperclip size={14} />
             </button>
-            {hostIsMac && (
+            {platform.dictation && (
               <button
                 onClick={() => {
                   dictation.toggle();

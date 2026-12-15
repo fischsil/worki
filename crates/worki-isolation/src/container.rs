@@ -1397,7 +1397,7 @@ fn host_account_launch(
     let path = std::env::var("PATH").unwrap_or_default();
     env.push(("PATH".into(), format!("{}:{path}", dir.display())));
     let launch = Launch {
-        program: "/bin/sh".into(),
+        program: crate::os::sh().to_string_lossy().into_owned(),
         args: vec!["-c".into(), command.into()],
         env,
         clear_env: false,
@@ -2129,7 +2129,7 @@ impl Backend for Container {
 mod tests {
     use super::*;
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
     #[test]
     fn host_sign_in_keeps_the_login_in_its_folder() {
         let dir = tempfile::tempdir().unwrap();

@@ -4,7 +4,7 @@ import { LoaderCircle, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { accountsOf, api, errorMessage, type Isolation, type LocalIsolation, isContainer } from "../lib/api";
-import { AGENT_HOMES, hostIsMac } from "../lib/platform";
+import { AGENT_HOMES, platform } from "../lib/platform";
 import { keys, useAgentSettings, useDoctor, useIsolationSettings, useUpdateIsolationSettings } from "../lib/queries";
 import { AgentsPanel } from "./AgentsPanel";
 import { DoctorPanel } from "./DoctorPanel";
@@ -12,10 +12,8 @@ import { IsolationPicker } from "./IsolationPicker";
 import { ResourceFields } from "./ResourceFields";
 import { Button, Dialog, ErrorText, Group } from "./ui";
 
-const REMOVING = hostIsMac ? "Waiting for Terminal…" : "Removing…";
-const REMOVAL_NOTE = hostIsMac
-  ? "macOS only allows deleting accounts from Terminal, so worki opens a Terminal window: enter your password there. worki finishes once the account is gone."
-  : "The system asks for an administrator password.";
+const REMOVING = platform.userRemoval.busy;
+const REMOVAL_NOTE = platform.userRemoval.note;
 
 export function IsolationDialog({ current, onClose }: { current: Isolation; onClose: () => void }) {
   const qc = useQueryClient();

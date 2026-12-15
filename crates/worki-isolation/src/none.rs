@@ -1,5 +1,5 @@
+use crate::os::{self, Mode};
 use crate::trace::Traced;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
@@ -14,7 +14,7 @@ use crate::{
 /// Resolves `command` the way the human's own terminal would (login + interactive shell, so
 /// version managers initialised in rc files are honoured).
 pub fn host_which(command: &str) -> Option<String> {
-    let out = Command::new(user_shell())
+    let out = Command::new(os::user_shell())
         .args(["-l", "-i", "-c", "command -v \"$1\"", "_", command])
         .stdin(Stdio::null())
         .stderr(Stdio::null())
@@ -26,19 +26,6 @@ pub fn host_which(command: &str) -> Option<String> {
 
 /// Runs agents as the human user, with no boundary at all.
 pub struct NoIsolation;
-
-const DEFAULT_SHELL: &str = if cfg!(target_os = "macos") {
-    "/bin/zsh"
-} else {
-    "/bin/sh"
-};
-
-pub fn user_shell() -> String {
-    std::env::var("SHELL")
-        .ok()
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| DEFAULT_SHELL.into())
-}
 
 pub(crate) fn shell_args(req: &LaunchRequest) -> Vec<String> {
     let mut args = vec!["-l".to_string()];
@@ -120,7 +107,7 @@ fn record_mac_agents(store: &Path, ws: &Workspace) -> anyhow::Result<()> {
             std::fs::create_dir_all(&bin)?;
             let wrapper = bin.join(exe);
             std::fs::write(&wrapper, wrapper_script(agent, &bin, dir))?;
-            std::fs::set_permissions(&wrapper, std::fs::Permissions::from_mode(0o755))?;
+            os::set_mode(&wrapper, Mode::Executable)?;
             wrapped = true;
         } else if let Some((var, value)) = agent.file_login_env() {
             agents.env.push((var.into(), value.into()));
@@ -181,7 +168,7 @@ fn with_mac_agents(store: &Path, req: &LaunchRequest) -> Launch {
     let mut env = agents.env;
     env.extend(req.env.iter().cloned());
     Launch {
-        program: user_shell(),
+        program: os::user_shell().to_string_lossy().into_owned(),
         args: shell_args(&req),
         env,
         clear_env: false,

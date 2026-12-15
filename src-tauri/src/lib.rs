@@ -4,10 +4,8 @@ mod agents;
 mod awake;
 mod commands;
 mod delegate;
-#[cfg(target_os = "macos")]
-mod dictation;
-#[cfg(not(target_os = "macos"))]
-#[path = "dictation_unsupported.rs"]
+#[cfg_attr(target_os = "macos", path = "dictation.rs")]
+#[cfg_attr(target_os = "linux", path = "dictation_unsupported.rs")]
 mod dictation;
 mod isolation;
 mod openers;

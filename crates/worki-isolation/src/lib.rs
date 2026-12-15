@@ -6,6 +6,7 @@ mod acl;
 mod container;
 mod mac_user;
 mod none;
+pub mod os;
 pub mod ssh;
 pub mod trace;
 pub mod vault;
@@ -24,7 +25,7 @@ pub use container::{
     Engine, CLAUDE_INSTALLER, DEFAULT_CONTAINER_IMAGE, LOGIN_FILE, SANDBOX_KIT,
 };
 pub use mac_user::{MacUser, AGENT_GROUP, DEFAULT_AGENT_USER};
-pub use none::{host_which, mac_agent_home, user_shell, NoIsolation};
+pub use none::{host_which, mac_agent_home, NoIsolation};
 pub use ssh::Ssh;
 
 /// A concrete isolation mechanism and its parameters. New mechanisms are new variants.
@@ -111,6 +112,8 @@ impl ProjectIsolation {
     }
 }
 
+const APPLE_CONTAINERS: bool = cfg!(target_os = "macos");
+
 impl Isolation {
     /// Agents run in an environment worki sets up and confines, not as the user or on an SSH
     /// host.
@@ -156,6 +159,14 @@ impl Isolation {
         }
     }
 
+    /// Whether this OS can run the isolation at all.
+    pub fn available(&self) -> bool {
+        match self {
+            Self::AppleContainer { .. } => APPLE_CONTAINERS,
+            _ => true,
+        }
+    }
+
     pub fn validate(&self) -> anyhow::Result<()> {
         match self {
             Self::None => Ok(()),
@@ -175,7 +186,7 @@ impl Isolation {
             Self::Docker { image } | Self::Podman { image } => validate_image_ref(image),
             Self::AppleContainer { image } => {
                 anyhow::ensure!(
-                    cfg!(target_os = "macos"),
+                    self.available(),
                     "Apple containers are only available on macOS"
                 );
                 validate_image_ref(image)
@@ -1032,7 +1043,7 @@ mod tests {
         }
     }
 
-    #[cfg(not(target_os = "macos"))]
+    #[cfg(target_os = "linux")]
     #[test]
     fn refuses_apple_containers() {
         assert!(Isolation::AppleContainer {

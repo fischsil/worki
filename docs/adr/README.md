@@ -29,5 +29,6 @@ under a "Changed" heading, or add a new ADR and mark the old one superseded.
 | [0015](0015-frontend-ipc-and-state.md) | Frontend, IPC and state | `api.ts` is the only `invoke`; TanStack for backend state, zustand for UI; demo mocks |
 | [0016](0016-release-and-ci.md) | Release, versioning and CI | Tag = version in three files; macOS and Linux packages; fmt, clippy `-D warnings`, tests, typecheck |
 | [0017](0017-agents-delegate-through-worki-mcp.md) | Agents delegate through worki's MCP server | Per-session pipes joined by worki's own process; delegates via `prepare` + `Backend::launch`; other projects opt in |
+| [0018](0018-platform-layer.md) | Platform layer | One `platform` module per OS concern, picked by `cfg_attr(path)`; no `not(macos)`; UI reads `PLATFORMS` |
 
 ADRs marked **work in progress** describe uncommitted code and may still change.

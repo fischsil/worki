@@ -18,7 +18,7 @@ import {
   usedAccountOf,
   type LoginEvent,
 } from "../lib/api";
-import { HOST, hostIsMac } from "../lib/platform";
+import { HOST, platform } from "../lib/platform";
 import { keys, useAgentSettings, useProjects, useSaveAgentSettings } from "../lib/queries";
 import { AgentIcon } from "./AgentIcon";
 import {
@@ -139,7 +139,7 @@ export function AccountList({ agent }: { agent: AccountAgent }) {
         <SignInDialog
           title={signingIn.account.email ? `Sign in again as ${signingIn.account.email}` : `Sign in to ${meta.title}`}
           flowId={signingIn.account.id}
-          starting={hostIsMac ? `Starting ${meta.title} in a container…` : `Starting ${meta.title}…`}
+          starting={platform.signInStarting(meta.title)}
           start={(onEvent) => api.logInAccount(signingIn.account.id, onEvent)}
           onClose={async (signedIn) => {
             const { account, isNew } = signingIn;

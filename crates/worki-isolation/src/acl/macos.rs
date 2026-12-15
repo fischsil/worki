@@ -320,7 +320,7 @@ fn purge_routes(dir: &Path, user: &str) -> Result<()> {
     purge(dir, user, false)
 }
 
-pub struct MacAcl;
+pub struct PlatformAcl;
 
 fn rights(access: Access) -> &'static str {
     match access {
@@ -330,7 +330,7 @@ fn rights(access: Access) -> &'static str {
     }
 }
 
-impl MacAcl {
+impl PlatformAcl {
     /// Whether `user` has an explicit full-access entry on `path`.
     pub fn has_full(&self, path: &Path, user: &str) -> Result<bool> {
         has_full(path, user)
@@ -342,7 +342,7 @@ impl MacAcl {
     }
 }
 
-impl Acl for MacAcl {
+impl Acl for PlatformAcl {
     fn grant_tree(&self, path: &Path, users: &[&str], access: Access) -> Result<()> {
         users
             .iter()

@@ -27,17 +27,12 @@ fn slug(name: &str) -> String {
         .collect()
 }
 
-#[cfg(not(target_os = "macos"))]
-mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(not(target_os = "macos"))]
-use linux as platform;
-#[cfg(not(target_os = "macos"))]
-pub use linux::{data_dirs, DesktopEntry};
-#[cfg(target_os = "macos")]
-use macos as platform;
+#[cfg_attr(target_os = "macos", path = "macos.rs")]
+#[cfg_attr(target_os = "linux", path = "linux.rs")]
+mod platform;
 pub use platform::{app_name, detect_installed, is_app, is_terminal};
+#[cfg(target_os = "linux")]
+pub use platform::{data_dirs, DesktopEntry};
 
 pub fn app_from_path(path: &Path) -> OpenerApp {
     let name = app_name(path);

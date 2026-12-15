@@ -107,7 +107,7 @@ impl Host {
                     cmd.args(args).current_dir(dir);
                     return run(cmd).await;
                 }
-                let mut cmd = Command::new(worki_isolation::user_shell());
+                let mut cmd = Command::new(worki_isolation::os::user_shell());
                 cmd.args(["-lc", script, "_"]).args(&full);
                 run(cmd).await
             }
@@ -126,7 +126,8 @@ impl Host {
             Self::Local => {
                 let mut full = vec!["-c".to_owned(), script.to_owned(), "_".to_owned()];
                 full.extend(args.iter().map(|a| a.to_string()));
-                self.output("/bin/sh", &full, &[]).await
+                self.output(&worki_isolation::os::sh().to_string_lossy(), &full, &[])
+                    .await
             }
             Self::Ssh(host) => ssh_output(host, script, args).await,
         }

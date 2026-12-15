@@ -5,7 +5,6 @@
 
 use crate::trace::Traced;
 use std::collections::BTreeMap;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::Mutex;
@@ -168,7 +167,7 @@ fn askpass_program() -> Result<PathBuf> {
     if std::fs::read_to_string(&path).ok().as_deref() != Some(body) {
         ssh_dir();
         std::fs::write(&path, body)?;
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o700))?;
+        crate::os::set_mode(&path, crate::os::Mode::PrivateExecutable)?;
     }
     Ok(path)
 }
@@ -214,7 +213,7 @@ fn ssh_dir() -> PathBuf {
     let dir = home_dir().join(".ssh");
     if !dir.exists() {
         std::fs::create_dir_all(&dir).ok();
-        std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700)).ok();
+        crate::os::set_mode(&dir, crate::os::Mode::Private).ok();
     }
     dir
 }

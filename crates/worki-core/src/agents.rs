@@ -277,7 +277,7 @@ fn relink(link: &Path, target: &Path) -> Result<()> {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
         _ => {}
     }
-    std::os::unix::fs::symlink(target, link)?;
+    worki_isolation::os::link(target, link)?;
     Ok(())
 }
 
@@ -322,7 +322,7 @@ fn mirror(fake: &Path, real: &Path, rel: &[&str], dir: &Path) -> Result<()> {
         }
         let at = fake.join(&name);
         if std::fs::symlink_metadata(&at).is_err() {
-            std::os::unix::fs::symlink(entry.path(), &at)?;
+            worki_isolation::os::link(&entry.path(), &at)?;
         }
     }
     for entry in std::fs::read_dir(fake)?.flatten() {
@@ -485,7 +485,7 @@ fn write_claude_json(dir: &Path, config: &Value) -> Result<()> {
 fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {
     let meta = from.symlink_metadata()?;
     if meta.file_type().is_symlink() {
-        std::os::unix::fs::symlink(std::fs::read_link(from)?, to)
+        worki_isolation::os::link(&std::fs::read_link(from)?, to)
     } else if meta.is_dir() {
         std::fs::create_dir_all(to)?;
         for entry in std::fs::read_dir(from)? {

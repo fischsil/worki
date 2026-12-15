@@ -13,14 +13,9 @@ use crate::{
     Fix, Isolation, Launch, LaunchRequest, Workspace, READ_FILE_SCRIPT, WRITE_FILE_SCRIPT,
 };
 
-#[cfg(not(target_os = "macos"))]
-mod linux;
-#[cfg(target_os = "macos")]
-mod macos;
-#[cfg(not(target_os = "macos"))]
-use linux as platform;
-#[cfg(target_os = "macos")]
-use macos as platform;
+#[cfg_attr(target_os = "macos", path = "macos.rs")]
+#[cfg_attr(target_os = "linux", path = "linux.rs")]
+mod platform;
 use platform::{run_admin, AGENT_SHELL, PROFILE_FILE};
 
 pub const DEFAULT_AGENT_USER: &str = "_worki";

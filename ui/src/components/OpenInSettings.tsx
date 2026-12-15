@@ -7,7 +7,7 @@ import { api, errorMessage, type OpenerSettings } from "../lib/api";
 import { keys, useOpenerSettings } from "../lib/queries";
 import { AppIcon } from "./OpenInMenu";
 import { Button, ErrorText, IconButton, SettingsSection } from "./ui";
-import { hostIsMac } from "../lib/platform";
+import { platform } from "../lib/platform";
 
 /** Apps worktrees can be opened in. Changes are saved immediately. */
 export function OpenInSettings() {
@@ -29,8 +29,8 @@ export function OpenInSettings() {
     if (!settings) return;
     const path = await open({
       title: "Choose an app",
-      defaultPath: hostIsMac ? "/Applications" : "/usr/share/applications",
-      filters: [{ name: "Applications", extensions: [hostIsMac ? "app" : "desktop"] }],
+      defaultPath: platform.appFolder,
+      filters: [{ name: "Applications", extensions: [platform.appExtension] }],
     });
     if (!path) return;
     try {

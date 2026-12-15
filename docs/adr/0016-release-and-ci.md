@@ -38,5 +38,5 @@ Status: Accepted
 
 - Keep the three version fields equal to the tag.
 - Code must pass fmt, clippy with `-D warnings`, tests and typecheck before it's considered done.
-- Code must also compile and pass clippy on Linux: gate macOS-only APIs with
-  `cfg(target_os = "macos")` and keep a non-macOS path.
+- Code must also compile and pass clippy on Linux: OS-specific code follows the platform
+  layer ([0018](0018-platform-layer.md)), with a file for each OS.

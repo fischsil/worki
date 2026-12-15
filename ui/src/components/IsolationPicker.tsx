@@ -7,7 +7,7 @@ import {
   type Isolation,
   type ProjectIsolation,
 } from "../lib/api";
-import { HOST, hostIsMac } from "../lib/platform";
+import { HOST, platform } from "../lib/platform";
 import { useEnvironmentTemplates } from "../lib/queries";
 import { Field, Input, Select } from "./ui";
 
@@ -19,9 +19,7 @@ const options: { kind: Kind; label: string; hint: string }[] = [
   {
     kind: "macUser",
     label: "User Isolation",
-    hint: hostIsMac
-      ? "Agents run as a separate hidden macOS user that can only reach the worktrees assigned to it."
-      : "Agents run as a separate system user, in a bubblewrap sandbox that hides your home except the worktrees assigned to it.",
+    hint: platform.isolationHints.macUser,
   },
   {
     kind: "dockerSandbox",
@@ -31,16 +29,12 @@ const options: { kind: Kind; label: string; hint: string }[] = [
   {
     kind: "docker",
     label: "Docker",
-    hint: hostIsMac
-      ? "Each worktree gets its own Docker container. Needs Docker Desktop."
-      : "Each worktree gets its own Docker container. Needs Docker, best in rootless mode.",
+    hint: platform.isolationHints.docker,
   },
   {
     kind: "podman",
     label: "Podman",
-    hint: hostIsMac
-      ? "Each worktree gets its own container in the Podman machine VM. Needs Podman."
-      : "Each worktree gets its own Podman container. Needs Podman.",
+    hint: platform.isolationHints.podman,
   },
   {
     kind: "appleContainer",
@@ -67,7 +61,8 @@ export function IsolationPicker<T extends ProjectIsolation>({
 }) {
   const visible = options.filter(
     (o) =>
-      (allowInherit || o.kind !== "inherit") && (hostIsMac || o.kind !== "appleContainer" || o.kind === value.kind),
+      (allowInherit || o.kind !== "inherit") &&
+      (!platform.unavailableIsolations.includes(o.kind) || o.kind === value.kind),
   );
   const current = visible.find((o) => o.kind === value.kind);
 
