@@ -106,24 +106,24 @@ impl MacUser {
         format!("keychain:{}", self.user)
     }
 
-    /// Whether `args` succeeds as the agent user the way its sessions run: in the platform's
-    /// sandbox for a session in `cwd`.
-    fn agent_ok(&self, cwd: &Path, args: &[&str]) -> bool {
-        let mut full = platform::sandbox(&self.user, cwd);
+    /// Whether `args` succeeds as the agent user inside the platform's sandbox, which hides what
+    /// sessions can't see whatever the file modes allow.
+    fn sandboxed_ok(&self, args: &[&str]) -> bool {
+        let mut full = platform::sandbox(&self.user, Path::new("/"));
         full.extend(args.iter().map(|a| a.to_string()));
         self.sudo_ok(&full.iter().map(String::as_str).collect::<Vec<_>>())
     }
 
-    fn can_read(&self, cwd: &Path, path: &Path) -> bool {
-        self.agent_ok(cwd, &["/bin/test", "-r", &path.to_string_lossy()])
+    fn can_read(&self, path: &Path) -> bool {
+        self.sandboxed_ok(&["/bin/test", "-r", &path.to_string_lossy()])
     }
 
-    fn can_list(&self, cwd: &Path, path: &Path) -> bool {
-        self.agent_ok(cwd, &["/bin/ls", &path.to_string_lossy()])
+    fn can_list(&self, path: &Path) -> bool {
+        self.sandboxed_ok(&["/bin/ls", &path.to_string_lossy()])
     }
 
-    fn can_write(&self, cwd: &Path, path: &Path) -> bool {
-        self.agent_ok(cwd, &["/bin/test", "-w", &path.to_string_lossy()])
+    fn can_write(&self, path: &Path) -> bool {
+        self.sudo_ok(&["/bin/test", "-w", &path.to_string_lossy()])
     }
 
     /// Runs a small `sh` script as the agent user in its home, with `args` as `$1…`.
@@ -493,13 +493,9 @@ impl Backend for MacUser {
         );
         checks.extend(platform::checks(self));
 
-        let cwd = ws.map_or(Path::new("/"), |ws| {
-            ws.worktree.as_deref().unwrap_or(&ws.repo)
-        });
         if let Some(ws) = ws {
             let objects = ws.repo.join(".git/objects");
-            let ok =
-                self.can_write(cwd, &objects) && !self.can_write(cwd, &ws.repo.join(".git/config"));
+            let ok = self.can_write(&objects) && !self.can_write(&ws.repo.join(".git/config"));
             checks.push(
                 Check::new(
                     "access",
@@ -517,7 +513,7 @@ impl Backend for MacUser {
                 ws.repo.parent().map(Path::to_path_buf).unwrap_or_default(),
             ]
             .iter()
-            .filter(|p| !p.as_os_str().is_empty() && self.can_list(cwd, p))
+            .filter(|p| !p.as_os_str().is_empty() && self.can_list(p))
             .map(|p| p.display().to_string())
             .collect();
             checks.push(
@@ -538,7 +534,7 @@ impl Backend for MacUser {
         if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
             let exposed: Vec<&str> = [".gitconfig", ".zshrc", ".bashrc", ".npmrc", ".config"]
                 .into_iter()
-                .filter(|f| home.join(f).exists() && self.can_read(cwd, &home.join(f)))
+                .filter(|f| home.join(f).exists() && self.can_read(&home.join(f)))
                 .collect();
             checks.push(
                 Check::new(

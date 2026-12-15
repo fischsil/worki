@@ -67,9 +67,9 @@ through one interface, `acl::Acl`, implemented with `chmod +a` (`acl/macos.rs`) 
   `/etc/apparmor.d/worki-bwrap` (`userns` for `/usr/bin/bwrap`), unless another profile already
   covers bwrap; it applies to every user's bwrap, as AppArmor can't scope by user. Removing the
   last agent user removes it.
-- The doctor's access probes run the way a session does, inside the sandbox: outside it the
-  agent can read your other-readable dotfiles by name through its `--x` route entry, but no
-  agent process runs there.
+- The doctor checks what the agent can see inside the sandbox, as sessions run: outside it the
+  agent can read your other-readable dotfiles by name through its `--x` route entry. Commit
+  access is checked on the real files, since the sandbox binds `.git` from them.
 - The ACL mask clamps named entries: a file created with mode 0600 is unreadable for the other
   side until `GrantAccess` runs again.
 
