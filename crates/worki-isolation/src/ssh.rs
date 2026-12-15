@@ -219,7 +219,7 @@ fn ssh_dir() -> PathBuf {
 }
 
 fn control_path() -> String {
-    ssh_dir().join("worki-%C").to_string_lossy().into_owned()
+    crate::os::shell_path(&ssh_dir().join("worki-%C"))
 }
 
 fn home_dir() -> PathBuf {
@@ -249,10 +249,7 @@ pub fn ssh_command(target: &SshTarget, interactive: bool) -> SshCommand {
     let password = password(target);
     match (&password, askpass_program()) {
         (Some(pw), Ok(askpass)) => {
-            env.push((
-                "SSH_ASKPASS".to_owned(),
-                askpass.to_string_lossy().into_owned(),
-            ));
+            env.push(("SSH_ASKPASS".to_owned(), crate::os::shell_path(&askpass)));
             env.push(("SSH_ASKPASS_REQUIRE".to_owned(), "force".to_owned()));
             env.push(("WORKI_SSH_PASSWORD".to_owned(), pw.clone()));
             args.extend(["-o", "NumberOfPasswordPrompts=1"].map(String::from));

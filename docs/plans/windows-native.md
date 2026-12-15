@@ -142,6 +142,9 @@ The remote side is unchanged. On the Windows side:
   them. Prefer Git's ssh (same toolchain as git, mux works).
 - The askpass helper (`ssh.rs`) is a shell script: run it through Git Bash, or write a `.cmd`.
 
+Done: `os::tool("ssh")` is Git's `ssh.exe`, which runs the askpass script by its `#!` line;
+the control socket and askpass paths are in Git Bash's spelling. Not yet run against a host.
+
 ### 5. Containers with path mapping (Phase 4)
 
 Same-path mounts ([0004](../adr/0004-container-isolation.md)) can't hold: `C:\…` is not a Linux
@@ -181,7 +184,7 @@ path. Map instead, and keep everything else in 0004.
 | 0b (done) | `windows.rs` stubs, compile gates, Windows CI job (build only) | `cargo check --target x86_64-pc-windows-msvc` here, CI on `windows-latest` |
 | 1 (done) | Bash locator, path conversion, vault, keep awake, openers, UI strings | Cross-clippy for `x86_64-pc-windows-gnu` (mingw) in a container, path tests on every OS. Not yet run on Windows |
 | 2 (spikes written) | Spikes for tty, FIFOs, kill; redesign of what fails | `worki-pty/tests/windows_spikes.rs` and the real MCP link and delegate tests through Git Bash, in CI steps that don't fail the job; redesign waits for their results |
-| 3 | SSH projects | Manual, against a Linux host |
+| 3 (code done) | SSH projects | Manual, against a Linux host |
 | 4 | Containers with path mapping, relative worktree pointers | `containers` tests with Docker Desktop on a Windows machine |
 | 5 | Release job, signing, updater | A tagged pre-release installed on a Windows machine |
 
