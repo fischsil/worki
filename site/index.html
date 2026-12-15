@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>worki — coding agents, each locked in its own sandbox</title>
-  <meta name="description" content="A native macOS app that runs every coding agent in its own sandbox and its own git worktree, away from your keys, your browser and your other repositories.">
+  <meta name="description" content="A native app for macOS and Linux that runs every coding agent in its own sandbox and its own git worktree, away from your keys, your browser and your other repositories.">
   <meta property="og:title" content="worki">
   <meta property="og:description" content="Run Claude Code, Codex, Antigravity and Grok in parallel, each locked in its own sandbox and its own git worktree.">
   <meta property="og:image" content="screenshots/hero.png">
@@ -52,14 +52,14 @@
       <div class="actions">
         <a class="button primary download" href="https://github.com/fischsil/worki/releases/latest">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 21h14"/></svg>
-          Download for macOS
+          <span class="os">Download for macOS</span>
         </a>
         <a class="button" href="https://github.com/fischsil/worki">View on GitHub</a>
       </div>
       <pre class="brew" aria-label="Install with Homebrew"><code>brew tap fischsil/tap
 brew trust fischsil/tap
 brew install --cask worki</code></pre>
-      <p class="fine"><span class="version"></span>macOS 13 or later · Apple Silicon and Intel · Signed and notarized · MIT licensed</p>
+      <p class="fine"><span class="version"></span>macOS 13 or later, signed and notarized · Linux deb and AppImage, x86_64 and arm64 · MIT licensed</p>
       <figure class="shot hero-shot">
         <img src="screenshots/hero.png" width="3200" height="2000"
              alt="A Claude Code chat in worki profiling slow tests, with a timing chart and three background jobs running">
@@ -76,7 +76,7 @@ brew install --cask worki</code></pre>
         <div class="can">
           <h3>What an agent can reach</h3>
           <ul>
-            <li>Its own worktree, at the same path as on your Mac</li>
+            <li>Its own worktree, at the same path as on your computer</li>
             <li>The parts of <code>.git</code> that committing needs</li>
             <li>Tools you install into its environment</li>
             <li>Tokens you hand it, kept in your Keychain</li>
@@ -124,11 +124,11 @@ brew install --cask worki</code></pre>
         <p>Choose globally, per project or per worktree.</p>
       </div>
       <div class="cards">
-        <article><h3>User Isolation</h3><p>A hidden macOS user that can only reach the worktrees it was given. Your home folder stays unreadable.</p><span>Built in</span></article>
+        <article><h3>User Isolation</h3><p>A hidden user that can only reach the worktrees it was given. Your home folder stays unreadable. On Linux, sessions also run in a bubblewrap sandbox.</p><span>Built in</span></article>
         <article><h3>Docker (sbx)</h3><p>Its own Linux microVM for every worktree.</p><span>sbx</span></article>
         <article><h3>Docker</h3><p>Its own container per worktree, from a small image worki builds for you.</p><span>Docker Desktop</span></article>
         <article><h3>Podman</h3><p>The same containers, on a Podman machine.</p><span>Podman</span></article>
-        <article><h3>Apple containers</h3><p>Its own lightweight Linux VM per worktree, from the same image.</p><span>Apple's container, macOS 26</span></article>
+        <article><h3>Apple containers</h3><p>Its own lightweight Linux VM per worktree, from the same image.</p><span>Apple's container, macOS 26 only</span></article>
         <article><h3>None</h3><p>Runs as you, for work you trust.</p><span>Nothing</span></article>
       </div>
       <figure class="shot">
@@ -136,10 +136,10 @@ brew install --cask worki</code></pre>
              alt="A worktree's isolation settings with passing checks and Save snapshot">
       </figure>
       <ul class="points">
-        <li><b>Only the worktree.</b> It appears at the same path as on your Mac. Git hooks and config stay read-only, so an agent can't plant anything that later runs as you.</li>
+        <li><b>Only the worktree.</b> It appears at the same path as on your computer. Git hooks and config stay read-only, so an agent can't plant anything that later runs as you.</li>
         <li><b>A doctor for every backend.</b> Plain-language checks with one-click fixes: create the agent user, start the sandbox daemon, Podman machine or Apple's container services, build the image.</li>
         <li><b>Agents ready inside.</b> Claude Code, Codex, Antigravity and Grok are installed where they run the first time you start them, and sign in with your subscription. Claude Code gets the settings you define.</li>
-        <li><b>Secrets stay in your Keychain</b> and reach sessions as environment variables.</li>
+        <li><b>Secrets stay in your Keychain</b> (your keyring on Linux) and reach sessions as environment variables.</li>
         <li><b>Snapshots.</b> Install a JDK or system packages once and save the sandbox or container; new worktrees of the project start from it.</li>
         <li><b>CPUs and memory.</b> Set what each sandbox or container gets, globally or per project.</li>
         <li><b>No leftovers.</b> Environments go away with their worktree or project.</li>
@@ -248,13 +248,13 @@ brew install --cask worki</code></pre>
     <section id="start" class="start">
       <h2>Get started</h2>
       <ol>
-        <li><b>Download</b> the latest release. It's a universal app, signed and notarized by Apple.</li>
-        <li><b>Drag worki into Applications</b> and open it.</li>
+        <li><b>Download</b> the latest release. On macOS it's a universal app, signed and notarized by Apple; on Linux a deb or an AppImage.</li>
+        <li><b>Drag worki into Applications</b> and open it, or on Linux run <code>sudo apt install ./worki_*.deb</code>.</li>
         <li><b>Add a repository</b>, create a worktree, pick its isolation and start an agent. The doctor walks you through anything missing.</li>
       </ol>
       <a class="button primary download" href="https://github.com/fischsil/worki/releases/latest">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 21h14"/></svg>
-        Download for macOS
+        <span class="os">Download for macOS</span>
       </a>
       <details>
         <summary>Install with Homebrew</summary>
@@ -262,10 +262,10 @@ brew install --cask worki</code></pre>
 brew trust fischsil/tap
 brew install --cask worki</code></pre>
       </details>
-      <p class="fine">For container isolation, install Docker's sbx, Docker Desktop, Podman or Apple's container. User Isolation needs nothing extra.</p>
+      <p class="fine">For container isolation, install Docker's sbx, Docker Desktop, Podman or Apple's container. User Isolation needs nothing extra on macOS, and the acl and bubblewrap packages on Linux.</p>
       <details>
         <summary>Build from source</summary>
-        <p>You need Rust, Node 20 or later, pnpm and the Xcode command line tools.</p>
+        <p>You need Rust, Node 20 or later and pnpm, plus the Xcode command line tools on macOS or the WebKitGTK, GTK and D-Bus development packages on Linux.</p>
         <pre><code>git clone https://github.com/fischsil/worki.git
 cd worki
 ./start_dev.sh</code></pre>
@@ -286,8 +286,14 @@ cd worki
     fetch("https://api.github.com/repos/fischsil/worki/releases/latest")
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then((release) => {
-        const dmg = release.assets.find((a) => a.name.endsWith(".dmg"));
-        if (dmg) document.querySelectorAll(".download").forEach((a) => (a.href = dmg.browser_download_url));
+        const linux = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
+        const arm = /aarch64|arm64/i.test(navigator.userAgent);
+        const pick = linux
+          ? (a) => a.name.endsWith(arm ? "_arm64.deb" : "_amd64.deb")
+          : (a) => a.name.endsWith(".dmg");
+        const asset = release.assets.find(pick);
+        if (asset) document.querySelectorAll(".download").forEach((a) => (a.href = asset.browser_download_url));
+        if (linux && asset) document.querySelectorAll(".download .os").forEach((s) => (s.textContent = "Download for Linux (.deb)"));
         document.querySelector(".version").textContent = `Version ${release.tag_name.replace(/^v/, "")} · `;
       })
       .catch(() => {});

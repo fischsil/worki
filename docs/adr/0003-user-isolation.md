@@ -60,8 +60,8 @@ through one interface, `acl::Acl`, implemented with `chmod +a` (`acl/macos.rs`) 
 - **ACLs** (`setfacl -P`, never following symlinks): `u:agent:--x` on every folder of yours on the
   way to the targets (a named entry wins over "other", so they can't be listed); `rX`/`rwX` plus
   default entries on granted trees; no default entries on route folders.
-- Needs `sudo`, `setfacl` (acl package) and `bwrap` with unprivileged user namespaces; the doctor
-  checks the last two. Repositories outside your home are protected only by their own modes.
+- Needs `sudo`, `setfacl` (acl package), `bwrap` with unprivileged user namespaces, and a polkit
+  agent in worki's login session for `pkexec`; the doctor checks `setfacl` and `bwrap`. Repositories outside your home are protected only by their own modes.
 - **AppArmor**: Ubuntu 24.04+ (`kernel.apparmor_restrict_unprivileged_userns=1`) denies user
   namespaces to programs without a profile that allows them. Setup installs
   `/etc/apparmor.d/worki-bwrap` (`userns` for `/usr/bin/bwrap`), unless another profile already

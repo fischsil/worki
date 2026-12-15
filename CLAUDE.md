@@ -1,7 +1,7 @@
 # worki
 
-macOS Tauri 2 app (Rust + React) that runs coding agents in git worktrees, each in an isolated
-environment.
+Tauri 2 app for macOS and Linux (Rust + React) that runs coding agents in git worktrees, each in an
+isolated environment. Linux specifics: ADR 0016.
 
 ## Architecture
 

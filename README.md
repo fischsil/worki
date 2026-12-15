@@ -11,7 +11,7 @@
 <p align="center">
   <a href="https://github.com/fischsil/worki/releases/latest"><img src="https://img.shields.io/github/v/release/fischsil/worki?label=download" alt="Latest release"></a>
   <a href="https://github.com/fischsil/worki/actions/workflows/ci.yml"><img src="https://github.com/fischsil/worki/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
-  <img src="https://img.shields.io/badge/platform-macOS-lightgrey" alt="macOS">
+  <img src="https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey" alt="macOS and Linux">
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue" alt="MIT license"></a>
 </p>
 
@@ -19,8 +19,9 @@
   <img src="docs/screenshots/hero.png" alt="A Claude Code chat in worki profiling slow tests, with a timing chart and three background jobs running" width="900">
 </p>
 
-Install with [Homebrew](https://brew.sh), or download the DMG from the
-[latest release](https://github.com/fischsil/worki/releases/latest):
+On macOS, install with [Homebrew](https://brew.sh), or download the DMG from the
+[latest release](https://github.com/fischsil/worki/releases/latest). On Linux, download the deb or
+AppImage from the same release.
 
 ```bash
 brew tap fischsil/tap
@@ -32,8 +33,8 @@ Coding agents are at their best when you let them run on their own: accept edits
 try again. That's exactly when you don't want them anywhere near your SSH keys, your browser
 profile or your other repositories.
 
-worki is a native macOS app that gives every task its own git worktree, isolated from the rest of
-your Mac, and shows all your agents side by side: Claude Code, Codex, Antigravity, Grok or any
+worki is a native app for macOS and Linux that gives every task its own git worktree, isolated
+from the rest of your computer, and shows all your agents side by side: Claude Code, Codex, Antigravity, Grok or any
 other command-line agent. Isolation isn't a plugin or a wrapper script; it's how worki starts every
 agent.
 
@@ -76,12 +77,12 @@ project or worktree when they need another. worki sets it up, checks it and clea
 
 | Isolation | What the agent gets | Needs |
 |---|---|---|
-| **User Isolation** | A hidden macOS user (`_worki`) that can only reach the worktrees it was given. Your home folder stays unreadable. | Nothing extra; a one-time admin setup |
+| **User Isolation** | A hidden user (`_worki`) that can only reach the worktrees it was given. Your home folder stays unreadable. On Linux, sessions also run in a bubblewrap sandbox. | A one-time admin setup; on Linux also `acl` and `bubblewrap` |
 | **Docker (sbx)** | Its own Linux microVM per worktree | Docker's `sbx` |
 | **Docker** | Its own container per worktree, from a small Alpine image worki builds for you | Docker Desktop |
 | **Podman** | The same, on Podman | A Podman machine |
-| **Apple containers** | Its own lightweight Linux VM per worktree, from the same image | Apple's [`container`](https://github.com/apple/container) on a Mac with Apple silicon and macOS 26 |
-| **This Mac, not isolated** | Runs as you, for trusted work | — |
+| **Apple containers** | Its own lightweight Linux VM per worktree, from the same image | Apple's [`container`](https://github.com/apple/container) on a Mac with Apple silicon and macOS 26 (macOS only) |
+| **This Mac (or computer), not isolated** | Runs as you, for trusted work | — |
 
 <p align="center">
   <img src="docs/screenshots/isolation.png" alt="A worktree's isolation, with passing checks and Save snapshot" width="900">
@@ -107,7 +108,8 @@ project or worktree when they need another. worki sets it up, checks it and clea
   untouched. Without an account, an agent signs in inside each sandbox or container by itself.
 - **Variables, and secrets in your Keychain.** Set environment variables for every agent or for
   one project under Variables, the project's over the global ones. Mark a variable as secret and
-  its value goes to your Keychain instead of worki's settings.
+  its value goes to your Keychain (on Linux, your keyring through the Secret Service) instead of
+  worki's settings.
 - **Snapshots.** Install what a project needs (a JDK, system packages) once, save the worktree's
   sandbox or container as a snapshot, and the project's new worktrees start from it with
   everything installed.
@@ -262,7 +264,7 @@ commit messages and pull request descriptions is under Settings › Agents. Pull
 - **Remote projects.** Work on repositories on an SSH host, with saved hosts you set up once;
   terminal sessions run in tmux there and survive a dropped connection.
 - **Keyboard first.** ⌘K jumps to any worktree or action (fetch, snapshots, settings pages, open in), ⌘T starts an agent, ⌘J shows the
-  changes.
+  changes. On Linux, Ctrl takes the place of ⌘.
 - **Open in anything.** Jump to the worktree in your editor or terminal from the toolbar.
 
 ## Getting started
@@ -281,12 +283,31 @@ commit messages and pull request descriptions is under Settings › Agents. Pull
 3. For container isolation, install Docker's `sbx`, Docker Desktop, Podman or Apple's
    `container` (`brew install container`). User Isolation needs nothing extra.
 
+On Linux, download the package for your machine (`amd64`/`x86_64` or `arm64`/`aarch64`) from the
+[latest release](https://github.com/fischsil/worki/releases/latest):
+
+```bash
+sudo apt install ./worki_<version>_amd64.deb
+```
+
+or make `worki_<version>_amd64.AppImage` executable and run it. Both update themselves. worki is
+tested on Ubuntu 24.04. User Isolation there needs the `acl` and `bubblewrap` packages and a
+polkit agent (any desktop session has one); its setup installs an AppArmor profile that lets
+bubblewrap run where Ubuntu restricts user namespaces. Secrets go to your keyring (GNOME Keyring
+or KWallet); without one, worki keeps them in a file only you can read, and the doctor says so.
+Apple containers and dictation are macOS only.
+
 Add a repository with **+**, create a worktree, pick its isolation, and start an agent. The
 doctor walks you through anything that's missing.
 
 ### Build from source
 
-You need Rust (stable), Node 20+, pnpm and the Xcode command line tools.
+You need Rust (stable), Node 20+ and pnpm, plus the Xcode command line tools on macOS. On
+Ubuntu, install the libraries Tauri needs:
+
+```bash
+sudo apt install libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libssl-dev libdbus-1-dev pkg-config
+```
 
 ```bash
 git clone https://github.com/fischsil/worki.git
@@ -297,7 +318,7 @@ cd worki
 `start_dev.sh` installs the frontend dependencies when needed, compiles the app and starts it with
 hot reload for the UI.
 
-Dev builds keep their secrets in `~/Library/Application Support/worki/dev-secrets.json`, readable
+On macOS, dev builds keep their secrets in `~/Library/Application Support/worki/dev-secrets.json`, readable
 only by you, instead of the Keychain: macOS would ask again for Keychain access after every rebuild.
 
 ### Share setup with your team
@@ -338,7 +359,7 @@ cargo test -p worki-isolation --test containers -- --ignored
 
 | Path | What |
 |---|---|
-| `crates/worki-isolation` | Isolation backends: macOS user, Docker (sbx), Docker, Podman, Apple containers, SSH |
+| `crates/worki-isolation` | Isolation backends: User Isolation (macOS and Linux), Docker (sbx), Docker, Podman, Apple containers, SSH |
 | `crates/worki-core` | Projects, worktrees and git (local and over SSH), SQLite store, agent settings |
 | `crates/worki-pty` | PTY sessions with replay buffer and agent activity tracking |
 | `src-tauri` | Tauri app and IPC commands |
