@@ -97,11 +97,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
 
-      - name: Build the deb and the AppImage
+      - name: Build the deb, the rpm and the AppImage
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: pnpm tauri build --bundles deb,appimage --config '{"bundle":{"createUpdaterArtifacts":true}}'
+        run: pnpm tauri build --bundles deb,rpm,appimage --config '{"bundle":{"createUpdaterArtifacts":true}}'
 
       - uses: actions/upload-artifact@v4
         with:
@@ -109,6 +109,8 @@ jobs:
           path: |
             target/release/bundle/deb/*.deb
             target/release/bundle/deb/*.deb.sig
+            target/release/bundle/rpm/*.rpm
+            target/release/bundle/rpm/*.rpm.sig
             target/release/bundle/appimage/*.AppImage
             target/release/bundle/appimage/*.AppImage.sig
           if-no-files-found: error
@@ -141,8 +143,9 @@ jobs:
             case $arch in x86_64) deb=amd64 appimage=amd64 ;; aarch64) deb=arm64 appimage=aarch64 ;; esac
             platforms=$(jq --arg arch "$arch" \
               --argjson deb "$(entry dist/*_"$deb".deb)" \
+              --argjson rpm "$(entry dist/*."$arch".rpm)" \
               --argjson appimage "$(entry dist/*_"$appimage".AppImage)" \
-              '. + {"linux-\($arch)-deb": $deb, "linux-\($arch)-appimage": $appimage}' <<<"$platforms")
+              '. + {"linux-\($arch)-deb": $deb, "linux-\($arch)-rpm": $rpm, "linux-\($arch)-appimage": $appimage}' <<<"$platforms")
           done
           jq -n \
             --arg version "${GITHUB_REF_NAME#v}" \
@@ -154,7 +157,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          files=(dist/*.dmg dist/worki.app.tar.gz dist/*.deb dist/*.AppImage dist/latest.json)
+          files=(dist/*.dmg dist/worki.app.tar.gz dist/*.deb dist/*.rpm dist/*.AppImage dist/latest.json)
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
           else

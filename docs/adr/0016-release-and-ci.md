@@ -10,9 +10,9 @@ Status: Accepted
 - **Release** (`.github/workflows/release.yml`) runs on a `v*` tag, which must equal the
   `tauri.conf.json` version. The `macos` job builds the app + DMG for Apple silicon only (Intel
   Macs are not supported; a universal build doubled every download), signs, notarizes and verifies
-  (`codesign`, `stapler`, `spctl`). The `linux` job builds a deb and an AppImage on x86_64 and
-  arm64 runners, both with signed update files. `publish` writes one `latest.json`
-  (`darwin-*`, `linux-<arch>-deb`, `linux-<arch>-appimage`: the updater installs the package type
+  (`codesign`, `stapler`, `spctl`). The `linux` job builds a deb, an rpm and an AppImage on x86_64
+  and arm64 runners, all with signed update files. `publish` writes one `latest.json`
+  (`darwin-*`, `linux-<arch>-{deb,rpm,appimage}`: the updater installs the package type
   it was installed from), creates the GitHub release, and updates the Homebrew cask
   (`scripts/homebrew_cask.sh`) when the tap token is set.
 - Bundle id `io.fibe.worki`, macOS ≥ 13, hardened runtime.

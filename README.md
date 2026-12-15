@@ -20,8 +20,8 @@
 </p>
 
 On macOS, install with [Homebrew](https://brew.sh), or download the DMG from the
-[latest release](https://github.com/fischsil/worki/releases/latest). On Linux, download the deb or
-AppImage from the same release.
+[latest release](https://github.com/fischsil/worki/releases/latest). On Linux, download the deb, rpm
+or AppImage from the same release.
 
 ```bash
 brew tap fischsil/tap
@@ -287,10 +287,11 @@ On Linux, download the package for your machine (`amd64`/`x86_64` or `arm64`/`aa
 [latest release](https://github.com/fischsil/worki/releases/latest):
 
 ```bash
-sudo apt install ./worki_<version>_amd64.deb
+sudo apt install ./worki_<version>_amd64.deb      # Debian, Ubuntu
+sudo dnf install ./worki-<version>-1.x86_64.rpm   # Fedora, RHEL, openSUSE (zypper)
 ```
 
-or make `worki_<version>_amd64.AppImage` executable and run it. Both update themselves. worki is
+or make `worki_<version>_amd64.AppImage` executable and run it. All three update themselves. worki is
 tested on Ubuntu 24.04. User Isolation there needs the `acl` and `bubblewrap` packages and a
 polkit agent (any desktop session has one); its setup installs an AppArmor profile that lets
 bubblewrap run where Ubuntu restricts user namespaces. Secrets go to your keyring (GNOME Keyring
