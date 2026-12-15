@@ -138,10 +138,10 @@ jobs:
           }
           platforms=$(jq -n --argjson mac "$(entry dist/worki.app.tar.gz)" '{"darwin-aarch64": $mac}')
           for arch in x86_64 aarch64; do
-            case $arch in x86_64) deb=amd64 ;; aarch64) deb=arm64 ;; esac
+            case $arch in x86_64) deb=amd64 appimage=amd64 ;; aarch64) deb=arm64 appimage=aarch64 ;; esac
             platforms=$(jq --arg arch "$arch" \
               --argjson deb "$(entry dist/*_"$deb".deb)" \
-              --argjson appimage "$(entry dist/*_"$arch".AppImage)" \
+              --argjson appimage "$(entry dist/*_"$appimage".AppImage)" \
               '. + {"linux-\($arch)-deb": $deb, "linux-\($arch)-appimage": $appimage}' <<<"$platforms")
           done
           jq -n \
