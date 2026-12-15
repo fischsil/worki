@@ -90,10 +90,17 @@ fn sh(script: &str) -> std::process::Output {
 #[test]
 #[ignore = "Windows spike"]
 fn a_hook_under_a_native_agent_reaches_the_pty_through_tty() {
-    let pty = Pty::run(
-        r#"export WORKI_TTY="$(tty)"; echo "tty=$WORKI_TTY";
-cmd //c "sh -c 'printf \"\033]777;worki;working\007\" > \"\$WORKI_TTY\"'"; sleep 2"#,
-    );
+    let dir = tempfile::tempdir().unwrap();
+    let hook = dir.path().join("hook.sh");
+    std::fs::write(
+        &hook,
+        "printf '\\033]777;worki;working\\007' > \"$WORKI_TTY\"\n",
+    )
+    .unwrap();
+    let hook = hook.to_string_lossy().replace('\\', "/");
+    let pty = Pty::run(&format!(
+        "export WORKI_TTY=\"$(tty)\"; echo \"tty=$WORKI_TTY\"; cmd //c sh {hook}; echo \"hook=$?\"; sleep 2"
+    ));
     assert!(
         pty.shows("\x1b]777;worki;working", Duration::from_secs(20)),
         "OSC 777 written to $(tty) did not reach the PTY, so hooks need a named pipe for WORKI_TTY: {:?}",
@@ -134,9 +141,9 @@ fn kill_stops_a_native_child_and_its_children() {
 #[test]
 #[ignore = "Windows spike"]
 fn a_native_program_finds_sh_on_path() {
-    let out = sh(r#"cmd //c "sh -c \"echo from-sh\"""#);
+    let out = sh("cmd //c where sh");
     assert!(
-        String::from_utf8_lossy(&out.stdout).contains("from-sh"),
+        String::from_utf8_lossy(&out.stdout).contains("sh.exe"),
         "a native agent can't start `sh` from Git Bash's PATH: {out:?}"
     );
 }

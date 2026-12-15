@@ -124,6 +124,11 @@ Each spike is an `#[ignore]` test in `worki-pty/tests/` that runs Git Bash under
    `mcp_link_joins_the_agent_to_worki_across_restarts`. Fallback: the same named pipe scheme.
 3. **Delegate kill**: does the `trap`/`kill` wrapper (`delegate_request` in `launch.rs`) stop a native
    `claude.exe` child and its children? Fallback: worki kills the job object of the PTY.
+First results (CI run 49525125107, Windows Server 2025, Git 2.56): the MCP link through FIFOs,
+the delegate wrapper, `kill` of a native child and its children, Ctrl+C and resize all work with
+no change. `$(tty)` gives `/dev/cons0`; whether a hook under a native agent can write there is
+still open.
+
 4. **Codex notify, Claude statusLine**: both are `sh`; check they run when Codex/Claude start
    them from Windows (`sh` on `PATH` inside Git Bash).
 5. **Resize and input**: ConPTY resize, Ctrl+C, bracketed paste in xterm.js.
