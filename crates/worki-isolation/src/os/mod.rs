@@ -25,7 +25,7 @@ use unix as shared;
 pub use platform::{
     AGENT_LOGIN_IN_FILE, APPLE_CONTAINERS, ENGINES_IN_VM, INSTALL_PODMAN, USER_ISOLATION,
 };
-pub use shared::{checks, link, native_path, set_mode, sh, shell_path, unlink, user_shell};
+pub use shared::{checks, link, native_path, set_mode, sh, shell_path, tool, unlink, user_shell};
 
 /// Who may use a file or folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

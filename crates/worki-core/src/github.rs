@@ -543,7 +543,7 @@ pub async fn attachment_image(host: &Host, worktree: &Path, url: &str) -> Result
     .await?;
     let signed = signed_image_src(&html)
         .ok_or_else(|| Error::GitHub("GitHub returned no link for the image".into()))?;
-    let out = tokio::process::Command::new("/usr/bin/curl")
+    let out = tokio::process::Command::new(worki_isolation::os::tool("curl"))
         .args(["-sSfL", "--max-filesize", MAX_IMAGE_BYTES, "--", &signed])
         .output()
         .await?;

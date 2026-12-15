@@ -642,7 +642,10 @@ mod tests {
             }
         }));
         let info = host
-            .spawn(spec("/bin/sh", &["-c", "echo hello-$WORKI_TEST; exit 3"]))
+            .spawn(spec(
+                &worki_isolation::os::sh(),
+                &["-c", "echo hello-$WORKI_TEST; exit 3"],
+            ))
             .unwrap();
         assert_eq!(exit_rx.recv_timeout(Duration::from_secs(5)).unwrap(), 3);
 
@@ -672,7 +675,7 @@ mod tests {
     fn captures_output_of_short_program() {
         let mut out = Vec::new();
         let code = run_captured(
-            "/bin/sh",
+            &worki_isolation::os::sh(),
             &["-c".into(), "printf 'tok-123'; exit 4".into()],
             &std::env::temp_dir(),
             200,
@@ -692,7 +695,7 @@ mod tests {
         }));
         let info = host
             .spawn(spec(
-                "/bin/sh",
+                &worki_isolation::os::sh(),
                 &[
                     "-c",
                     "printf 'work'; sleep 2; printf '\\033]9;Ready for review\\007'; sleep 5",

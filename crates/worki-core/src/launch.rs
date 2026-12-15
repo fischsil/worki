@@ -806,7 +806,7 @@ mod tests {
         let run = |template: &str, fork: Option<&str>| {
             let command =
                 super::writer_command(template, fork).replacen("exec claude", "printf '%s|'", 1);
-            let out = std::process::Command::new("/bin/sh")
+            let out = std::process::Command::new(worki_isolation::os::sh())
                 .args(["-c", &command])
                 .env("HOME", home.path())
                 .env_remove("CLAUDE_CONFIG_DIR")
@@ -851,7 +851,7 @@ mod tests {
             .join("\n"),
         )
         .unwrap();
-        let mut child = std::process::Command::new("/bin/sh")
+        let mut child = std::process::Command::new(worki_isolation::os::sh())
             .args(["-c", &USAGE_HOOK.replace("> \"$WORKI_TTY\"", "")])
             .env("WORKI_TTY", "/dev/ttys-test")
             .env_remove("TMUX")
@@ -880,7 +880,7 @@ mod tests {
         let command = settings["hooks"]["UserPromptSubmit"][0]["hooks"][0]["command"]
             .as_str()
             .unwrap();
-        let mut child = std::process::Command::new("/bin/sh")
+        let mut child = std::process::Command::new(worki_isolation::os::sh())
             .args(["-c", &command.replace("> \"$WORKI_TTY\"", "")])
             .env("WORKI_TTY", "/dev/ttys-test")
             .env_remove("TMUX")
@@ -910,7 +910,7 @@ mod tests {
             "{\n  \"statusLine\": {\n    \"type\": \"command\",\n    \"command\": \"printf mine\"\n  }\n}\n",
         )
         .unwrap();
-        let mut child = std::process::Command::new("/bin/sh")
+        let mut child = std::process::Command::new(worki_isolation::os::sh())
             .args(["-c", STATUS_LINE])
             .env("WORKI_TTY", &tty)
             .env("CLAUDE_CONFIG_DIR", dir.path())
@@ -965,7 +965,7 @@ mod tests {
             Some("fix it's tests"),
             false,
         );
-        let out = std::process::Command::new("/bin/sh")
+        let out = std::process::Command::new(worki_isolation::os::sh())
             .args([
                 "-c",
                 &with_prompt
@@ -1041,7 +1041,7 @@ mod tests {
     fn chat_history_reads_the_saved_transcript() {
         let home = tempfile::tempdir().unwrap();
         let run = || {
-            let out = std::process::Command::new("/bin/sh")
+            let out = std::process::Command::new(worki_isolation::os::sh())
                 .args(["-c", &chat_history_command(ChatAgent::Claude, "abc")])
                 .env("HOME", home.path())
                 .env_remove("CLAUDE_CONFIG_DIR")
@@ -1069,7 +1069,7 @@ mod tests {
         let tty = dir.path().join("tty");
         std::fs::write(&tty, "").unwrap();
         let payload = r#"{"type":"agent-turn-complete","thread-id":"01a1cc36-bd4a","turn-id":"1"}"#;
-        let ok = std::process::Command::new("/bin/sh")
+        let ok = std::process::Command::new(worki_isolation::os::sh())
             .args(["-c", super::CODEX_NOTIFY, "worki", payload])
             .env_remove("TMUX")
             .env("WORKI_SESSION_ID", "s1")
@@ -1110,9 +1110,9 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
         };
         let command =
             super::agent_command(&profile, Some("s1"), &ClaudeOptions::default(), None, false);
-        let ok = std::process::Command::new("/bin/sh")
+        let ok = std::process::Command::new(worki_isolation::os::sh())
             .args(["-c", &command])
-            .env("PATH", format!("{}:/usr/bin:/bin", home.display()))
+            .env("PATH", path_with(home))
             .env("HOME", home)
             .env_remove("CODEX_HOME")
             .env("LOG", home.join("log"))
@@ -1162,7 +1162,7 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
         std::fs::create_dir_all(&sessions).unwrap();
         std::fs::write(sessions.join("s1"), "01a1cc36").unwrap();
         let run = |command: &str| {
-            let out = std::process::Command::new("/bin/sh")
+            let out = std::process::Command::new(worki_isolation::os::sh())
                 .args(["-c", command])
                 .env("HOME", home.path())
                 .env_remove("CODEX_HOME")
@@ -1210,7 +1210,7 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
 
         let home = tempfile::tempdir().unwrap();
         let run = |command: &str| {
-            let out = std::process::Command::new("/bin/sh")
+            let out = std::process::Command::new(worki_isolation::os::sh())
                 .args(["-c", command])
                 .env("HOME", home.path())
                 .env_remove("GROK_HOME")
@@ -1251,7 +1251,7 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
                 Some("hi"),
                 true,
             );
-            let out = std::process::Command::new("/bin/sh")
+            let out = std::process::Command::new(worki_isolation::os::sh())
                 .args([
                     "-c",
                     &req.command.unwrap().replace("exec grok", "printf '%s|'"),
@@ -1287,7 +1287,7 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
         .unwrap();
         assert_eq!(agent, ChatAgent::Antigravity);
         let home = tempfile::tempdir().unwrap();
-        let launched = std::process::Command::new("/bin/sh")
+        let launched = std::process::Command::new(worki_isolation::os::sh())
             .args([
                 "-c",
                 &req.command
@@ -1312,7 +1312,7 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
         );
 
         let run = |command: &str| {
-            let out = std::process::Command::new("/bin/sh")
+            let out = std::process::Command::new(worki_isolation::os::sh())
                 .args(["-c", command])
                 .env("HOME", home.path())
                 .output()
@@ -1381,7 +1381,7 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
         assert_eq!(agent, ChatAgent::Claude);
         assert!(req.stdin && !req.interactive);
         let home = tempfile::tempdir().unwrap();
-        let out = std::process::Command::new("/bin/sh")
+        let out = std::process::Command::new(worki_isolation::os::sh())
             .args([
                 "-c",
                 &req.command
@@ -1426,7 +1426,7 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
         .command
         .unwrap();
         let run = |home: &Path| {
-            let out = std::process::Command::new("/bin/sh")
+            let out = std::process::Command::new(worki_isolation::os::sh())
                 .args([
                     "-c",
                     &command.replacen("exec claude --settings", "printf '%s ' x", 1),
@@ -1475,7 +1475,7 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
             .unwrap()
             .contains("exec claude --name 'acme/w' --settings '"));
 
-        let out = std::process::Command::new("/bin/sh")
+        let out = std::process::Command::new(worki_isolation::os::sh())
             .args([
                 "-c",
                 &command.replacen("exec claude --settings", "printf %s", 1),
@@ -1506,14 +1506,14 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
         let hook = json["hooks"]["Stop"][0]["hooks"][0]["command"]
             .as_str()
             .unwrap();
-        let printed = std::process::Command::new("/bin/sh")
+        let printed = std::process::Command::new(worki_isolation::os::sh())
             .args(["-c", &hook.replace("> \"$WORKI_TTY\"", "")])
             .env("WORKI_TTY", "/dev/ttys-test")
             .env_remove("TMUX")
             .output()
             .unwrap();
         assert_eq!(printed.stdout, b"\x1b]777;worki;waiting\x07");
-        let wrapped = std::process::Command::new("/bin/sh")
+        let wrapped = std::process::Command::new(worki_isolation::os::sh())
             .args(["-c", &hook.replace("> \"$WORKI_TTY\"", "")])
             .env("WORKI_TTY", "/dev/ttys-test")
             .env("TMUX", "/tmp/tmux-1/worki,1,0")
@@ -1536,7 +1536,7 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
             .as_str()
             .unwrap();
         let run = |input: &str| {
-            let mut child = std::process::Command::new("/bin/sh")
+            let mut child = std::process::Command::new(worki_isolation::os::sh())
                 .args(["-c", &hook.replace("> \"$WORKI_TTY\"", "")])
                 .env("WORKI_TTY", "/dev/ttys-test")
                 .env_remove("TMUX")
@@ -1696,15 +1696,19 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
         assert!(delegate_request(&profile("aider"), true, Path::new("/w"), vec![], "x").is_none());
     }
 
+    fn path_with(dir: &Path) -> std::ffi::OsString {
+        let rest = std::env::var_os("PATH").unwrap_or_default();
+        std::env::join_paths(std::iter::once(dir.to_path_buf()).chain(std::env::split_paths(&rest)))
+            .unwrap()
+    }
+
     fn delegate_with(fake: &str, task: &str) -> std::process::Child {
         let dir = tempfile::tempdir().unwrap().keep();
         let bin = dir.join("claude");
         std::fs::write(&bin, format!("#!/bin/sh\n{fake}\n")).unwrap();
         worki_isolation::os::set_mode(&bin, worki_isolation::os::Mode::Executable).unwrap();
         let req = delegate_request(&profile("claude"), true, &dir, vec![], task).unwrap();
-        let rest = std::env::var_os("PATH").unwrap_or_default();
-        let path =
-            std::env::join_paths(std::iter::once(dir).chain(std::env::split_paths(&rest))).unwrap();
+        let path = path_with(&dir);
         std::process::Command::new(worki_isolation::os::sh())
             .args(["-c", &req.command.unwrap()])
             .env("PATH", path)

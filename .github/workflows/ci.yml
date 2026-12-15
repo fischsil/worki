@@ -54,24 +54,15 @@ jobs:
         run: cargo fmt --all --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
+      # Until the Windows port is done (docs/plans/windows-native.md), failures on Windows show
+      # what is left to port and don't fail the job.
       - name: Test
-        if: runner.os != 'Windows'
-        run: cargo test --workspace
-      # Most tests run worki's shell code through /bin/sh; on Windows they only have to build
-      # until the port runs it through Git Bash (docs/plans/windows-native.md).
-      - name: Build tests
-        if: runner.os == 'Windows'
-        run: cargo test --workspace --no-run
-      # The Phase 2 spikes: what Git Bash under ConPTY can do. A failure names the fallback to
-      # build, so it doesn't fail the job.
+        continue-on-error: ${{ runner.os == 'Windows' }}
+        run: cargo test --workspace --no-fail-fast
       - name: Windows spikes
         if: runner.os == 'Windows'
         continue-on-error: true
         run: cargo test -p worki-pty --test windows_spikes -- --ignored --nocapture --test-threads 1
-      - name: MCP link and delegates under Git Bash
-        if: runner.os == 'Windows'
-        continue-on-error: true
-        run: cargo test -p worki-core -- mcp_link_joins delegate
       - name: Bundle
         if: runner.os == 'Linux' && github.event_name == 'push'
         env:

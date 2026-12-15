@@ -2512,14 +2512,14 @@ mod tests {
     fn streams_output_lines_and_reports_failures() {
         let mut lines = Vec::new();
         stream_lines(
-            Command::new("/bin/sh").args(["-c", "echo one; echo two >&2"]),
+            Command::new(crate::os::sh()).args(["-c", "echo one; echo two >&2"]),
             &mut |l| lines.push(l),
         )
         .unwrap();
         lines.sort();
         assert_eq!(lines, ["one", "two"]);
         let err = stream_lines(
-            Command::new("/bin/sh").args(["-c", "echo boom >&2; exit 3"]),
+            Command::new(crate::os::sh()).args(["-c", "echo boom >&2; exit 3"]),
             &mut |_| {},
         )
         .unwrap_err();

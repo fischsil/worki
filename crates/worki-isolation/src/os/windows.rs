@@ -47,6 +47,17 @@ pub fn sh() -> String {
         .into_owned()
 }
 
+/// A program of Git for Windows, which brings the Unix tools worki runs (`ssh`, `tar`, `id`,
+/// `curl`); else `name`, found on `PATH`.
+pub fn tool(name: &str) -> String {
+    let git = git_bash().and_then(|bash| bash.parent()?.parent());
+    git.into_iter()
+        .flat_map(|git| [git.join(r"usr\bin"), git.join(r"mingw64\bin")])
+        .map(|dir| dir.join(format!("{name}.exe")))
+        .find(|exe| exe.is_file())
+        .map_or_else(|| name.to_owned(), |exe| exe.to_string_lossy().into_owned())
+}
+
 pub fn shell_path(path: &Path) -> String {
     msys::to_msys(&path.to_string_lossy())
 }

@@ -914,7 +914,7 @@ pub(crate) fn run_with_stdin(cmd: &mut Command, stdin: Option<&[u8]>) -> anyhow:
 /// `tar` writing an archive of `paths` (relative to `from_home`) to stdout, following symlinks
 /// and leaving out macOS-only metadata the other side can't restore.
 pub(crate) fn pack_home_files(from_home: &Path, paths: &[PathBuf]) -> Command {
-    let mut tar = Command::new("/usr/bin/tar");
+    let mut tar = Command::new(os::tool("tar"));
     tar.args(["--no-acls", "--no-xattrs"]);
     if cfg!(target_os = "macos") {
         tar.args(["--no-mac-metadata", "--no-fflags"]);
@@ -926,11 +926,11 @@ pub(crate) fn pack_home_files(from_home: &Path, paths: &[PathBuf]) -> Command {
 }
 
 pub fn current_user() -> String {
-    std::env::var("USER")
-        .ok()
-        .filter(|u| !u.is_empty())
+    ["USER", "USERNAME"]
+        .into_iter()
+        .find_map(|var| std::env::var(var).ok().filter(|u| !u.is_empty()))
         .or_else(|| {
-            Command::new("/usr/bin/id")
+            Command::new(os::tool("id"))
                 .arg("-un")
                 .traced()
                 .output()

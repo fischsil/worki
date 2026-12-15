@@ -92,7 +92,7 @@ impl RemoteEditor {
 
 /// `ssh` arguments that open a login shell in `target` on `ssh`'s host.
 fn ssh_args(ssh: &SshTarget, target: &str) -> Vec<String> {
-    let mut args = vec!["/usr/bin/ssh".to_owned(), "-t".to_owned()];
+    let mut args = vec![worki_isolation::os::tool("ssh"), "-t".to_owned()];
     if let Some(port) = ssh.port {
         args.extend(["-p".to_owned(), port.to_string()]);
     }

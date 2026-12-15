@@ -661,7 +661,7 @@ mod tests {
             tx.send(info.state.clone()).ok();
         }));
         let info = host
-            .spawn_chat(spec("/bin/sh", &["-c", "exec sleep 60"]))
+            .spawn_chat(spec(&worki_isolation::os::sh(), &["-c", "exec sleep 60"]))
             .unwrap();
         let started = Instant::now();
         host.kill(&info.id).unwrap();

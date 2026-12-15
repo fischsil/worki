@@ -181,7 +181,7 @@ pub struct SshCommand {
 
 impl SshCommand {
     pub fn std(&self) -> Command {
-        let mut cmd = Command::new("/usr/bin/ssh");
+        let mut cmd = Command::new(crate::os::tool("ssh"));
         cmd.args(&self.args)
             .envs(self.env.iter().map(|(k, v)| (k, v)));
         cmd
@@ -405,7 +405,7 @@ impl Ssh {
             ("COLORTERM".to_owned(), "truecolor".to_owned()),
         ]);
         Launch {
-            program: "/usr/bin/ssh".into(),
+            program: crate::os::tool("ssh"),
             args,
             env,
             clear_env: false,
@@ -500,7 +500,7 @@ impl Backend for Ssh {
             let SshCommand { mut args, env } = ssh_command(&self.target, false);
             args.push(remote_sh(&inner, &[]));
             return Ok(Launch {
-                program: "/usr/bin/ssh".into(),
+                program: crate::os::tool("ssh"),
                 args,
                 env,
                 clear_env: false,
@@ -639,7 +639,7 @@ impl Backend for Ssh {
         for p in paths {
             ensure_relative(p)?;
         }
-        let tar = Command::new("/usr/bin/tar")
+        let tar = Command::new(crate::os::tool("tar"))
             .arg("-C")
             .arg(from_home)
             .arg("-cf")
@@ -691,7 +691,10 @@ mod tests {
     #[test]
     fn quotes_for_the_remote_shell() {
         let cmd = remote_sh("printf '%s|' \"$@\"", &["a b", "it's", "$HOME"]);
-        let out = Command::new("/bin/sh").args(["-c", &cmd]).output().unwrap();
+        let out = Command::new(crate::os::sh())
+            .args(["-c", &cmd])
+            .output()
+            .unwrap();
         assert_eq!(String::from_utf8_lossy(&out.stdout), "a b|it's|$HOME|");
     }
 
@@ -702,7 +705,7 @@ mod tests {
             ("bad name".into(), "v".into()),
         ];
         let script = format!("{}printf %s \"$A\"", env_file(&env));
-        let out = Command::new("/bin/sh")
+        let out = Command::new(crate::os::sh())
             .args(["-c", &script])
             .output()
             .unwrap();

@@ -317,7 +317,7 @@ mod tests {
     fn the_link_serves_lines_and_ending_it_cancels_calls() {
         let script = "echo ready; while IFS= read -r l; do echo \"$l\"; done";
         let sh = |script: &str| {
-            let mut command = Command::new("/bin/sh");
+            let mut command = Command::new(worki_isolation::os::sh());
             command.args(["-c", script]);
             command
         };

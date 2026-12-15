@@ -541,7 +541,7 @@ mod tests {
     }
 
     fn sh(script: &str, limit: Duration, cancel: &Cancel) -> ToolOutcome {
-        let mut command = Command::new("/bin/sh");
+        let mut command = Command::new(worki_isolation::os::sh());
         command.args(["-c", script]);
         run(command, limit, cancel, Some("signed out")).unwrap()
     }

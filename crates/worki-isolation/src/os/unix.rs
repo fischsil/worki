@@ -31,6 +31,11 @@ pub fn unlink(link: &Path) -> std::io::Result<()> {
     std::fs::remove_file(link)
 }
 
+/// A system program, by its fixed path rather than through `PATH`.
+pub fn tool(name: &str) -> String {
+    format!("/usr/bin/{name}")
+}
+
 pub fn shell_path(path: &Path) -> String {
     path.to_string_lossy().into_owned()
 }
