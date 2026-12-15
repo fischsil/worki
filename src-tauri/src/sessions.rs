@@ -1071,7 +1071,8 @@ async fn start_chat(
     let mut protocol: Box<dyn ChatProtocol> = match (agent, acp_agent(agent)) {
         (_, Some(acp)) => {
             let mut protocol =
-                AcpProtocol::new(acp, worktree_path.to_string_lossy()).with_rules(chat_prompt(mcp));
+                AcpProtocol::new(acp, isolation.agent_path(&worktree_path).to_string_lossy())
+                    .with_rules(chat_prompt(mcp));
             if isolation.is_container() {
                 protocol = protocol.in_container();
             }

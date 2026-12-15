@@ -17,14 +17,21 @@ and Docker Sandboxes (`sbx`, microVMs). The sbx spike is recorded in
   - sbx: `create … shell <mounts>` (always the `shell` kit; agents are installed on first use,
     because sbx's agent kits' proxy would override the account login), then `exec name true`.
 - **Same-path mounts**: everything is mounted at its host path, so git worktree pointers and paths
-  in agent output match the host.
+  in agent output match the host. On Windows `container_path` maps `C:\x` to `/c/x`, Git Bash's
+  spelling: mounts, `-w`, the agents' folder variables and what `made_with` compares use it,
+  and `Isolation::agent_path` gives callers the same path (ACP `cwd`, trust entries, the resume
+  command). The pinned `<wt>/.git` and `admin/gitdir` are copies with the path rewritten.
+  Relative pointers (`git worktree add --relative-paths`) were rejected: they set
+  `extensions.relativeWorktrees`, and git before 2.48 (Debian's, Apple's) then refuses the
+  whole repository. sbx mounts at the host path only, so it is off on Windows
+  (`os::DOCKER_SANDBOXES`).
 - **`.git` layering for a linked worktree** (order is load-bearing, covered by a test):
   1. worktree rw; 2. `.git` ro; 3. rw on top: `.git/{objects,refs,logs}` and the worktree's admin
   dir; 4. ro pinned on top: `<wt>/.git`, `admin/gitdir`, `admin/commondir`.
   For the main checkout, `.git` stays writable but `hooks`, `info`, `modules`, `worktrees` and
   `config` are ro (pre-created so the agent can't create them).
   Apple `container` can't mount a ro file over a rw folder, so it gets pinned copies under
-  `<data>/apple-pins/<name>`. Missing mount sources are re-created before start (git deletes
+  `<data>/pins/<name>`, like rewritten pointers on Windows. Missing mount sources are re-created before start (git deletes
   `.git/worktrees` with the last linked worktree).
 - **Launch**: `<engine> exec [-it|-i] -w <cwd> -e IS_SANDBOX=1 -e KEY… <name> bash -l[c] <cmd>`.
   Values stay in the CLI's own environment (`-e KEY` without value). `IS_SANDBOX=1` lets Claude
@@ -57,5 +64,5 @@ and Docker Sandboxes (`sbx`, microVMs). The sbx spike is recorded in
 - Only environments named `worki-` (and `worki_account-` throwaways) are ever listed, stopped or
   removed. Everything else belongs to the user.
 - `.git` config, hooks and pointer files stay read-only inside; keep the mount order and its test.
-- Mount at the same path.
+- Mount at the same path, or at its `container_path` on Windows.
 - Secret values never in argv.

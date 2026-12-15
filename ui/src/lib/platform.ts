@@ -72,7 +72,7 @@ const PLATFORMS: Record<Os, Platform> = {
     revealLabel: "Show in Explorer",
     agentHomes: "",
     terminalTitle: "Local terminal",
-    unavailableIsolations: ["macUser", "appleContainer"],
+    unavailableIsolations: ["macUser", "appleContainer", "dockerSandbox"],
     isolationHints: {
       macUser: "",
       docker: "Each worktree gets its own Docker container. Needs Docker Desktop.",

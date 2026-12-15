@@ -1435,8 +1435,10 @@ impl ProjectService {
                 )?;
                 let confined = isolation != Isolation::None;
                 if let Some(worktree) = ws.worktree.as_ref().filter(|_| confined) {
+                    let repo = isolation.agent_path(&ws.repo);
+                    let worktree = isolation.agent_path(worktree);
                     for (agent, dir) in &ws.agent_dirs {
-                        agents::trust_in_agent_dir(agent, dir, &ws.repo, worktree)?;
+                        agents::trust_in_agent_dir(agent, dir, &repo, &worktree)?;
                     }
                 }
                 backend.grant_access(&ws)

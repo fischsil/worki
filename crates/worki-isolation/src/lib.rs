@@ -23,8 +23,9 @@ use anyhow::{bail, Context};
 use serde::{Deserialize, Serialize};
 
 pub use container::{
-    account_launch, account_login_dir, agent_login_launch, sandbox_name, AccountRun, Container,
-    Engine, CLAUDE_INSTALLER, DEFAULT_CONTAINER_IMAGE, LOGIN_FILE, SANDBOX_KIT,
+    account_launch, account_login_dir, agent_login_launch, container_path, sandbox_name,
+    AccountRun, Container, Engine, CLAUDE_INSTALLER, DEFAULT_CONTAINER_IMAGE, LOGIN_FILE,
+    SANDBOX_KIT,
 };
 pub use mac_user::MacUser;
 
@@ -136,6 +137,15 @@ impl Isolation {
         )
     }
 
+    /// `host`, a path on this computer, as agents in this isolation see it.
+    pub fn agent_path(&self, host: &Path) -> PathBuf {
+        if self.is_container() {
+            container_path(host).into()
+        } else {
+            host.to_path_buf()
+        }
+    }
+
     /// Lets Claude Code's Remote Control connect in this isolation; only Docker Sandboxes block it.
     pub fn allow_remote_control(&self) -> anyhow::Result<()> {
         match self {
@@ -166,6 +176,7 @@ impl Isolation {
     pub fn available(&self) -> bool {
         match self {
             Self::AppleContainer { .. } => os::APPLE_CONTAINERS,
+            Self::DockerSandbox { .. } => os::DOCKER_SANDBOXES,
             Self::MacUser { .. } => os::USER_ISOLATION,
             _ => true,
         }
@@ -189,6 +200,10 @@ impl Isolation {
                 Ok(())
             }
             Self::DockerSandbox { template } => {
+                anyhow::ensure!(
+                    self.available(),
+                    "Docker Sandboxes are not available on Windows yet"
+                );
                 template.as_deref().map_or(Ok(()), validate_image_ref)
             }
             Self::Docker { image } | Self::Podman { image } => validate_image_ref(image),

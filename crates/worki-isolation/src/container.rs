@@ -360,7 +360,7 @@ impl Container {
             ]
         });
         for (mount, var) in writable_mounts(agent_dirs)? {
-            env.push(format!("{var}={}", mount.path.display()));
+            env.push(format!("{var}={}", container_path(&mount.path)));
             mounts.push(mount);
         }
         let file_logins = crate::BUILT_IN_AGENTS
@@ -417,7 +417,7 @@ impl Container {
                 args.extend(resource_args);
                 args.extend([
                     "-w".into(),
-                    worktree.display().to_string(),
+                    container_path(worktree),
                     self.image.clone(),
                     "sleep".into(),
                     "infinity".into(),
@@ -621,19 +621,19 @@ impl Container {
         Some(serde_json::from_str(&out).unwrap_or(Value::Null))
     }
 
-    /// Apple's mounts of single files, read-only from copies (see [`apple_pinned_copy`]).
+    /// Read-only files that need a copy (see [`pinned_copy`]): all of them for Apple's, and git
+    /// pointers whose path is spelled differently inside.
     fn volume_arg(&self, container: &str, index: usize, mount: &Mount) -> Result<String> {
-        if self.engine == Engine::Apple && mount.read_only && mount.path.is_file() {
-            apple_pinned_copy(container, index, mount)
+        let read_only_file = mount.read_only && mount.path.is_file();
+        if read_only_file && (self.engine == Engine::Apple || mapped_pointer(mount).is_some()) {
+            pinned_copy(container, index, mount)
         } else {
             Ok(mount.volume_arg())
         }
     }
 
     fn clear_pins(&self, container: &str) {
-        if self.engine == Engine::Apple {
-            std::fs::remove_dir_all(apple_pin_dir(container)).ok();
-        }
+        std::fs::remove_dir_all(pin_dir(container)).ok();
     }
 
     /// Rootless Docker maps root in a container to the user who runs it.
@@ -946,8 +946,14 @@ pub fn sandbox_name(worktree: &Path) -> String {
     format!(
         "{NAME_PREFIX}{}-{:06x}",
         if base.is_empty() { "worktree" } else { &base },
-        crate::fnv1a(worktree) & 0xff_ffff
+        crate::fnv1a(Path::new(&container_path(worktree))) & 0xff_ffff
     )
+}
+
+/// Where a host path is inside a container: the same path, except on Windows, where `C:\x` is
+/// `/c/x` as in Git Bash, so paths in agent output read the same there.
+pub fn container_path(host: &Path) -> String {
+    crate::os::shell_path(host)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -966,8 +972,12 @@ impl Mount {
     }
 
     fn volume_arg(&self) -> String {
-        let p = self.path.display();
-        format!("{p}:{p}{}", if self.read_only { ":ro" } else { "" })
+        format!(
+            "{}:{}{}",
+            self.path.display(),
+            container_path(&self.path),
+            if self.read_only { ":ro" } else { "" }
+        )
     }
 }
 
@@ -1004,12 +1014,18 @@ struct MadeWith {
 }
 
 impl MadeWith {
+    /// In the container's spelling of paths, the one [`Container::made_with`] reads back.
     fn of(ws: &Workspace) -> Self {
+        let inside = |dirs: &BTreeMap<String, PathBuf>| {
+            dirs.iter()
+                .map(|(agent, dir)| (agent.clone(), container_path(dir).into()))
+                .collect()
+        };
         Self {
-            agent_dirs: ws.agent_dirs.clone(),
+            agent_dirs: inside(&ws.agent_dirs),
             shared_folder: ws.shared_folder.is_some(),
             resources: ws.resources,
-            logins: ws.logins.clone(),
+            logins: inside(&ws.logins),
         }
     }
 }
@@ -1228,8 +1244,8 @@ fn parse_created(text: &str) -> Option<i64> {
     Some(days * 86_400 + h * 3600 + min * 60 + sec - offset)
 }
 
-fn apple_pin_dir(container: &str) -> PathBuf {
-    crate::data_dir().join("apple-pins").join(container)
+fn pin_dir(container: &str) -> PathBuf {
+    crate::data_dir().join("pins").join(container)
 }
 
 /// Apple's services run without a kernel, but no container can boot until one is set: a
@@ -1245,11 +1261,12 @@ fn apple_kernel_installed(status: &Value) -> bool {
         .exists()
 }
 
-/// Apple's `container` shares a file by sharing its whole folder, and that share replaces a
-/// writable mount of the same folder (the worktree, or its admin folder under `.git`). So a
-/// read-only file is mounted from a copy in a folder of worki's own instead.
-fn apple_pinned_copy(container: &str, index: usize, mount: &Mount) -> Result<String> {
-    let dir = apple_pin_dir(container);
+/// A read-only file mounted from a copy in a folder of worki's own. Apple's `container` shares a
+/// file by sharing its whole folder, and that share replaces a writable mount of the same folder
+/// (the worktree, or its admin folder under `.git`). A git pointer holding a path spelled
+/// differently inside gets that spelling in its copy.
+fn pinned_copy(container: &str, index: usize, mount: &Mount) -> Result<String> {
+    let dir = pin_dir(container);
     std::fs::create_dir_all(&dir)?;
     let file_name = mount
         .path
@@ -1257,9 +1274,33 @@ fn apple_pinned_copy(container: &str, index: usize, mount: &Mount) -> Result<Str
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let copy = dir.join(format!("{index}-{file_name}"));
-    std::fs::copy(&mount.path, &copy)
-        .with_context(|| format!("copying {} for the container", mount.path.display()))?;
-    Ok(format!("{}:{}:ro", copy.display(), mount.path.display()))
+    let copied = match mapped_pointer(mount) {
+        Some(text) => std::fs::write(&copy, text),
+        None => std::fs::copy(&mount.path, &copy).map(drop),
+    };
+    copied.with_context(|| format!("copying {} for the container", mount.path.display()))?;
+    Ok(format!(
+        "{}:{}:ro",
+        copy.display(),
+        container_path(&mount.path)
+    ))
+}
+
+/// A git pointer's text with its path as the container sees it, when that differs: a worktree's
+/// `.git` file holds `gitdir: <path>`, its admin folder's `gitdir` the bare path.
+fn mapped_pointer(mount: &Mount) -> Option<String> {
+    let name = mount.path.file_name()?;
+    if name != ".git" && name != "gitdir" {
+        return None;
+    }
+    let text = std::fs::read_to_string(&mount.path).ok()?;
+    let line = text.trim_end();
+    let (prefix, path) = match line.strip_prefix("gitdir: ") {
+        Some(path) => ("gitdir: ", path),
+        None => ("", line),
+    };
+    let mapped = format!("{prefix}{}", container_path(Path::new(path)));
+    (mapped != line).then(|| mapped + "\n")
 }
 
 fn apple_arch() -> &'static str {
@@ -1553,7 +1594,7 @@ fn exec_args(name: &str, req: &LaunchRequest) -> Vec<String> {
     } else if req.stdin {
         args.push("-i".into());
     }
-    args.extend(["-w".into(), req.cwd.display().to_string()]);
+    args.extend(["-w".into(), container_path(&req.cwd)]);
     // Agents run as root in Docker and Podman containers; Claude Code only allows skipping
     // permission prompts as root when told it is in a sandbox.
     args.extend(["-e".into(), "IS_SANDBOX=1".into()]);
@@ -2345,7 +2386,70 @@ mod tests {
         );
         assert_eq!(
             hooks.volume_arg(),
-            format!("{0}:{0}:ro", repo.join(".git/hooks").display())
+            format!(
+                "{}:{}:ro",
+                hooks.path.display(),
+                container_path(&hooks.path)
+            )
+        );
+    }
+
+    #[test]
+    fn pointers_keep_paths_the_container_already_reads() {
+        let dir = tempfile::tempdir().unwrap();
+        let pointer = |name: &str, text: &str| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, text).unwrap();
+            mapped_pointer(&Mount {
+                path,
+                read_only: true,
+            })
+        };
+        assert_eq!(pointer(".git", "gitdir: /r/.git/worktrees/wt\n"), None);
+        assert_eq!(pointer("gitdir", "../../../../wt/.git\n"), None);
+        assert_eq!(pointer("commondir", "C:/r/.git\n"), None);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn windows_paths_are_mapped_into_containers() {
+        let host = Path::new(r"C:\Users\me\wt");
+        assert_eq!(container_path(host), "/c/Users/me/wt");
+        let mount = Mount {
+            path: host.into(),
+            read_only: false,
+        };
+        assert_eq!(mount.volume_arg(), r"C:\Users\me\wt:/c/Users/me/wt");
+        assert_eq!(
+            sandbox_name(host),
+            sandbox_name(Path::new("C:/Users/me/wt"))
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        let gitfile = dir.path().join(".git");
+        std::fs::write(&gitfile, "gitdir: C:/Users/me/repo/.git/worktrees/wt\n").unwrap();
+        let pointer = Mount {
+            path: gitfile,
+            read_only: true,
+        };
+        assert_eq!(
+            mapped_pointer(&pointer).as_deref(),
+            Some("gitdir: /c/Users/me/repo/.git/worktrees/wt\n")
+        );
+
+        let ws = Workspace {
+            repo: r"C:\r".into(),
+            worktree_root: r"C:\w".into(),
+            worktree: Some(host.into()),
+            agent_dirs: [("claude".to_owned(), r"C:\worki\claude".into())].into(),
+            logins: BTreeMap::new(),
+            shared_folder: None,
+            resources: Resources::default(),
+            outdated: Outdated::Replace,
+        };
+        assert_eq!(
+            MadeWith::of(&ws).agent_dirs["claude"],
+            PathBuf::from("/c/worki/claude")
         );
     }
 

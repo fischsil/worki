@@ -184,7 +184,7 @@ pub fn continue_command(
             shell_quote(session_id)
         ),
     };
-    let dir = shell_quote(&worktree.to_string_lossy());
+    let dir = shell_quote(&isolation.agent_path(worktree).to_string_lossy());
     let in_dir = format!("cd {dir} && {claude}");
     match isolation {
         Isolation::None => in_dir,

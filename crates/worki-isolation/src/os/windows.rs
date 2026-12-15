@@ -7,6 +7,8 @@ use crate::Check;
 pub const AGENT_LOGIN_IN_FILE: bool = true;
 pub const USER_ISOLATION: bool = false;
 pub const APPLE_CONTAINERS: bool = false;
+/// sbx mounts folders at their host path, which a Linux sandbox can't hold for `C:\…`.
+pub const DOCKER_SANDBOXES: bool = false;
 pub const ENGINES_IN_VM: bool = true;
 pub const INSTALL_PODMAN: &str =
     "Install Podman: https://podman.io (e.g. `winget install RedHat.Podman`)";

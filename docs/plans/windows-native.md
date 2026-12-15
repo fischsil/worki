@@ -150,24 +150,30 @@ the control socket and askpass paths are in Git Bash's spelling. Not yet run aga
 Same-path mounts ([0004](../adr/0004-container-isolation.md)) can't hold: `C:\…` is not a Linux
 path. Map instead, and keep everything else in 0004.
 
-- **Mapping**: host `C:\Users\you\repo` ↔ container `/c/Users/you/repo`, the Git Bash spelling,
-  so paths in agent output read the same in a Git Bash terminal and in a container. One function
-  pair (`to_container`, `to_host`) used by `Mount::volume_arg`, `exec -w`, env paths
-  (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, login dirs) and `made_with` read-back.
-- **Git pointers**: absolute pointers (`.git` file, `admin/gitdir`) hold `C:/…` and break
-  inside. Use relative pointers: create worktrees with `git worktree add --relative-paths`
-  (Git ≥ 2.48) and convert existing ones with `git worktree repair --relative-paths` before a
-  container is made for them. `commondir` is already relative. Relative pointers resolve the
-  same on both sides because the mapping keeps the folder tree. The pinned read-only mounts of
-  those files stay as they are.
+Done (code, not yet run against an engine on Windows):
+
+- **Mapping**: host `C:\Users\you\repo` ↔ container `/c/Users/you/repo`, the Git Bash spelling.
+  `container::container_path` (= `os::shell_path`, the identity on macOS and Linux) is used by
+  `Mount::volume_arg`, `exec -w`, `run -w`, the agents' folder variables, `sandbox_name`'s hash
+  and `MadeWith::of`, which compares in the container's spelling. `Isolation::agent_path` gives
+  callers outside the crate the agent's view of a path: the ACP `cwd`, agent trust entries and
+  the resume command.
+- **Git pointers**: relative pointers were dropped. `git worktree add --relative-paths` sets
+  `extensions.relativeWorktrees`, and git before 2.48 (Debian bookworm's 2.39, Apple's) refuses
+  the whole repository then, the main checkout included. Instead the pinned read-only mounts of
+  `<wt>/.git` and `admin/gitdir` come from copies with the path rewritten, the same mechanism
+  Apple containers use for every pinned file. No repository config changes, no git version gate.
 - **Engines**: Docker Desktop (WSL2) and Podman (`podman machine`) take `C:\…:/c/…` volume
-  arguments. sbx only mounts at the host path, so sbx needs either its own path mapping or stays
-  hidden on Windows until it has one: check with the installed CLI.
+  arguments. sbx mounts at the host path only, so it is off on Windows (`os::DOCKER_SANDBOXES`):
+  hidden in the picker and refused by `validate`.
+
+Left:
+
+- Run the `containers` tests with Docker Desktop and with Podman on a Windows machine. CI
+  runners can't run Linux containers.
 - **Ownership and speed**: files written in the container belong to the user on NTFS (Docker
   Desktop maps them). Bind mounts from NTFS into the WSL2 VM are slow; the doctor can say so,
   nothing more.
-- **Don't break** gets one change: "Mount at the same path" becomes "mount at the same path, or
-  at its mapped path on Windows; git pointers are relative there".
 
 ### 6. Release (Phase 5, [0016](../adr/0016-release-and-ci.md))
 
@@ -185,7 +191,7 @@ path. Map instead, and keep everything else in 0004.
 | 1 (done) | Bash locator, path conversion, vault, keep awake, openers, UI strings | Cross-clippy for `x86_64-pc-windows-gnu` (mingw) in a container, path tests on every OS. Not yet run on Windows |
 | 2 (spikes written) | Spikes for tty, FIFOs, kill; redesign of what fails | `worki-pty/tests/windows_spikes.rs` and the real MCP link and delegate tests through Git Bash, in CI steps that don't fail the job; redesign waits for their results |
 | 3 (code done) | SSH projects | Manual, against a Linux host |
-| 4 | Containers with path mapping, relative worktree pointers | `containers` tests with Docker Desktop on a Windows machine |
+| 4 (code done) | Containers with path mapping, rewritten worktree pointers, sbx off | Unit tests on every OS (mapping tests on Windows); `containers` tests with Docker Desktop and Podman on a Windows machine still to run |
 | 5 | Release job, signing, updater | A tagged pre-release installed on a Windows machine |
 
 ## When this lands
@@ -201,5 +207,3 @@ path. Map instead, and keep everything else in 0004.
 - Is a Windows machine available for Phases 2–5, or is the CI runner the only one? ConPTY and
   Docker Desktop behaviour can't be fully tested on a hosted runner (no Docker Desktop there).
 - Minimum Windows build: the OSC passthrough in ConPTY may set it (Windows 11 22H2?).
-- Git ≥ 2.48 for `--relative-paths`: require it on Windows, or fall back to no containers on
-  older Git.

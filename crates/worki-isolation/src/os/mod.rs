@@ -4,6 +4,7 @@
 //! - `AGENT_LOGIN_IN_FILE`: agents keep their login in a file, not in the OS's credential store,
 //!   so a sign-in can run on the host instead of in a throwaway container.
 //! - `APPLE_CONTAINERS`: Apple's `container` tool can run here.
+//! - `DOCKER_SANDBOXES`: Docker Sandboxes (`sbx`) can run here.
 //! - `ENGINES_IN_VM`: Docker and Podman run in a VM (Docker Desktop, `podman machine`), not on
 //!   this computer's own kernel.
 //! - `INSTALL_PODMAN`: how to install Podman here.
@@ -23,7 +24,8 @@ use platform as shared;
 use unix as shared;
 
 pub use platform::{
-    AGENT_LOGIN_IN_FILE, APPLE_CONTAINERS, ENGINES_IN_VM, INSTALL_PODMAN, USER_ISOLATION,
+    AGENT_LOGIN_IN_FILE, APPLE_CONTAINERS, DOCKER_SANDBOXES, ENGINES_IN_VM, INSTALL_PODMAN,
+    USER_ISOLATION,
 };
 pub use shared::{checks, link, native_path, set_mode, sh, shell_path, tool, unlink, user_shell};
 

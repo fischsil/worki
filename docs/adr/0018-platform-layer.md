@@ -38,7 +38,7 @@ OS in several ways: `not(target_os = "macos")` meaning Linux, `cfg` blocks insid
     `shell_path`/`native_path` (a path in Git Bash's spelling, `/c/x`, and back), `checks`
     (the doctor's checks of the host, such as a missing Git Bash), and the
     facts callers branch on instead of the OS (`ENGINES_IN_VM`, `AGENT_LOGIN_IN_FILE`,
-    `APPLE_CONTAINERS`, `USER_ISOLATION`, `INSTALL_PODMAN`). A new difference between OSes
+    `APPLE_CONTAINERS`, `DOCKER_SANDBOXES`, `USER_ISOLATION`, `INSTALL_PODMAN`). A new difference between OSes
     becomes a new fact, named for what it means.
   - `worki-isolation::vault`: `exists`, `key_names`, `read`, `write`, `check`; `file.rs` is the
     file store macOS debug builds and Linux without a Secret Service share ([0005](0005-secrets.md)).
