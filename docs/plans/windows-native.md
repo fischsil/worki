@@ -169,6 +169,11 @@ Left:
 - Authenticode signing (certificate or Azure Trusted Signing); without it SmartScreen warns.
 - Installer checks for Git for Windows and links to it; worki doesn't bundle it.
 
+Done: the `windows` release job, `windows-x86_64` in `latest.json`, signing when the
+`WINDOWS_CERTIFICATE` secret is set, the installer hook and the `.ico` in the bundle; CI bundles
+the installer on pushes to `main`. Left: a certificate (or Azure Trusted Signing), and a tagged
+pre-release installed and updated on a Windows machine.
+
 ## Phases and how each is verified
 
 | Phase | Content | Verified by |
@@ -179,7 +184,7 @@ Left:
 | 2 (spikes written) | Spikes for tty, FIFOs, kill; redesign of what fails | `worki-pty/tests/windows_spikes.rs` and the real MCP link and delegate tests through Git Bash, in CI steps that don't fail the job; redesign waits for their results |
 | 3 (code done) | SSH projects | Manual, against a Linux host |
 | 4 (code done) | Containers with path mapping, rewritten worktree pointers, sbx off | Unit tests on every OS (mapping tests on Windows); `containers` tests with Docker Desktop and Podman on a Windows machine still to run |
-| 5 | Release job, signing, updater | A tagged pre-release installed on a Windows machine |
+| 5 (code done) | Release job, signing, updater | A tagged pre-release installed on a Windows machine |
 
 ## When this lands
 

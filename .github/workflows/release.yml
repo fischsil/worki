@@ -115,9 +115,74 @@ jobs:
             target/release/bundle/appimage/*.AppImage.sig
           if-no-files-found: error
 
+  windows:
+    needs: version
+    runs-on: windows-latest
+    env:
+      WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+
+      # A base64 .pfx; without it the installer is unsigned and SmartScreen warns.
+      - name: Import the code signing certificate
+        if: env.WINDOWS_CERTIFICATE != ''
+        shell: pwsh
+        env:
+          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP cert.pfx
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+          $password = ConvertTo-SecureString $env:WINDOWS_CERTIFICATE_PASSWORD -AsPlainText -Force
+          $cert = Import-PfxCertificate -FilePath $pfx -CertStoreLocation Cert:\CurrentUser\My -Password $password
+          Remove-Item $pfx
+          "CERTIFICATE_THUMBPRINT=$($cert.Thumbprint)" >> $env:GITHUB_ENV
+
+      - name: Build the installer
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: |
+          windows='{}'
+          if [ -n "$CERTIFICATE_THUMBPRINT" ]; then
+            windows=$(jq -n --arg thumbprint "$CERTIFICATE_THUMBPRINT" \
+              '{certificateThumbprint: $thumbprint, digestAlgorithm: "sha256", timestampUrl: "http://timestamp.digicert.com"}')
+          else
+            echo "::warning::No WINDOWS_CERTIFICATE, so the installer is not signed."
+          fi
+          pnpm tauri build --bundles nsis \
+            --config "$(jq -n --argjson windows "$windows" '{bundle: {createUpdaterArtifacts: true, windows: $windows}}')"
+
+      - name: Check the signature
+        if: env.WINDOWS_CERTIFICATE != ''
+        shell: pwsh
+        run: |
+          foreach ($exe in Get-ChildItem target/release/worki.exe, target/release/bundle/nsis/*-setup.exe) {
+            $signature = Get-AuthenticodeSignature $exe
+            if ($signature.Status -ne 'Valid') { throw "$exe is not signed: $($signature.StatusMessage)" }
+          }
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: |
+            target/release/bundle/nsis/*-setup.exe
+            target/release/bundle/nsis/*-setup.exe.sig
+          if-no-files-found: error
+
   publish:
     if: startsWith(github.ref, 'refs/tags/')
-    needs: [macos, linux]
+    needs: [macos, linux, windows]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -127,7 +192,7 @@ jobs:
         with:
           path: dist
           merge-multiple: true
-      # Each artifact keeps its bundle subfolders (dmg/, macos/, deb/, appimage/).
+      # Each artifact keeps its bundle subfolders (dmg/, macos/, deb/, appimage/, nsis/).
       - name: Put the packages side by side
         run: find dist -mindepth 2 -type f -exec mv -t dist {} +
 
@@ -138,7 +203,10 @@ jobs:
             [ -f "$1" ] && [ -f "$1.sig" ] || { echo "::error::Missing $1 or its signature" >&2; exit 1; }
             jq -n --arg url "$base/$(basename "$1")" --arg signature "$(cat "$1.sig")" '{url: $url, signature: $signature}'
           }
-          platforms=$(jq -n --argjson mac "$(entry dist/worki.app.tar.gz)" '{"darwin-aarch64": $mac}')
+          platforms=$(jq -n \
+            --argjson mac "$(entry dist/worki.app.tar.gz)" \
+            --argjson windows "$(entry dist/*_x64-setup.exe)" \
+            '{"darwin-aarch64": $mac, "windows-x86_64": $windows}')
           for arch in x86_64 aarch64; do
             case $arch in x86_64) deb=amd64 appimage=amd64 ;; aarch64) deb=arm64 appimage=aarch64 ;; esac
             platforms=$(jq --arg arch "$arch" \
@@ -157,7 +225,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          files=(dist/*.dmg dist/worki.app.tar.gz dist/*.deb dist/*.rpm dist/*.AppImage dist/latest.json)
+          files=(dist/*.dmg dist/worki.app.tar.gz dist/*.deb dist/*.rpm dist/*.AppImage dist/*-setup.exe dist/latest.json)
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
           else

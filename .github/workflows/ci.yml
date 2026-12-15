@@ -64,7 +64,8 @@ jobs:
         continue-on-error: true
         run: cargo test -p worki-pty --test windows_spikes -- --ignored --nocapture --test-threads 1
       - name: Bundle
-        if: runner.os == 'Linux' && github.event_name == 'push'
+        if: github.event_name == 'push'
+        shell: bash
         env:
           CARGO_TARGET_DIR: ${{ runner.temp }}/bundle-target
-        run: pnpm tauri build --bundles deb --config '{"build":{"beforeBuildCommand":""}}'
+        run: pnpm tauri build --bundles ${{ runner.os == 'Windows' && 'nsis' || 'deb' }} --config '{"build":{"beforeBuildCommand":""}}'
