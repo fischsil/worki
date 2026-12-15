@@ -171,9 +171,7 @@ fn write_private(path: &Path, contents: &str) -> Result<PathBuf> {
 fn worktree_admin_dir(worktree: &Path) -> Result<PathBuf> {
     let gitfile = std::fs::read_to_string(worktree.join(".git"))
         .with_context(|| format!("{} is not a linked worktree", worktree.display()))?;
-    let dir = gitfile
-        .strip_prefix("gitdir:")
-        .map(str::trim)
+    let dir = crate::gitfile_target(&gitfile)
         .with_context(|| format!("unexpected .git file in {}", worktree.display()))?;
     canonical(&worktree.join(dir))
 }

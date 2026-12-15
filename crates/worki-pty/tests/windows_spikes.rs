@@ -97,7 +97,7 @@ fn a_hook_under_a_native_agent_reaches_the_pty_through_tty() {
         "printf '\\033]777;worki;working\\007' > \"$WORKI_TTY\"\n",
     )
     .unwrap();
-    let hook = hook.to_string_lossy().replace('\\', "/");
+    let hook = worki_isolation::os::shell_path(&hook);
     let pty = Pty::run(&format!(
         "export WORKI_TTY=\"$(tty)\"; echo \"tty=$WORKI_TTY\"; cmd //c sh {hook}; echo \"hook=$?\"; sleep 2"
     ));

@@ -124,14 +124,14 @@ Each spike is an `#[ignore]` test in `worki-pty/tests/` that runs Git Bash under
    `mcp_link_joins_the_agent_to_worki_across_restarts`. Fallback: the same named pipe scheme.
 3. **Delegate kill**: does the `trap`/`kill` wrapper (`delegate_request` in `launch.rs`) stop a native
    `claude.exe` child and its children? Fallback: worki kills the job object of the PTY.
+4. **Codex notify, Claude statusLine**: both are `sh`; check they run when Codex/Claude start
+   them from Windows (`sh` on `PATH` inside Git Bash).
+5. **Resize and input**: ConPTY resize, Ctrl+C, bracketed paste in xterm.js.
+
 First results (CI run 49525125107, Windows Server 2025, Git 2.56): the MCP link through FIFOs,
 the delegate wrapper, `kill` of a native child and its children, Ctrl+C and resize all work with
 no change. `$(tty)` gives `/dev/cons0`; whether a hook under a native agent can write there is
 still open.
-
-4. **Codex notify, Claude statusLine**: both are `sh`; check they run when Codex/Claude start
-   them from Windows (`sh` on `PATH` inside Git Bash).
-5. **Resize and input**: ConPTY resize, Ctrl+C, bracketed paste in xterm.js.
 
 ### 4. SSH projects ([0007](../adr/0007-remote-projects-over-ssh.md), Phase 3)
 
@@ -150,22 +150,9 @@ the control socket and askpass paths are in Git Bash's spelling. Not yet run aga
 Same-path mounts ([0004](../adr/0004-container-isolation.md)) can't hold: `C:\…` is not a Linux
 path. Map instead, and keep everything else in 0004.
 
-Done (code, not yet run against an engine on Windows):
-
-- **Mapping**: host `C:\Users\you\repo` ↔ container `/c/Users/you/repo`, the Git Bash spelling.
-  `container::container_path` (= `os::shell_path`, the identity on macOS and Linux) is used by
-  `Mount::volume_arg`, `exec -w`, `run -w`, the agents' folder variables, `sandbox_name`'s hash
-  and `MadeWith::of`, which compares in the container's spelling. `Isolation::agent_path` gives
-  callers outside the crate the agent's view of a path: the ACP `cwd`, agent trust entries and
-  the resume command.
-- **Git pointers**: relative pointers were dropped. `git worktree add --relative-paths` sets
-  `extensions.relativeWorktrees`, and git before 2.48 (Debian bookworm's 2.39, Apple's) refuses
-  the whole repository then, the main checkout included. Instead the pinned read-only mounts of
-  `<wt>/.git` and `admin/gitdir` come from copies with the path rewritten, the same mechanism
-  Apple containers use for every pinned file. No repository config changes, no git version gate.
-- **Engines**: Docker Desktop (WSL2) and Podman (`podman machine`) take `C:\…:/c/…` volume
-  arguments. sbx mounts at the host path only, so it is off on Windows (`os::DOCKER_SANDBOXES`):
-  hidden in the picker and refused by `validate`.
+Done (code, not yet run against an engine on Windows): `C:\x` is `/c/x` inside, pinned git
+pointers are rewritten copies, relative pointers were rejected and sbx is off on Windows. The
+details and reasons are in [0004](../adr/0004-container-isolation.md).
 
 Left:
 

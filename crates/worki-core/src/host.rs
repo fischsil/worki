@@ -238,11 +238,8 @@ impl Host {
 
 /// Runs `script` with `args` through `sh` on `host`. Exit code 255 is ssh's own failure.
 async fn ssh_output(host: &SshTarget, script: &str, args: &[&str]) -> Result<Output> {
-    let ssh = ssh_command(host, false);
-    let mut cmd = Command::new(worki_isolation::os::tool("ssh"));
-    cmd.args(&ssh.args)
-        .envs(ssh.env)
-        .arg(remote_sh(script, args));
+    let mut cmd = Command::from(ssh_command(host, false).std());
+    cmd.arg(remote_sh(script, args));
     let out = run(cmd).await?;
     if out.status.code() == Some(255) {
         return Err(remote_error(host, &out.stderr));

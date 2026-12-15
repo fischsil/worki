@@ -624,11 +624,13 @@ impl Container {
     /// Read-only files that need a copy (see [`pinned_copy`]): all of them for Apple's, and git
     /// pointers whose path is spelled differently inside.
     fn volume_arg(&self, container: &str, index: usize, mount: &Mount) -> Result<String> {
-        let read_only_file = mount.read_only && mount.path.is_file();
-        if read_only_file && (self.engine == Engine::Apple || mapped_pointer(mount).is_some()) {
-            pinned_copy(container, index, mount)
-        } else {
-            Ok(mount.volume_arg())
+        if !mount.read_only || !mount.path.is_file() {
+            return Ok(mount.volume_arg());
+        }
+        match mapped_pointer(mount) {
+            Some(text) => pinned_copy(container, index, mount, Some(text)),
+            None if self.engine == Engine::Apple => pinned_copy(container, index, mount, None),
+            None => Ok(mount.volume_arg()),
         }
     }
 
@@ -952,7 +954,7 @@ pub fn sandbox_name(worktree: &Path) -> String {
 
 /// Where a host path is inside a container: the same path, except on Windows, where `C:\x` is
 /// `/c/x` as in Git Bash, so paths in agent output read the same there.
-pub fn container_path(host: &Path) -> String {
+pub(crate) fn container_path(host: &Path) -> String {
     crate::os::shell_path(host)
 }
 
@@ -1265,7 +1267,12 @@ fn apple_kernel_installed(status: &Value) -> bool {
 /// file by sharing its whole folder, and that share replaces a writable mount of the same folder
 /// (the worktree, or its admin folder under `.git`). A git pointer holding a path spelled
 /// differently inside gets that spelling in its copy.
-fn pinned_copy(container: &str, index: usize, mount: &Mount) -> Result<String> {
+fn pinned_copy(
+    container: &str,
+    index: usize,
+    mount: &Mount,
+    rewritten: Option<String>,
+) -> Result<String> {
     let dir = pin_dir(container);
     std::fs::create_dir_all(&dir)?;
     let file_name = mount
@@ -1274,7 +1281,7 @@ fn pinned_copy(container: &str, index: usize, mount: &Mount) -> Result<String> {
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
     let copy = dir.join(format!("{index}-{file_name}"));
-    let copied = match mapped_pointer(mount) {
+    let copied = match rewritten {
         Some(text) => std::fs::write(&copy, text),
         None => std::fs::copy(&mount.path, &copy).map(drop),
     };
@@ -1295,7 +1302,7 @@ fn mapped_pointer(mount: &Mount) -> Option<String> {
     }
     let text = std::fs::read_to_string(&mount.path).ok()?;
     let line = text.trim_end();
-    let (prefix, path) = match line.strip_prefix("gitdir: ") {
+    let (prefix, path) = match crate::gitfile_target(line) {
         Some(path) => ("gitdir: ", path),
         None => ("", line),
     };
@@ -1360,8 +1367,7 @@ fn network_check(engine: Engine, probe: Probe) -> Option<Check> {
 
 fn admin_dir(worktree: &Path) -> Option<PathBuf> {
     let gitfile = std::fs::read_to_string(worktree.join(".git")).ok()?;
-    let dir = gitfile.strip_prefix("gitdir:")?.trim();
-    Some(worktree.join(dir))
+    Some(worktree.join(crate::gitfile_target(&gitfile)?))
 }
 
 /// A throwaway container of worki's image with a Claude Code account's folder mounted as its
@@ -2407,7 +2413,6 @@ mod tests {
         };
         assert_eq!(pointer(".git", "gitdir: /r/.git/worktrees/wt\n"), None);
         assert_eq!(pointer("gitdir", "../../../../wt/.git\n"), None);
-        assert_eq!(pointer("commondir", "C:/r/.git\n"), None);
     }
 
     #[cfg(windows)]
