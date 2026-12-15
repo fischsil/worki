@@ -1,16 +1,21 @@
 #!/bin/sh
-# Prints the Homebrew cask for a release: scripts/homebrew_cask.sh <version> <sha256 of the DMG>.
+# Prints the Homebrew cask for a release:
+# scripts/homebrew_cask.sh <version> <sha256 of the Apple silicon DMG> <sha256 of the Intel DMG>.
 # The release workflow writes it to Casks/worki.rb in fischsil/homebrew-tap.
 set -eu
 version=$1
-sha256=$2
+arm_sha256=$2
+intel_sha256=$3
 
 cat <<EOF
 cask "worki" do
-  version "$version"
-  sha256 "$sha256"
+  arch arm: "aarch64", intel: "x64"
 
-  url "https://github.com/fischsil/worki/releases/download/v#{version}/worki_#{version}_universal.dmg"
+  version "$version"
+  sha256 arm:   "$arm_sha256",
+         intel: "$intel_sha256"
+
+  url "https://github.com/fischsil/worki/releases/download/v#{version}/worki_#{version}_#{arch}.dmg"
   name "worki"
   desc "Run coding agents in parallel, each in its own git worktree and sandbox"
   homepage "https://fischsil.github.io/worki/"

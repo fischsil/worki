@@ -24,6 +24,15 @@ jobs:
 
   macos:
     needs: version
+    strategy:
+      matrix:
+        include:
+          - target: aarch64-apple-darwin
+            arch: aarch64
+            dmg: aarch64
+          - target: x86_64-apple-darwin
+            arch: x86_64
+            dmg: x64
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
@@ -37,7 +46,7 @@ jobs:
 
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-apple-darwin, x86_64-apple-darwin
+          targets: ${{ matrix.target }}
       - uses: Swatinem/rust-cache@v2
 
       - name: Build, sign and notarize
@@ -51,22 +60,29 @@ jobs:
           # Signs the update package the app downloads; its public key is in tauri.conf.json.
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        run: pnpm tauri build --target universal-apple-darwin --bundles app,dmg
+        run: pnpm tauri build --target ${{ matrix.target }} --bundles app,dmg
 
       - name: Check signature and notarization
         run: |
-          app=target/universal-apple-darwin/release/bundle/macos/worki.app
+          app=target/${{ matrix.target }}/release/bundle/macos/worki.app
           codesign --verify --deep --strict --verbose=2 "$app"
           xcrun stapler validate "$app"
           spctl --assess --type execute --verbose "$app"
 
+      # Both builds name the update worki.app.tar.gz; the release needs one per architecture.
+      - name: Name the update after its architecture
+        run: |
+          cd target/${{ matrix.target }}/release/bundle/macos
+          mv worki.app.tar.gz worki_${{ matrix.arch }}.app.tar.gz
+          mv worki.app.tar.gz.sig worki_${{ matrix.arch }}.app.tar.gz.sig
+
       - uses: actions/upload-artifact@v4
         with:
-          name: macos
+          name: macos-${{ matrix.arch }}
           path: |
-            target/universal-apple-darwin/release/bundle/dmg/*.dmg
-            target/universal-apple-darwin/release/bundle/macos/worki.app.tar.gz
-            target/universal-apple-darwin/release/bundle/macos/worki.app.tar.gz.sig
+            target/${{ matrix.target }}/release/bundle/dmg/*_${{ matrix.dmg }}.dmg
+            target/${{ matrix.target }}/release/bundle/macos/worki_${{ matrix.arch }}.app.tar.gz
+            target/${{ matrix.target }}/release/bundle/macos/worki_${{ matrix.arch }}.app.tar.gz.sig
           if-no-files-found: error
 
   linux:
@@ -130,8 +146,10 @@ jobs:
         run: |
           base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}"
           entry() { jq -n --arg url "$base/$(basename "$1")" --arg signature "$(cat "$1.sig")" '{url: $url, signature: $signature}'; }
-          mac=$(entry dist/worki.app.tar.gz)
-          platforms=$(jq -n --argjson mac "$mac" '{"darwin-aarch64": $mac, "darwin-x86_64": $mac}')
+          platforms=$(jq -n \
+            --argjson arm "$(entry dist/worki_aarch64.app.tar.gz)" \
+            --argjson intel "$(entry dist/worki_x86_64.app.tar.gz)" \
+            '{"darwin-aarch64": $arm, "darwin-x86_64": $intel}')
           for arch in x86_64 aarch64; do
             case $arch in x86_64) deb=amd64 ;; aarch64) deb=arm64 ;; esac
             platforms=$(jq --arg arch "$arch" \
@@ -149,7 +167,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          files=(dist/*.dmg dist/worki.app.tar.gz dist/*.deb dist/*.AppImage dist/latest.json)
+          files=(dist/*.dmg dist/*.app.tar.gz dist/*.deb dist/*.AppImage dist/latest.json)
           if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
             gh release upload "$GITHUB_REF_NAME" "${files[@]}" --clobber
           else
@@ -165,9 +183,9 @@ jobs:
             echo "::notice::No HOMEBREW_TAP_TOKEN, so the cask stays as it is."
             exit 0
           fi
-          dmg=$(ls dist/*.dmg)
           version=${GITHUB_REF_NAME#v}
-          cask=$(sh scripts/homebrew_cask.sh "$version" "$(sha256sum "$dmg" | cut -d' ' -f1)")
+          sha() { sha256sum "$(ls dist/*_"$1".dmg)" | cut -d' ' -f1; }
+          cask=$(sh scripts/homebrew_cask.sh "$version" "$(sha aarch64)" "$(sha x64)")
           path=repos/fischsil/homebrew-tap/contents/Casks/worki.rb
           current=$(gh api "$path" --jq .sha 2>/dev/null || true)
           gh api -X PUT "$path" \

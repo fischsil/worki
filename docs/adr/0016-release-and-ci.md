@@ -8,9 +8,10 @@ Status: Accepted
   `package.json`, `src-tauri/tauri.conf.json` (+ `Cargo.lock`). A bump is its own
   "Release x.y.z" commit touching only those.
 - **Release** (`.github/workflows/release.yml`) runs on a `v*` tag, which must equal the
-  `tauri.conf.json` version. The `macos` job builds a universal app + DMG, signs and notarizes,
-  and verifies (`codesign`, `stapler`, `spctl`). The `linux` job builds a deb and an AppImage on
-  x86_64 and arm64 runners, both with signed update files. `publish` writes one `latest.json`
+  `tauri.conf.json` version. The `macos` job builds an Apple silicon and an Intel app + DMG (not
+  one universal build, which doubles every download), signs and notarizes them, and verifies
+  (`codesign`, `stapler`, `spctl`). The `linux` job builds a deb and an AppImage on x86_64 and
+  arm64 runners, both with signed update files. `publish` writes one `latest.json`
   (`darwin-*`, `linux-<arch>-deb`, `linux-<arch>-appimage`: the updater installs the package type
   it was installed from), creates the GitHub release, and updates the Homebrew cask
   (`scripts/homebrew_cask.sh`) when the tap token is set.

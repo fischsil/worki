@@ -248,7 +248,7 @@ brew install --cask worki</code></pre>
     <section id="start" class="start">
       <h2>Get started</h2>
       <ol>
-        <li><b>Download</b> the latest release. On macOS it's a universal app, signed and notarized by Apple; on Linux a deb or an AppImage.</li>
+        <li><b>Download</b> the latest release. On macOS it's built for Apple silicon (Intel builds are on the release page), signed and notarized by Apple; on Linux a deb or an AppImage.</li>
         <li><b>Drag worki into Applications</b> and open it, or on Linux run <code>sudo apt install ./worki_*.deb</code>.</li>
         <li><b>Add a repository</b>, create a worktree, pick its isolation and start an agent. The doctor walks you through anything missing.</li>
       </ol>
@@ -290,7 +290,7 @@ cd worki
         const arm = /aarch64|arm64/i.test(navigator.userAgent);
         const pick = linux
           ? (a) => a.name.endsWith(arm ? "_arm64.deb" : "_amd64.deb")
-          : (a) => a.name.endsWith(".dmg");
+          : (a) => a.name.endsWith("_aarch64.dmg");
         const asset = release.assets.find(pick);
         if (asset) document.querySelectorAll(".download").forEach((a) => (a.href = asset.browser_download_url));
         if (linux && asset) document.querySelectorAll(".download .os").forEach((s) => (s.textContent = "Download for Linux (.deb)"));

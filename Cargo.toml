@@ -7,6 +7,9 @@ version = "0.8.0"
 edition = "2021"
 license = "MIT"
 
+[profile.release]
+strip = true
+
 [workspace.dependencies]
 anyhow = "1"
 thiserror = "2"
