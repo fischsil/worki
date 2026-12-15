@@ -106,20 +106,24 @@ impl MacUser {
         format!("keychain:{}", self.user)
     }
 
-    /// Whether `args` succeeds as the agent user inside the platform's sandbox, which hides what
-    /// sessions can't see whatever the file modes allow.
-    fn sandboxed_ok(&self, args: &[&str]) -> bool {
+    /// Runs `args` as the agent user inside the platform's sandbox, which hides what sessions
+    /// can't see whatever the file modes allow.
+    fn sandboxed(&self, args: &[&str]) -> Option<Output> {
         let mut full = platform::sandbox(&self.user, Path::new("/"));
         full.extend(args.iter().map(|a| a.to_string()));
-        self.sudo_ok(&full.iter().map(String::as_str).collect::<Vec<_>>())
+        self.sudo_output(&full.iter().map(String::as_str).collect::<Vec<_>>())
+            .filter(|o| o.status.success())
     }
 
     fn can_read(&self, path: &Path) -> bool {
-        self.sandboxed_ok(&["/bin/test", "-r", &path.to_string_lossy()])
+        self.sandboxed(&["/bin/test", "-r", &path.to_string_lossy()])
+            .is_some()
     }
 
+    /// An empty listing reveals nothing: the sandbox puts an empty folder over your home.
     fn can_list(&self, path: &Path) -> bool {
-        self.sandboxed_ok(&["/bin/ls", &path.to_string_lossy()])
+        self.sandboxed(&["/bin/ls", "-A", &path.to_string_lossy()])
+            .is_some_and(|o| !o.stdout.is_empty())
     }
 
     fn can_write(&self, path: &Path) -> bool {
