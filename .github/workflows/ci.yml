@@ -20,6 +20,7 @@ jobs:
         # macos-latest is off while the Windows port runs its spikes: its minutes cost 10x.
         os: [ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     env:
       CARGO_TERM_COLOR: always
       GIT_AUTHOR_NAME: ci
@@ -58,6 +59,7 @@ jobs:
       # what is left to port and don't fail the job.
       - name: Test
         continue-on-error: ${{ runner.os == 'Windows' }}
+        timeout-minutes: 15
         run: cargo test --workspace --no-fail-fast
       - name: Windows spikes
         if: runner.os == 'Windows'
