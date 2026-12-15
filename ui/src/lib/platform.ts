@@ -1,8 +1,8 @@
 import type { ProjectIsolation } from "./api";
 
-type Os = "mac" | "linux";
+type Os = "mac" | "linux" | "windows";
 
-const os: Os = /Mac/.test(navigator.userAgent) ? "mac" : "linux";
+const os: Os = /Mac/.test(navigator.userAgent) ? "mac" : /Windows/.test(navigator.userAgent) ? "windows" : "linux";
 
 interface Platform {
   host: string;
@@ -64,6 +64,25 @@ const PLATFORMS: Record<Os, Platform> = {
     dictation: false,
     appFolder: "/usr/share/applications",
     appExtension: "desktop",
+    modKey: "ctrl",
+  },
+  windows: {
+    host: "PC",
+    vault: "Credential Manager",
+    revealLabel: "Show in Explorer",
+    agentHomes: "",
+    terminalTitle: "Local terminal",
+    unavailableIsolations: ["macUser", "appleContainer"],
+    isolationHints: {
+      macUser: "",
+      docker: "Each worktree gets its own Docker container. Needs Docker Desktop.",
+      podman: "Each worktree gets its own container in the Podman machine VM. Needs Podman.",
+    },
+    userRemoval: { busy: "Removing…", note: "" },
+    signInInContainer: false,
+    dictation: false,
+    appFolder: "C:\\Program Files",
+    appExtension: "exe",
     modKey: "ctrl",
   },
 };

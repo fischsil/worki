@@ -172,7 +172,7 @@ path. Map instead, and keep everything else in 0004.
 | Phase | Content | Verified by |
 |---|---|---|
 | 0 (done, [0018](../adr/0018-platform-layer.md)) | Platform layer on macOS and Linux only: one module pattern, `os`, `Isolation::available`, `platform.ts` table. No behaviour change | Existing tests and CI on macOS and Ubuntu |
-| 0b | `windows.rs` stubs, compile gates, Windows CI job | `cargo check --target x86_64-pc-windows-msvc` here, CI on `windows-latest` |
+| 0b (done) | `windows.rs` stubs, compile gates, Windows CI job (build only) | `cargo check --target x86_64-pc-windows-msvc` here, CI on `windows-latest` |
 | 1 | Bash locator, path conversion, vault, keep awake, openers, UI strings | Unit tests on the Windows runner |
 | 2 | Spikes for tty, FIFOs, kill; redesign of what fails | `#[ignore]` tests run on the Windows runner or a Windows machine |
 | 3 | SSH projects | Manual, against a Linux host |

@@ -1096,11 +1096,11 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
 
     /// Runs worki's Codex command for session `s1` against [`FAKE_CODEX`] in `home`.
     fn run_codex(home: &Path) {
-        use std::os::unix::fs::PermissionsExt;
+        use worki_isolation::os::{set_mode, Mode};
         let fake = home.join("codex");
         if !fake.exists() {
             std::fs::write(&fake, FAKE_CODEX).unwrap();
-            std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+            set_mode(&fake, Mode::Executable).unwrap();
         }
         let profile = AgentProfile {
             id: "codex".into(),
@@ -1700,11 +1700,7 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
         let dir = tempfile::tempdir().unwrap().keep();
         let bin = dir.join("claude");
         std::fs::write(&bin, format!("#!/bin/sh\n{fake}\n")).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(&bin, std::fs::Permissions::from_mode(0o755)).unwrap();
-        }
+        worki_isolation::os::set_mode(&bin, worki_isolation::os::Mode::Executable).unwrap();
         let req = delegate_request(&profile("claude"), true, &dir, vec![], task).unwrap();
         std::process::Command::new("/bin/sh")
             .args(["-c", &req.command.unwrap()])

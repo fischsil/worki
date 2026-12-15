@@ -1396,7 +1396,7 @@ fn host_account_launch(
     let path = std::env::var("PATH").unwrap_or_default();
     env.push(("PATH".into(), format!("{}:{path}", dir.display())));
     let launch = Launch {
-        program: crate::os::SH.into(),
+        program: crate::os::sh(),
         args: vec!["-c".into(), command.into()],
         env,
         clear_env: false,

@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-24.04]
+        os: [macos-latest, ubuntu-24.04, windows-latest]
     runs-on: ${{ matrix.os }}
     env:
       CARGO_TERM_COLOR: always
@@ -54,7 +54,13 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test
+        if: runner.os != 'Windows'
         run: cargo test --workspace
+      # Most tests run worki's shell code through /bin/sh; on Windows they only have to build
+      # until the port runs it through Git Bash (docs/plans/windows-native.md).
+      - name: Build tests
+        if: runner.os == 'Windows'
+        run: cargo test --workspace --no-run
       - name: Bundle
         if: runner.os == 'Linux' && github.event_name == 'push'
         env:

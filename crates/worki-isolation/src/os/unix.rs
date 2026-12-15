@@ -12,7 +12,9 @@ pub fn user_shell() -> String {
 }
 
 /// The POSIX shell worki's own scripts run in.
-pub const SH: &str = "/bin/sh";
+pub fn sh() -> String {
+    "/bin/sh".into()
+}
 
 pub fn set_mode(path: &Path, mode: Mode) -> std::io::Result<()> {
     let bits = match mode {

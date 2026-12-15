@@ -1052,6 +1052,7 @@ mod tests {
         assert_eq!(wts[0].path, PathBuf::from("/w/a"));
     }
 
+    #[cfg(unix)]
     #[test]
     fn leaves_out_the_sandbox_placeholder_files() {
         use std::os::unix::fs::PermissionsExt;

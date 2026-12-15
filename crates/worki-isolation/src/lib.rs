@@ -2,8 +2,10 @@
 //! dedicated macOS user, and later in a sandbox profile or micro-VM. Every backend turns the same
 //! [`LaunchRequest`] into a concrete [`Launch`], so callers never special-case a mechanism.
 
+#[cfg(unix)]
 mod acl;
 mod container;
+#[cfg_attr(windows, path = "mac_user/unavailable.rs")]
 mod mac_user;
 mod none;
 pub mod os;
@@ -161,6 +163,7 @@ impl Isolation {
     pub fn available(&self) -> bool {
         match self {
             Self::AppleContainer { .. } => os::APPLE_CONTAINERS,
+            Self::MacUser { .. } => os::USER_ISOLATION,
             _ => true,
         }
     }
@@ -169,6 +172,10 @@ impl Isolation {
         match self {
             Self::None => Ok(()),
             Self::MacUser { user } => {
+                anyhow::ensure!(
+                    self.available(),
+                    "User Isolation is only available on macOS and Linux"
+                );
                 let valid = !user.is_empty()
                     && user.len() <= 31
                     && !user.starts_with('-')
@@ -301,6 +308,7 @@ impl Launch {
     }
 }
 
+#[cfg(unix)]
 /// User Isolation runs agents in linked worktrees only: in the main checkout, `.git` itself holds
 /// the index and HEAD, so all of it would have to be writable, config and hooks included, and
 /// ACLs can't put read-only folders on top the way container mounts do. Returns the worktree's
@@ -328,6 +336,7 @@ pub fn same_dir(a: &Path, b: &Path) -> bool {
     }
 }
 
+#[cfg(unix)]
 pub(crate) fn canonical(path: &Path) -> anyhow::Result<PathBuf> {
     path.canonicalize()
         .with_context(|| format!("resolve {}", path.display()))
@@ -949,6 +958,7 @@ pub fn current_user() -> String {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     #[test]
     fn isolated_agents_need_a_linked_worktree() {
         let dir = tempfile::tempdir().unwrap();
@@ -1033,6 +1043,9 @@ mod tests {
 
     #[test]
     fn validates_user_names() {
+        if !os::USER_ISOLATION {
+            return;
+        }
         let user = |u: &str| Isolation::MacUser { user: u.into() };
         assert!(user("_worki").validate().is_ok());
         assert!(user("_worki_my.app-2").validate().is_ok());

@@ -128,7 +128,7 @@ impl MacUser {
     fn sh(&self, script: &str, args: &[&str], stdin: Option<&[u8]>) -> Result<Output> {
         let mut cmd = self.sudo();
         cmd.args([
-            crate::os::SH,
+            crate::os::sh().as_str(),
             "-c",
             &format!("cd \"$HOME\" && {script}"),
             "_",
@@ -361,7 +361,7 @@ impl Backend for MacUser {
     }
 
     fn home(&self) -> Option<PathBuf> {
-        home_path(&self.sudo_output(&[crate::os::SH, "-c", "echo \"$HOME\""])?)
+        home_path(&self.sudo_output(&[crate::os::sh().as_str(), "-c", "echo \"$HOME\""])?)
     }
 
     /// Grants read-only access to the install (the directory holding the resolved binary, so
@@ -404,7 +404,7 @@ impl Backend for MacUser {
         let unpack = self
             .sudo()
             .args([
-                crate::os::SH,
+                crate::os::sh().as_str(),
                 "-c",
                 r#"cd "$HOME" && /usr/bin/tar --no-acls --no-xattrs --no-same-owner -xf -"#,
             ])

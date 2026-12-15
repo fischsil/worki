@@ -29,6 +29,7 @@ fn slug(name: &str) -> String {
 
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
 #[cfg_attr(target_os = "linux", path = "linux.rs")]
+#[cfg_attr(windows, path = "windows.rs")]
 mod platform;
 pub use platform::{app_name, detect_installed, is_app, is_terminal};
 #[cfg(target_os = "linux")]

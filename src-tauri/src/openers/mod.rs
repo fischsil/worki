@@ -60,6 +60,7 @@ fn open_target(app: &Path, host: &Host, target: &Path, file: Option<&Path>) -> C
 
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
 #[cfg_attr(target_os = "linux", path = "linux.rs")]
+#[cfg_attr(windows, path = "windows.rs")]
 mod platform;
 
 /// Editors that open worktrees on another machine through their own SSH support.
@@ -128,6 +129,7 @@ pub async fn app_icon(app: PathBuf) -> Option<String> {
     icon
 }
 
+#[cfg_attr(windows, expect(dead_code, reason = "no app icons on Windows yet"))]
 fn data_url(mime: &str, bytes: &[u8]) -> String {
     use base64::Engine;
     format!(

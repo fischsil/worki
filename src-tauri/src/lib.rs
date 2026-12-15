@@ -6,6 +6,7 @@ mod commands;
 mod delegate;
 #[cfg_attr(target_os = "macos", path = "dictation.rs")]
 #[cfg_attr(target_os = "linux", path = "dictation_unsupported.rs")]
+#[cfg_attr(windows, path = "dictation_unsupported.rs")]
 mod dictation;
 mod isolation;
 mod logging;

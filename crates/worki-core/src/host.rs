@@ -126,7 +126,7 @@ impl Host {
             Self::Local => {
                 let mut full = vec!["-c".to_owned(), script.to_owned(), "_".to_owned()];
                 full.extend(args.iter().map(|a| a.to_string()));
-                self.output(worki_isolation::os::SH, &full, &[]).await
+                self.output(&worki_isolation::os::sh(), &full, &[]).await
             }
             Self::Ssh(host) => ssh_output(host, script, args).await,
         }

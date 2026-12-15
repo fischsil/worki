@@ -7,16 +7,22 @@
 //! - `ENGINES_IN_VM`: Docker and Podman run in a VM (Docker Desktop, `podman machine`), not on
 //!   this computer's own kernel.
 //! - `INSTALL_PODMAN`: how to install Podman here.
+//! - `USER_ISOLATION`: agents can run as a separate user of this computer.
 
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
 #[cfg_attr(target_os = "linux", path = "linux.rs")]
+#[cfg_attr(windows, path = "windows.rs")]
 mod platform;
 #[cfg(unix)]
 mod unix;
 
-pub use platform::{AGENT_LOGIN_IN_FILE, APPLE_CONTAINERS, ENGINES_IN_VM, INSTALL_PODMAN};
+#[cfg(windows)]
+pub use platform::{link, set_mode, sh, user_shell};
+pub use platform::{
+    AGENT_LOGIN_IN_FILE, APPLE_CONTAINERS, ENGINES_IN_VM, INSTALL_PODMAN, USER_ISOLATION,
+};
 #[cfg(unix)]
-pub use unix::{link, set_mode, user_shell, SH};
+pub use unix::{link, set_mode, sh, user_shell};
 
 /// Who may use a file or folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

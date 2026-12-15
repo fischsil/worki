@@ -74,10 +74,11 @@ fn update(change: impl FnOnce(&mut BTreeMap<String, String>)) -> Result<()> {
     Ok(())
 }
 
-#[cfg(any(debug_assertions, target_os = "linux"))]
+#[cfg(any(all(target_os = "macos", debug_assertions), target_os = "linux"))]
 mod file;
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
 #[cfg_attr(target_os = "linux", path = "linux.rs")]
+#[cfg_attr(windows, path = "windows.rs")]
 mod platform;
 
 pub use platform::check;

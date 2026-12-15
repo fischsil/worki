@@ -4,7 +4,7 @@ Status: Accepted
 
 ## Context
 
-worki runs on macOS and Linux, and Windows is planned
+worki runs on macOS and Linux, and Windows is being ported
 ([docs/plans/windows-native.md](../plans/windows-native.md)). OS-specific code used to pick its
 OS in several ways: `not(target_os = "macos")` meaning Linux, `cfg` blocks inside one file, a
 `#[path]` swap. A third OS would break each `not(macos)`.
@@ -12,12 +12,13 @@ OS in several ways: `not(target_os = "macos")` meaning Linux, `cfg` blocks insid
 ## Decision
 
 - **One pattern.** An OS-specific concern is a folder: `mod.rs` holds the shared code and
-  re-exports the interface by name; `macos.rs` and `linux.rs` (later `windows.rs`) give the same
+  re-exports the interface by name; `macos.rs`, `linux.rs` and `windows.rs` give the same
   items with the same signatures. One block picks the file:
 
   ```rust
   #[cfg_attr(target_os = "macos", path = "macos.rs")]
   #[cfg_attr(target_os = "linux", path = "linux.rs")]
+  #[cfg_attr(windows, path = "windows.rs")]
   mod platform;
   ```
 
@@ -30,19 +31,20 @@ OS in several ways: `not(target_os = "macos")` meaning Linux, `cfg` blocks insid
   OS may still test that OS (`MACOS` for Docker Desktop's proxy discovery in `container.rs`).
   Code that macOS and Linux share sits in `unix.rs` (selected with `unix`, or `pub use`d by
   `macos.rs` and `linux.rs`); a small difference inside it may use `cfg!(target_os = …)`.
-- **Missing features are implemented as "unsupported"** (`dictation_unsupported.rs`), so callers
-  need no `cfg`.
+- **Missing features are implemented as "unsupported"** (`dictation_unsupported.rs`,
+  `mac_user/unavailable.rs` for User Isolation on Windows), so callers need no `cfg`.
 - **The concerns**:
-  - `worki-isolation::os`: `user_shell`, `SH`, `set_mode(path, Mode)`, `link`, and the
-    facts callers branch on instead of the OS (`ENGINES_IN_VM`,
-    `AGENT_LOGIN_IN_FILE`, `APPLE_CONTAINERS`, `INSTALL_PODMAN`). A new difference between OSes
+  - `worki-isolation::os`: `user_shell`, `sh`, `set_mode(path, Mode)`, `link`, and the
+    facts callers branch on instead of the OS (`ENGINES_IN_VM`, `AGENT_LOGIN_IN_FILE`,
+    `APPLE_CONTAINERS`, `USER_ISOLATION`, `INSTALL_PODMAN`). A new difference between OSes
     becomes a new fact, named for what it means.
   - `worki-isolation::vault`: `exists`, `key_names`, `read`, `write`, `check`; `file.rs` is the
     file store macOS debug builds and Linux without a Secret Service share ([0005](0005-secrets.md)).
-  - `worki-isolation::acl`, `mac_user`: User Isolation ([0003](0003-user-isolation.md)).
+  - `worki-isolation::acl`, `mac_user`: User Isolation ([0003](0003-user-isolation.md)). `acl`
+    is `cfg(unix)`; `mac_user` is `unavailable.rs` on Windows.
   - `worki-core::openers` and `src-tauri::openers`: "Open in".
   - `src-tauri::awake`: each OS file gives the `command()` that holds the computer awake;
-    `unix.rs` runs it as a `Hold`, released on drop.
+    `unix.rs` runs it as a `Hold`, released on drop. `windows.rs` gives its own `hold()`.
   - `src-tauri::dictation`: picked by path in `lib.rs`.
 - **Isolation availability** is `Isolation::available()`; `validate` refuses what it rejects.
   `PLATFORMS[*].unavailableIsolations` in the UI says the same for the picker.
@@ -53,9 +55,10 @@ OS in several ways: `not(target_os = "macos")` meaning Linux, `cfg` blocks insid
 ## Consequences
 
 - Adding an OS means one `cfg_attr` line and one file per concern, plus one `PLATFORMS` entry.
-- Still Unix-only, listed for the Windows port: `acl`, `mac_user` and `vault/file.rs` (Unix-only
-  modules); tests that run `/bin/sh` and test helpers in `git.rs` and `launch.rs` that set file
-  modes; fixed `/usr/bin/tar` and `/usr/bin/ssh`.
+- Every module has a `windows.rs`, so the workspace compiles for Windows; most of them are stubs
+  until the port's Phase 1 (vault, keep awake, app discovery and icons). Still Unix-only:
+  `acl`, `mac_user` (`unavailable.rs` stands in), `vault/file.rs`, tests that run `/bin/sh`,
+  fixed `/usr/bin/tar` and `/usr/bin/ssh`.
 
 ## Don't break
 

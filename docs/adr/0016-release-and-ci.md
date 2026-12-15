@@ -16,8 +16,10 @@ Status: Accepted
   it was installed from), creates the GitHub release, and updates the Homebrew cask
   (`scripts/homebrew_cask.sh`) when the tap token is set.
 - Bundle id `io.fibe.worki`, macOS ≥ 13, hardened runtime.
-- **CI** (`ci.yml`, macOS and Linux): `pnpm build` (tsc + vite), `cargo fmt --check`,
+- **CI** (`ci.yml`, macOS, Linux and Windows): `pnpm build` (tsc + vite), `cargo fmt --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`.
+- **Windows** only builds in CI so far: fmt, clippy and `cargo test --no-run`, since most tests
+  run worki's shell code through `/bin/sh` ([docs/plans/windows-native.md](../plans/windows-native.md)).
 - **Linux** is released next to macOS. CI runs every check on macOS and Ubuntu (one matrix job);
   on pushes to `main` Ubuntu also bundles a deb, in its own target folder so the release build
   stays out of the test cache. `src-tauri/tauri.linux.conf.json` turns off the transparent window
