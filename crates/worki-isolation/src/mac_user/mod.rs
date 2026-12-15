@@ -1,5 +1,4 @@
 use crate::trace::Traced;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 
@@ -128,8 +127,13 @@ impl MacUser {
     /// Runs a small `sh` script as the agent user in its home, with `args` as `$1…`.
     fn sh(&self, script: &str, args: &[&str], stdin: Option<&[u8]>) -> Result<Output> {
         let mut cmd = self.sudo();
-        cmd.args(["/bin/sh", "-c", &format!("cd \"$HOME\" && {script}"), "_"])
-            .args(args);
+        cmd.args([
+            crate::os::SH,
+            "-c",
+            &format!("cd \"$HOME\" && {script}"),
+            "_",
+        ])
+        .args(args);
         run_with_stdin(&mut cmd, stdin)
     }
 }
@@ -137,14 +141,14 @@ impl MacUser {
 fn admin_dir() -> Result<PathBuf> {
     let dir = std::env::temp_dir().join(format!("worki-admin-{}", current_user()));
     std::fs::create_dir_all(&dir)?;
-    std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(0o700))?;
+    crate::os::set_mode(&dir, crate::os::Mode::Private)?;
     Ok(dir)
 }
 
 /// Writes an executable only the owner can read, write or run.
 fn write_private(path: &Path, contents: &str) -> Result<PathBuf> {
     std::fs::write(path, contents)?;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o700))?;
+    crate::os::set_mode(path, crate::os::Mode::PrivateExecutable)?;
     Ok(path.to_path_buf())
 }
 
@@ -357,7 +361,7 @@ impl Backend for MacUser {
     }
 
     fn home(&self) -> Option<PathBuf> {
-        home_path(&self.sudo_output(&["/bin/sh", "-c", "echo \"$HOME\""])?)
+        home_path(&self.sudo_output(&[crate::os::SH, "-c", "echo \"$HOME\""])?)
     }
 
     /// Grants read-only access to the install (the directory holding the resolved binary, so
@@ -400,7 +404,7 @@ impl Backend for MacUser {
         let unpack = self
             .sudo()
             .args([
-                "/bin/sh",
+                crate::os::SH,
                 "-c",
                 r#"cd "$HOME" && /usr/bin/tar --no-acls --no-xattrs --no-same-owner -xf -"#,
             ])

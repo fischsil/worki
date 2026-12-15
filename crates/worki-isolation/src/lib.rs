@@ -160,7 +160,7 @@ impl Isolation {
     /// Whether this OS can run the isolation at all.
     pub fn available(&self) -> bool {
         match self {
-            Self::AppleContainer { .. } => os::facts::APPLE_CONTAINERS,
+            Self::AppleContainer { .. } => os::APPLE_CONTAINERS,
             _ => true,
         }
     }
@@ -1041,9 +1041,11 @@ mod tests {
         }
     }
 
-    #[cfg(target_os = "linux")]
     #[test]
-    fn refuses_apple_containers() {
+    fn refuses_apple_containers_where_they_cant_run() {
+        if os::APPLE_CONTAINERS {
+            return;
+        }
         assert!(Isolation::AppleContainer {
             image: "alpine:3".into()
         }

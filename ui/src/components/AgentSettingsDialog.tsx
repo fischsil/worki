@@ -39,7 +39,7 @@ import {
   YoloBadge,
 } from "./ui";
 import { WritingSettings } from "./WritingSettings";
-import { HOST } from "../lib/platform";
+import { platform } from "../lib/platform";
 
 /** Claude Code, Codex, Antigravity and Grok are always there; other agents are added below them. Saved as you change it. */
 export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSettings; onClose: () => void }) {
@@ -74,13 +74,13 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
   const notes: Record<string, ReactNode> = {
     agy: (
       <>
-        Google's agent CLI. On this {HOST} it signs in with your Google account (run <code>agy</code> once in a
+        Google's agent CLI. On this {platform.host} it signs in with your Google account (run <code>agy</code> once in a
         terminal); in containers with an Antigravity account or a GEMINI_API_KEY secret.
       </>
     ),
     grok: (
       <>
-        xAI's agent CLI. On this {HOST} it uses your own login (run <code>grok login</code> once in a terminal); in
+        xAI's agent CLI. On this {platform.host} it uses your own login (run <code>grok login</code> once in a terminal); in
         containers a Grok account or an XAI_API_KEY secret.
       </>
     ),

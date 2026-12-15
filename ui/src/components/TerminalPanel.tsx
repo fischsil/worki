@@ -10,7 +10,7 @@ import { ResizeHandle } from "./ResizeHandle";
 import { TerminalView } from "./TerminalView";
 import { Button, ErrorText, IconButton } from "./ui";
 import { useEffectiveIsolation } from "./WorktreeIsolation";
-import { HOST, platform } from "../lib/platform";
+import { platform } from "../lib/platform";
 
 /** Your own shells in the worktree, as tabs below its sessions; they run outside the worktree's
  * isolation. */
@@ -62,8 +62,8 @@ export function TerminalPanel({ project, worktree }: { project: Project; worktre
   const where = project.remote
     ? `Runs as you on ${shell?.runAs ?? project.remote.host}`
     : isolated
-      ? `Runs as you on this ${HOST}, outside the worktree's isolation`
-      : `Runs as you on this ${HOST}`;
+      ? `Runs as you on this ${platform.host}, outside the worktree's isolation`
+      : `Runs as you on this ${platform.host}`;
 
   return (
     <div className="shell-pane relative flex max-h-[80%] shrink-0 flex-col border-t border-line" style={{ height }}>

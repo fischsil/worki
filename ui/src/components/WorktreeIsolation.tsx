@@ -28,7 +28,7 @@ import { toast } from "../lib/toast";
 import { DoctorPanel } from "./DoctorPanel";
 import { IsolationPicker } from "./IsolationPicker";
 import { Button, Dialog, WarnText } from "./ui";
-import { HOST } from "../lib/platform";
+import { platform } from "../lib/platform";
 
 /** Where this worktree's agents run, once the settings have loaded. */
 export function useEffectiveIsolation(project: Project | undefined, worktree: Worktree | undefined): Isolation | undefined {
@@ -175,7 +175,7 @@ function WorktreeIsolationDialog({
 
 export function environmentShellLabel(i: Isolation | undefined): string {
   if (!i) return "Shell";
-  if (i.kind === "none") return `Shell on this ${HOST}`;
+  if (i.kind === "none") return `Shell on this ${platform.host}`;
   if (i.kind === "macUser") return `Shell as ${i.user}`;
   if (i.kind === "ssh") return `Shell on ${i.host}`;
   return `Shell in ${shortIsolationLabel(i)}`;
@@ -184,7 +184,7 @@ export function environmentShellLabel(i: Isolation | undefined): string {
 function shortIsolationLabel(i: Isolation): string {
   switch (i.kind) {
     case "none":
-      return `This ${HOST}`;
+      return `This ${platform.host}`;
     case "macUser":
       return i.user;
     case "dockerSandbox":

@@ -1,8 +1,6 @@
 use std::process::Command;
 
-pub use super::unix::Hold;
-
-pub fn hold() -> std::io::Result<Hold> {
+pub fn command() -> Command {
     let mut command = Command::new("systemd-inhibit");
     command.args([
         "--what=idle:sleep",
@@ -13,5 +11,5 @@ pub fn hold() -> std::io::Result<Hold> {
         "-f",
         "/dev/null",
     ]);
-    Hold::spawn(command)
+    command
 }

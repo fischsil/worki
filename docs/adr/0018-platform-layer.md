@@ -26,27 +26,28 @@ OS in several ways: `not(target_os = "macos")` meaning Linux, `cfg` blocks insid
 - **Traits only for choices made at run time**: `Backend` ([0002](0002-pluggable-isolation-backends.md)),
   `Acl`. An OS is fixed at compile time and gets modules.
 - **Every `cfg` names the OS it is for.** No `not(target_os = …)` or `!MACOS` stands for "the
-  other one": a branch between OSes asks an `os::facts` constant. A hint that exists only on one
+  other one": a branch between OSes asks an `os` fact. A hint that exists only on one
   OS may still test that OS (`MACOS` for Docker Desktop's proxy discovery in `container.rs`).
   Code that macOS and Linux share sits in `unix.rs` (selected with `unix`, or `pub use`d by
   `macos.rs` and `linux.rs`); a small difference inside it may use `cfg!(target_os = …)`.
 - **Missing features are implemented as "unsupported"** (`dictation_unsupported.rs`), so callers
   need no `cfg`.
 - **The concerns**:
-  - `worki-isolation::os`: `user_shell`, `sh`, `set_mode(path, Mode)`, `link`, and
-    `os::facts`: what callers branch on instead of the OS (`ENGINES_IN_VM`,
+  - `worki-isolation::os`: `user_shell`, `SH`, `set_mode(path, Mode)`, `link`, and the
+    facts callers branch on instead of the OS (`ENGINES_IN_VM`,
     `AGENT_LOGIN_IN_FILE`, `APPLE_CONTAINERS`, `INSTALL_PODMAN`). A new difference between OSes
     becomes a new fact, named for what it means.
   - `worki-isolation::vault`: `exists`, `key_names`, `read`, `write`, `check`; `file.rs` is the
     file store macOS debug builds and Linux without a Secret Service share ([0005](0005-secrets.md)).
   - `worki-isolation::acl`, `mac_user`: User Isolation ([0003](0003-user-isolation.md)).
   - `worki-core::openers` and `src-tauri::openers`: "Open in".
-  - `src-tauri::awake`: `hold() -> Hold`, released on drop.
+  - `src-tauri::awake`: each OS file gives the `command()` that holds the computer awake;
+    `unix.rs` runs it as a `Hold`, released on drop.
   - `src-tauri::dictation`: picked by path in `lib.rs`.
 - **Isolation availability** is `Isolation::available()`; `validate` refuses what it rejects.
   `PLATFORMS[*].unavailableIsolations` in the UI says the same for the picker.
 - **UI**: `ui/src/lib/platform.ts` has one entry per OS in `PLATFORMS`; components read
-  `platform` (and `HOST`, `VAULT`, `REVEAL_LABEL`, `AGENT_HOMES`, `kbd`, `modKey`) and never test
+  `platform` (and `kbd`, `modKey`) and never test
   the OS themselves.
 
 ## Consequences

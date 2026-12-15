@@ -7,7 +7,7 @@ import {
   type Isolation,
   type ProjectIsolation,
 } from "../lib/api";
-import { HOST, platform } from "../lib/platform";
+import { platform } from "../lib/platform";
 import { useEnvironmentTemplates } from "../lib/queries";
 import { Field, Input, Select } from "./ui";
 
@@ -15,7 +15,7 @@ type Kind = ProjectIsolation["kind"];
 
 const options: { kind: Kind; label: string; hint: string }[] = [
   { kind: "inherit", label: "Default isolation", hint: "" },
-  { kind: "none", label: `This ${HOST}, not isolated`, hint: "Agents run as you, with full access to your account." },
+  { kind: "none", label: `This ${platform.host}, not isolated`, hint: "Agents run as you, with full access to your account." },
   {
     kind: "macUser",
     label: "User Isolation",

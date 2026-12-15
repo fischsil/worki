@@ -16,7 +16,7 @@ pub struct KeepAwake(Mutex<Inner>);
 struct Inner {
     enabled: bool,
     open_agents: HashSet<String>,
-    hold: Option<platform::Hold>,
+    hold: Option<Hold>,
 }
 
 impl KeepAwake {
@@ -56,13 +56,13 @@ impl KeepAwake {
 impl Inner {
     fn apply(&mut self) {
         let wanted = self.enabled && !self.open_agents.is_empty();
-        let holding = self.hold.as_mut().is_some_and(platform::Hold::holding);
+        let holding = self.hold.as_mut().is_some_and(Hold::holding);
         if wanted == holding {
             return;
         }
         self.hold = None;
         if wanted {
-            self.hold = platform::hold()
+            self.hold = hold()
                 .inspect_err(|e| tracing::warn!("couldn't keep the computer awake: {e}"))
                 .ok();
         }
@@ -74,6 +74,8 @@ impl Inner {
 mod platform;
 #[cfg(unix)]
 mod unix;
+#[cfg(unix)]
+use unix::{hold, Hold};
 
 #[tauri::command]
 pub fn keep_awake(state: State<'_, AppState>) -> CmdResult<bool> {

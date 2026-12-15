@@ -27,7 +27,7 @@ import {
   useUpdateProjectEnvironment,
 } from "../lib/queries";
 import { useUi } from "../lib/store";
-import { REVEAL_LABEL, VAULT } from "../lib/platform";
+import { platform } from "../lib/platform";
 import { toast } from "../lib/toast";
 import { AgentsPanel } from "./AgentsPanel";
 import { DoctorPanel } from "./DoctorPanel";
@@ -152,7 +152,7 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
       id: "secrets",
       label: "Variables",
       icon: <KeyRound size={14} />,
-      info: `This project's agents get these as environment variables, along with the global ones from Settings › Variables. One with the same name as a global one wins. Secrets are stored in your ${VAULT}.`,
+      info: `This project's agents get these as environment variables, along with the global ones from Settings › Variables. One with the same name as a global one wins. Secrets are stored in your ${platform.vault}.`,
     },
   ];
 
@@ -269,7 +269,7 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
                           onClick={() => api.projectSharedDir(project.id).then(revealItemInDir)}
                         >
                           <FolderOpen size={12} />
-                          {REVEAL_LABEL}
+                          {platform.revealLabel}
                         </Button>
                       )}
                     </div>

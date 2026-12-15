@@ -6,7 +6,7 @@ import { useKeepAwake } from "../lib/awake";
 import { useUi } from "../lib/store";
 import { checkForUpdates, useUpdates } from "../lib/updates";
 import { Button, Checkbox, ErrorText, Group, SettingsSection } from "./ui";
-import { HOST } from "../lib/platform";
+import { platform } from "../lib/platform";
 
 export function GeneralSettings() {
   const autoUpdate = useUi((s) => s.autoUpdate);
@@ -31,7 +31,7 @@ export function GeneralSettings() {
             onChange={setKeepAwake}
             hint="While an agent session is open. The display can still turn off; closing the lid still sleeps. The cup icon at the bottom of the sidebar switches it too."
           >
-            <span className="text-[13px]">Keep the {HOST} awake while agents run</span>
+            <span className="text-[13px]">Keep the {platform.host} awake while agents run</span>
           </Checkbox>
         </Group>
 

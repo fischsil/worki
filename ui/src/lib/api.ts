@@ -1,5 +1,5 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
-import { HOST } from "./platform";
+import { platform } from "./platform";
 
 export type Isolation =
   | { kind: "none" }
@@ -92,7 +92,7 @@ export interface AgentStatus {
 }
 
 export function isolationLabel(i: Isolation): string {
-  if (i.kind === "none") return `This ${HOST}, not isolated`;
+  if (i.kind === "none") return `This ${platform.host}, not isolated`;
   if (i.kind === "macUser") return `User Isolation · ${i.user}`;
   if (i.kind === "ssh") return `SSH · ${remoteLabel(i)}`;
   if (i.kind === "docker") return `Docker · ${i.image}`;

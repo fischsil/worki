@@ -3,7 +3,7 @@ import { Copy, FolderOpen, Trash2 } from "lucide-react";
 
 import type { Project, Worktree } from "../lib/api";
 import type { DialogState } from "../lib/store";
-import { REVEAL_LABEL } from "../lib/platform";
+import { platform } from "../lib/platform";
 
 /** The worktree's secondary actions, shared by the header's and the sidebar's menus. */
 export function worktreeActions(
@@ -14,7 +14,7 @@ export function worktreeActions(
   return [
     ...(project.remote
       ? []
-      : [{ label: REVEAL_LABEL, icon: <FolderOpen size={13} />, onSelect: () => revealItemInDir(worktree.path) }]),
+      : [{ label: platform.revealLabel, icon: <FolderOpen size={13} />, onSelect: () => revealItemInDir(worktree.path) }]),
     { label: "Copy path", icon: <Copy size={13} />, onSelect: () => navigator.clipboard.writeText(worktree.path) },
     ...(worktree.isMain
       ? []

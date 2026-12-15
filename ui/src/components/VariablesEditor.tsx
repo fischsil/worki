@@ -5,7 +5,7 @@ import { useState } from "react";
 import { accountsOf, api, errorMessage } from "../lib/api";
 import { keys, useAgentSettings, useRefreshSecrets, useSecretStatus } from "../lib/queries";
 import { Button, Checkbox, ErrorText, IconButton, Input } from "./ui";
-import { VAULT } from "../lib/platform";
+import { platform } from "../lib/platform";
 
 /** The environment variables in `scope` ("global", or "project:<id>"): plain ones in the settings,
  * secret ones with their values in the Keychain. Saved immediately. */
@@ -70,7 +70,7 @@ export function VariablesEditor({ scope }: { scope: string }) {
             {row.secret ? (
               <span className="flex flex-1 items-center gap-1.5 text-[11px] text-faint">
                 <KeyRound size={11} />
-                {stored.has(row.name) ? `Secret, in the ${VAULT}` : "Secret, no value"}
+                {stored.has(row.name) ? `Secret, in the ${platform.vault}` : "Secret, no value"}
               </span>
             ) : (
               <button

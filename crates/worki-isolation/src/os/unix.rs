@@ -1,20 +1,18 @@
 use std::os::unix::fs::PermissionsExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use super::Mode;
 
-/// `$SHELL`, or `default` when it isn't set.
-pub fn user_shell_or(default: &str) -> PathBuf {
-    std::env::var_os("SHELL")
+/// The human's login shell, for commands that must find what their own terminal finds.
+pub fn user_shell() -> String {
+    std::env::var("SHELL")
+        .ok()
         .filter(|s| !s.is_empty())
-        .map(PathBuf::from)
-        .unwrap_or_else(|| default.into())
+        .unwrap_or_else(|| super::platform::DEFAULT_SHELL.into())
 }
 
 /// The POSIX shell worki's own scripts run in.
-pub fn sh() -> PathBuf {
-    "/bin/sh".into()
-}
+pub const SH: &str = "/bin/sh";
 
 pub fn set_mode(path: &Path, mode: Mode) -> std::io::Result<()> {
     let bits = match mode {

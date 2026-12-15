@@ -168,7 +168,7 @@ fn with_mac_agents(store: &Path, req: &LaunchRequest) -> Launch {
     let mut env = agents.env;
     env.extend(req.env.iter().cloned());
     Launch {
-        program: os::user_shell().to_string_lossy().into_owned(),
+        program: os::user_shell(),
         args: shell_args(&req),
         env,
         clear_env: false,

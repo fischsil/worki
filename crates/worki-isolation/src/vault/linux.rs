@@ -4,10 +4,6 @@ use anyhow::Result;
 
 use super::file;
 
-fn in_keyring() -> bool {
-    !file::exists() && keyring::service().is_some()
-}
-
 pub fn exists() -> bool {
     file::exists() || keyring::service().is_some_and(|s| keyring::has_item(&s, keyring::ITEM))
 }
@@ -38,7 +34,7 @@ pub fn write(map: &BTreeMap<String, String>) -> Result<()> {
 
 /// Whether secrets are kept in the Secret Service, rather than in [`file`].
 pub fn check() -> Option<crate::Check> {
-    let ok = in_keyring();
+    let ok = !file::exists() && keyring::service().is_some();
     Some(
         crate::Check::new(
             "vault",

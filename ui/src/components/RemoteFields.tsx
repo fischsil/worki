@@ -4,7 +4,7 @@ import { useState } from "react";
 import { api, errorMessage, type Remote, remoteLabel, type SshHost } from "../lib/api";
 import { keys, useSshHosts, useSshPasswordSet } from "../lib/queries";
 import { Checkbox, ErrorText, Field, Input, Select } from "./ui";
-import { VAULT } from "../lib/platform";
+import { platform } from "../lib/platform";
 
 export interface ConnectionForm {
   host: string;
@@ -80,7 +80,7 @@ export function ConnectionFields({
           hint={
             passwordStored ? (
               <>
-                Stored in your {VAULT}. Type to replace it
+                Stored in your {platform.vault}. Type to replace it
                 {onRemovePassword && (
                   <>
                     {" "}or{" "}
@@ -92,7 +92,7 @@ export function ConnectionFields({
                 .
               </>
             ) : (
-              `Empty: log in with your SSH key. A password is kept in your ${VAULT}.`
+              `Empty: log in with your SSH key. A password is kept in your ${platform.vault}.`
             )
           }
         >

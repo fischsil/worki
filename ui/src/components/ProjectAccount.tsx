@@ -29,7 +29,7 @@ import {
 import { AccountSelect, ProjectAgentAccount, SignInDialog } from "./Accounts";
 import { AgentIcon } from "./AgentIcon";
 import { Button, ErrorText, Field, Group, Input, Select, SharedBadge } from "./ui";
-import { HOST, VAULT } from "../lib/platform";
+import { platform } from "../lib/platform";
 
 /** How the project's agents sign in, with the accounts added under Accounts in the settings. */
 export function ProjectAccounts({ projectId, isolation }: { projectId: string; isolation: Isolation }) {
@@ -38,7 +38,7 @@ export function ProjectAccounts({ projectId, isolation }: { projectId: string; i
     return (
       <p className="text-[13px] leading-relaxed text-faint">
         Agents in this project sign in the way its isolation does: accounts are for containers, sandboxes and sessions
-        that run as you on this {HOST}.
+        that run as you on this {platform.host}.
       </p>
     );
   }
@@ -76,7 +76,7 @@ function ProjectAccount({ projectId, place }: { projectId: string; place: Accoun
     token:
       "Sessions sign in with the account's token, which the account's other token projects use too, and share no files with them.",
     session: onMac
-      ? `Sessions use the login Claude Code has on this ${HOST}, as when you run claude in a terminal.`
+      ? `Sessions use the login Claude Code has on this ${platform.host}, as when you run claude in a terminal.`
       : "Each worktree's sessions sign in themselves with /login. The login stays with that worktree, together with its own Claude Code files, and is shared with nothing, not even the project's other worktrees.",
   };
 
@@ -110,7 +110,7 @@ function ProjectAccount({ projectId, place }: { projectId: string; place: Accoun
             onChange={(e) => save(() => api.setProjectSignIn(projectId, e.target.value as AccountSignIn))}
           >
             {onMac ? (
-              <option value="session">This {HOST}'s own login</option>
+              <option value="session">This {platform.host}'s own login</option>
             ) : (
               <option value="folder" disabled={!accounts.length}>
                 An account's login (login folder shared with its other projects)
@@ -169,7 +169,7 @@ function AccountToken({ accountId, email }: { accountId: string; email: string |
   return (
     <Field
       label="Account's sign-in token"
-      hint={`Every project on ${email ?? "this account"} that signs in with a token uses it. worki keeps it in the ${VAULT}.`}
+      hint={`Every project on ${email ?? "this account"} that signs in with a token uses it. worki keeps it in the ${platform.vault}.`}
     >
       <div className="flex items-center gap-2">
         {stored && <span className="flex-1 text-[13px] text-muted">Stored.</span>}
@@ -246,7 +246,7 @@ function AgentFilesScope({ projectId, place }: { projectId: string; place: Accou
             </button>
             . No other project sees them. They link to the login of the account the project uses;{" "}
             {place === "mac"
-              ? `on this ${HOST} that's for Codex, Antigravity and Grok with an account, which start from your own settings. Without one, they use your own files and login.`
+              ? `on this ${platform.host} that's for Codex, Antigravity and Grok with an account, which start from your own settings. Without one, they use your own files and login.`
               : "an agent without one keeps its files and login to each worktree."}
           </>
         }

@@ -4,16 +4,13 @@ import { LoaderCircle, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { accountsOf, api, errorMessage, type Isolation, type LocalIsolation, isContainer } from "../lib/api";
-import { AGENT_HOMES, platform } from "../lib/platform";
+import { platform } from "../lib/platform";
 import { keys, useAgentSettings, useDoctor, useIsolationSettings, useUpdateIsolationSettings } from "../lib/queries";
 import { AgentsPanel } from "./AgentsPanel";
 import { DoctorPanel } from "./DoctorPanel";
 import { IsolationPicker } from "./IsolationPicker";
 import { ResourceFields } from "./ResourceFields";
 import { Button, Dialog, ErrorText, Group } from "./ui";
-
-const REMOVING = platform.userRemoval.busy;
-const REMOVAL_NOTE = platform.userRemoval.note;
 
 export function IsolationDialog({ current, onClose }: { current: Isolation; onClose: () => void }) {
   const qc = useQueryClient();
@@ -32,7 +29,7 @@ export function IsolationDialog({ current, onClose }: { current: Isolation; onCl
   async function removeUser() {
     if (isolation.kind !== "macUser") return;
     const ok = await ask(
-      `Remove the agent user “${isolation.user}”?\n\nThis stops its sessions, removes all file permissions worki gave it, and deletes the account and its home folder (${AGENT_HOMES}/${isolation.user}), including agents installed there and copied config. Your worktrees are not touched.\n\n${REMOVAL_NOTE}`,
+      `Remove the agent user “${isolation.user}”?\n\nThis stops its sessions, removes all file permissions worki gave it, and deletes the account and its home folder (${platform.agentHomes}/${isolation.user}), including agents installed there and copied config. Your worktrees are not touched.\n\n${platform.userRemoval.note}`,
       { title: "Remove agent user", kind: "warning", okLabel: "Remove user" },
     );
     if (!ok) return;
@@ -71,7 +68,7 @@ export function IsolationDialog({ current, onClose }: { current: Isolation; onCl
         userExists && (
           <Button variant="ghost" className="mr-auto text-removed" onClick={removeUser} disabled={removing}>
             {removing ? <LoaderCircle size={13} className="animate-spin" /> : <Trash2 size={13} />}
-            {removing ? REMOVING : "Remove user…"}
+            {removing ? platform.userRemoval.busy : "Remove user…"}
           </Button>
         )
       }

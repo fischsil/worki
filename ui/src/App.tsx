@@ -26,7 +26,7 @@ import { useAutoUpdates } from "./lib/updates";
 import { useTauriEvent } from "./lib/events";
 import { useFollowSignIns } from "./lib/signIns";
 import { toast } from "./lib/toast";
-import { HOST, kbd, modKey } from "./lib/platform";
+import { kbd, modKey, platform } from "./lib/platform";
 
 export function App() {
   const { data: projects = [], isFetched } = useProjects();
@@ -184,7 +184,7 @@ function Welcome() {
         <Step n={1} title="Choose where agents run">
           <span className="text-xs text-muted">
             Now: {current ? isolationLabel(current) : "…"}. Isolation keeps agents away from the rest of
-            your {HOST}.
+            your {platform.host}.
           </span>
           <Button className="self-start" onClick={() => openDialog({ kind: "settings", tab: "isolation" })}>
             Choose isolation…

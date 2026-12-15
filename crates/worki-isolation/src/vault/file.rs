@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
-use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+use std::os::unix::fs::OpenOptionsExt;
 use std::path::{Path, PathBuf};
 
 use anyhow::Result;
@@ -42,7 +42,7 @@ fn write_to(path: &Path, map: &BTreeMap<String, String>) -> Result<()> {
         .truncate(true)
         .mode(0o600)
         .open(&tmp)?;
-    file.set_permissions(fs::Permissions::from_mode(0o600))?;
+    crate::os::set_mode(&tmp, crate::os::Mode::Private)?;
     file.write_all(&serde_json::to_vec(map)?)?;
     file.sync_all()?;
     fs::rename(&tmp, path)?;
@@ -51,6 +51,8 @@ fn write_to(path: &Path, map: &BTreeMap<String, String>) -> Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
     use super::*;
 
     #[test]

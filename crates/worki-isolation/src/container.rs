@@ -32,7 +32,7 @@ const AGENT_CONTAINERFILE: &str = include_str!("worki-agent.Containerfile");
 /// Environments worki creates; anything else belongs to the user and is never touched.
 const NAME_PREFIX: &str = "worki-";
 
-use crate::os::facts::{AGENT_LOGIN_IN_FILE, ENGINES_IN_VM, INSTALL_PODMAN};
+use crate::os::{AGENT_LOGIN_IN_FILE, ENGINES_IN_VM, INSTALL_PODMAN};
 
 const MACOS: bool = cfg!(target_os = "macos");
 
@@ -1396,7 +1396,7 @@ fn host_account_launch(
     let path = std::env::var("PATH").unwrap_or_default();
     env.push(("PATH".into(), format!("{}:{path}", dir.display())));
     let launch = Launch {
-        program: crate::os::sh().to_string_lossy().into_owned(),
+        program: crate::os::SH.into(),
         args: vec!["-c".into(), command.into()],
         env,
         clear_env: false,
@@ -2128,9 +2128,11 @@ impl Backend for Container {
 mod tests {
     use super::*;
 
-    #[cfg(target_os = "linux")]
     #[test]
     fn host_sign_in_keeps_the_login_in_its_folder() {
+        if !AGENT_LOGIN_IN_FILE {
+            return;
+        }
         let dir = tempfile::tempdir().unwrap();
         let (config, login) = (dir.path().join("config"), dir.path().join("login"));
         let run = sign_in_launch(

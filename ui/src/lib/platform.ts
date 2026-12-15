@@ -1,8 +1,8 @@
 import type { ProjectIsolation } from "./api";
 
-export type Os = "mac" | "linux";
+type Os = "mac" | "linux";
 
-export const os: Os = /Mac/.test(navigator.userAgent) ? "mac" : "linux";
+const os: Os = /Mac/.test(navigator.userAgent) ? "mac" : "linux";
 
 interface Platform {
   host: string;
@@ -14,7 +14,8 @@ interface Platform {
   unavailableIsolations: ProjectIsolation["kind"][];
   isolationHints: Record<"macUser" | "docker" | "podman", string>;
   userRemoval: { busy: string; note: string };
-  signInStarting: (agent: string) => string;
+  /** Whether sign-ins run in a throwaway container, because agents keep their login in the OS's credential store. */
+  signInInContainer: boolean;
   dictation: boolean;
   appFolder: string;
   appExtension: string;
@@ -39,7 +40,7 @@ const PLATFORMS: Record<Os, Platform> = {
       busy: "Waiting for Terminal…",
       note: "macOS only allows deleting accounts from Terminal, so worki opens a Terminal window: enter your password there. worki finishes once the account is gone.",
     },
-    signInStarting: (agent) => `Starting ${agent} in a container…`,
+    signInInContainer: true,
     dictation: true,
     appFolder: "/Applications",
     appExtension: "app",
@@ -59,7 +60,7 @@ const PLATFORMS: Record<Os, Platform> = {
       podman: "Each worktree gets its own Podman container. Needs Podman.",
     },
     userRemoval: { busy: "Removing…", note: "The system asks for an administrator password." },
-    signInStarting: (agent) => `Starting ${agent}…`,
+    signInInContainer: false,
     dictation: false,
     appFolder: "/usr/share/applications",
     appExtension: "desktop",
@@ -68,14 +69,6 @@ const PLATFORMS: Record<Os, Platform> = {
 };
 
 export const platform = PLATFORMS[os];
-
-export const HOST = platform.host;
-
-export const VAULT = platform.vault;
-
-export const REVEAL_LABEL = platform.revealLabel;
-
-export const AGENT_HOMES = platform.agentHomes;
 
 /** Whether `e` holds worki's shortcut key. */
 export function modKey(e: KeyboardEvent): boolean {
