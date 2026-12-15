@@ -133,6 +133,10 @@ the delegate wrapper, `kill` of a native child and its children, Ctrl+C and resi
 no change. `$(tty)` gives `/dev/cons0`; whether a hook under a native agent can write there is
 still open.
 
+Full suite (CI run 49587506439): the MCP link test hangs when it runs among the other tests,
+though it passes alone, so CI runs it in its own step. Whether FIFOs hang when other Git Bash
+processes run at the same time decides if the MCP link needs the named pipe after all.
+
 ### 4. SSH projects ([0007](../adr/0007-remote-projects-over-ssh.md), Phase 3)
 
 The remote side is unchanged. On the Windows side:

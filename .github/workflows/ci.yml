@@ -60,7 +60,13 @@ jobs:
       - name: Test
         continue-on-error: ${{ runner.os == 'Windows' }}
         timeout-minutes: 15
-        run: cargo test --workspace --no-fail-fast
+        run: cargo test --workspace --no-fail-fast ${{ runner.os == 'Windows' && '-- --skip mcp_link_joins' || '' }}
+      # It passes alone but hangs among the other tests on Windows, which then never report.
+      - name: MCP link alone
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: cargo test -p worki-core -- mcp_link_joins
       - name: Windows spikes
         if: runner.os == 'Windows'
         continue-on-error: true
