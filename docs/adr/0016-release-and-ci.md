@@ -16,7 +16,8 @@ Status: Accepted
   it was installed from), creates the GitHub release, and updates the Homebrew cask
   (`scripts/homebrew_cask.sh`) when the tap token is set.
 - Bundle id `io.fibe.worki`, macOS ≥ 13, hardened runtime.
-- **CI** (`ci.yml`, macOS, Linux and Windows): `pnpm build` (tsc + vite), `cargo fmt --check`,
+- **CI** (`ci.yml`, macOS, Linux and Windows; macOS is off while the Windows port's Phase 2
+  runs, to save Actions minutes, so run the checks on a Mac before pushing): `pnpm build` (tsc + vite), `cargo fmt --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`.
 - **Windows** only builds in CI so far: fmt, clippy and `cargo test --no-run`, since most tests
   run worki's shell code through `/bin/sh` ([docs/plans/windows-native.md](../plans/windows-native.md)).
