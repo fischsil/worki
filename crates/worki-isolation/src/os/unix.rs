@@ -3,18 +3,12 @@ use std::path::{Path, PathBuf};
 
 use super::Mode;
 
-const DEFAULT_SHELL: &str = if cfg!(target_os = "macos") {
-    "/bin/zsh"
-} else {
-    "/bin/sh"
-};
-
-/// The human's login shell, for commands that must find what their own terminal finds.
-pub fn user_shell() -> PathBuf {
+/// `$SHELL`, or `default` when it isn't set.
+pub fn user_shell_or(default: &str) -> PathBuf {
     std::env::var_os("SHELL")
         .filter(|s| !s.is_empty())
         .map(PathBuf::from)
-        .unwrap_or_else(|| DEFAULT_SHELL.into())
+        .unwrap_or_else(|| default.into())
 }
 
 /// The POSIX shell worki's own scripts run in.

@@ -19,6 +19,8 @@ Rules that are easiest to break:
 - Claude settings are injected with `--settings`; never write the user's settings files (ADR 0009).
 - SQLite migrations are append-only; worktrees are discovered, not stored (ADR 0008).
 - `ui/src/lib/api.ts` is the only `invoke` site; new commands need a demo mock (ADR 0015).
+- OS-specific code goes in a per-OS `platform` file; branch on `os::facts`, never on
+  `not(target_os = "macos")` (ADR 0018).
 
 ## Checks
 

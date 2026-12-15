@@ -32,6 +32,8 @@ const AGENT_CONTAINERFILE: &str = include_str!("worki-agent.Containerfile");
 /// Environments worki creates; anything else belongs to the user and is never touched.
 const NAME_PREFIX: &str = "worki-";
 
+use crate::os::facts::{AGENT_LOGIN_IN_FILE, ENGINES_IN_VM, INSTALL_PODMAN};
+
 const MACOS: bool = cfg!(target_os = "macos");
 
 /// Writes a command's stdin, e.g. a tar stream.
@@ -75,7 +77,7 @@ impl Engine {
         match self {
             Engine::Sbx => "The sandbox daemon",
             Engine::Docker => "Docker",
-            Engine::Podman if MACOS => "The Podman machine",
+            Engine::Podman if ENGINES_IN_VM => "The Podman machine",
             Engine::Podman => "Podman",
             Engine::Apple => "The container services",
         }
@@ -84,17 +86,14 @@ impl Engine {
     fn install_hint(self) -> &'static str {
         match self {
             Engine::Sbx => "Install it from https://docs.docker.com/ai/sandboxes/",
-            Engine::Docker if MACOS => {
+            Engine::Docker if ENGINES_IN_VM => {
                 "Install Docker Desktop: https://www.docker.com/products/docker-desktop/"
             }
             Engine::Docker => {
                 "Install Docker Engine in rootless mode: \
                  https://docs.docker.com/engine/security/rootless/"
             }
-            Engine::Podman if MACOS => {
-                "Install Podman: https://podman.io (e.g. `brew install podman`)"
-            }
-            Engine::Podman => "Install Podman: https://podman.io (e.g. `sudo apt install podman`)",
+            Engine::Podman => INSTALL_PODMAN,
             Engine::Apple => {
                 "Install it from https://github.com/apple/container/releases \
                  (needs a Mac with Apple silicon and macOS 26)"
@@ -1418,10 +1417,10 @@ fn sign_in_launch(
     command: &str,
     interactive: bool,
 ) -> Result<AccountRun> {
-    if MACOS {
-        throwaway_launch(mounts, install, command, interactive)
-    } else {
+    if AGENT_LOGIN_IN_FILE {
         host_account_launch(executable, mount_env(mounts), command)
+    } else {
+        throwaway_launch(mounts, install, command, interactive)
     }
 }
 
@@ -1536,7 +1535,7 @@ impl Drop for AccountRun {
     }
 }
 
-const START_DOCKER: &str = if MACOS {
+const START_DOCKER: &str = if ENGINES_IN_VM {
     "Start Docker Desktop"
 } else {
     "Start Docker (`systemctl --user start docker` when rootless)"
@@ -1827,12 +1826,12 @@ impl Backend for Container {
                 }
                 Ok(())
             }
-            Engine::Podman if !MACOS => {
-                bail!("Podman doesn't answer. Run `podman info` in a terminal to see why.")
-            }
-            Engine::Podman => self
+            Engine::Podman if ENGINES_IN_VM => self
                 .checked(["machine", "start"], "starting the Podman machine")
                 .map(drop),
+            Engine::Podman => {
+                bail!("Podman doesn't answer. Run `podman info` in a terminal to see why.")
+            }
             Engine::Apple => {
                 let status = match self.apple_status() {
                     Some(status) => status,
@@ -1928,7 +1927,7 @@ impl Backend for Container {
         if !running {
             return checks;
         }
-        if self.engine == Engine::Docker && !MACOS {
+        if self.engine == Engine::Docker && !ENGINES_IN_VM {
             checks.push(
                 Check::new(
                     "rootless",

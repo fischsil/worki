@@ -112,8 +112,6 @@ impl ProjectIsolation {
     }
 }
 
-const APPLE_CONTAINERS: bool = cfg!(target_os = "macos");
-
 impl Isolation {
     /// Agents run in an environment worki sets up and confines, not as the user or on an SSH
     /// host.
@@ -162,7 +160,7 @@ impl Isolation {
     /// Whether this OS can run the isolation at all.
     pub fn available(&self) -> bool {
         match self {
-            Self::AppleContainer { .. } => APPLE_CONTAINERS,
+            Self::AppleContainer { .. } => os::facts::APPLE_CONTAINERS,
             _ => true,
         }
     }

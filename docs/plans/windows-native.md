@@ -70,30 +70,13 @@ pub use platform::{hold, Hold};
 
 ### The concerns
 
-| Module | Interface (sketch) | macOS | Linux | Windows |
-|---|---|---|---|---|
-| `worki-isolation::os` | `posix_shell() -> PathBuf`, `shell_path(&Path) -> String`, `native_path(&str) -> PathBuf`, `make_private(&Path)`, `make_executable(&Path)`, `link_dir(target, link)` | zsh, identity paths, `chmod`, symlink | sh, identity, `chmod`, symlink | Git Bash, `C:\x` ↔ `/c/x`, no-op, no-op, junction |
-| `worki-isolation::vault` | `exists`, `key_names`, `read`, `write`, `remove`, `check` | Keychain | Secret Service | Credential Manager |
-| `worki-isolation::acl`, `mac_user` | unchanged | ACLs, `dscl` | `setfacl`, `useradd` | not built |
-| `worki-core::openers` | `detect_installed`, `is_app`, `app_name`, `is_terminal`, `open` | `.app` | `.desktop` | `.lnk`, App Paths |
-| `src-tauri::awake` | `hold() -> Hold` (released on drop) | `caffeinate` | `systemd-inhibit` | `SetThreadExecutionState` |
-| `src-tauri::openers` | as above, Tauri side | | | |
-| `src-tauri::dictation` | `start`, `stop`, `supported()` | Speech framework | unsupported | unsupported |
-
-- `os` is the one new module and the only home of the shell and path rules. Everything else
-  calls it: `none.rs` (`user_shell` → `os::posix_shell`), `Host::sh` (`/bin/sh`), `ssh.rs`
-  askpass, `agents.rs` links, container mounts (`shell_path` is also the container path, see
-  §5). It lives in `worki-isolation`, the lowest crate; `worki-core` already depends on it.
-- **Isolation availability** is one predicate, `Isolation::available() -> bool`, built from
-  `cfg!` in one place. `validate`, the doctor and the picker use it; Apple containers on Linux,
-  User Isolation and Apple containers on Windows, and sbx without path mapping are all "not
-  available" through it. `backend()` stays one `match` with no `cfg`.
-- **UI**: `platform.ts` exports `os: "mac" | "linux" | "windows"` and one table of strings per
-  OS (`HOST`, `VAULT`, `REVEAL_LABEL`, `AGENT_HOMES`). Components read the table, never
-  `navigator.userAgent`, and never test for an OS themselves.
-- Runtime primitives (status channel, MCP link) stay one `sh` implementation. Only if a
-  Phase 2 spike fails do they get an `os` function (`os::session_pipe`), with the same shell
-  code on every OS reading the path it returns.
+Built in Phase 0: see [0018](../adr/0018-platform-layer.md) for the modules, their items and the
+OS facts. Windows adds a `windows.rs` to each, plus in `os`: Git Bash for `sh`/`user_shell`, a
+junction for `link`, no-op `set_mode`, and `shell_path`/`native_path` (`C:\x` ↔ `/c/x`), which
+container mounts use too (§5). The facts on Windows: `ENGINES_IN_VM` true (Docker Desktop,
+`podman machine`), `AGENT_LOGIN_IN_FILE` true, `APPLE_CONTAINERS` false; `MacUser` becomes
+unavailable through `Isolation::available()`. Phase 0b also takes the Unix-only list in 0018's
+Consequences.
 
 ## Work by area
 
