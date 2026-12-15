@@ -19,9 +19,17 @@ nothing happens out of sight, and nothing blocks the UI.
   into `spawn_blocking`; `Command::traced()` / `Host::run` report each command line.
 - **Redaction** (`worki-isolation/src/trace.rs`): in `NAME=value` args, the value is hidden when NAME
   contains TOKEN, KEY, SECRET, PASSWORD, PASSWD or CREDENTIAL; lines are capped at 400 chars.
+- **Log file** (`src-tauri/src/logging.rs`): `tracing` goes to stderr and to a daily file
+  `worki.<date>.log` in Tauri's `app_log_dir` (`~/Library/Logs/io.fibe.worki`,
+  `~/.local/share/io.fibe.worki/logs`), seven files kept; Help › Show Log Folder opens it. Each
+  activity writes its start, steps, commands (already redacted) and end there. Command output
+  (`Stdout`/`Stderr` lines) stays out: it can hold anything, and the file outlives the session.
+  `WORKI_LOG` takes an `EnvFilter` (default: `info` for worki's crates, `warn` for the rest).
+  Panics are logged too.
 
 ## Don't break
 
 - Every crate-internal `Command` goes through `.traced()` (or `Host`).
 - Blocking work inside a tracked operation is wrapped in `trace::carry`.
 - Long operations go through `track`, not a blocking command the UI awaits.
+- Nothing unredacted and no command output goes to the log file.

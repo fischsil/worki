@@ -176,6 +176,9 @@ the background, you can watch it happen.
   `ssh`, your setup script. Secret-looking values are hidden.
 - **Nothing blocks you.** Dialogs close as soon as you confirm; the work carries on in the
   background, and a failure shows up in the panel with its error.
+- **A log file.** worki writes what it does, warnings and errors to a daily log, kept for a
+  week: `~/Library/Logs/io.fibe.worki` on macOS, `~/.local/share/io.fibe.worki/logs` on Linux.
+  Help › Show Log Folder opens it. Command output stays out of it.
 
 ## Chat or terminal
 

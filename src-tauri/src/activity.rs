@@ -93,10 +93,19 @@ impl Scope {
 pub struct Log {
     app: AppHandle,
     id: u64,
+    title: Arc<str>,
 }
 
 impl Log {
+    /// Steps and commands also go to worki's log file; output stays out of it, as it may hold
+    /// anything.
     pub fn line(&self, line: LogLine) {
+        match &line {
+            LogLine::Info(text) | LogLine::Command(text) => {
+                tracing::info!("{}: {text}", self.title)
+            }
+            LogLine::Stdout(_) | LogLine::Stderr(_) => {}
+        }
         let kept = self.app.state::<Activities>().update(self.id, |a| {
             if a.lines.len() >= LINES_KEPT {
                 a.lines.pop_front();
@@ -174,9 +183,11 @@ fn start(app: &AppHandle, title: String, scope: Scope) -> Log {
         }
     }
     app.emit(events::ACTIVITY, &activity).ok();
+    tracing::info!("{}: started", activity.title);
     Log {
         app: app.clone(),
         id: activity.id,
+        title: activity.title.into(),
     }
 }
 
@@ -201,6 +212,10 @@ impl Drop for Finish {
             a.clone()
         });
         if let Some(activity) = finished {
+            match &activity.error {
+                Some(error) => tracing::warn!("{}: failed: {error}", activity.title),
+                None => tracing::info!("{}: done", activity.title),
+            }
             self.log.app.emit(events::ACTIVITY, activity).ok();
         }
     }

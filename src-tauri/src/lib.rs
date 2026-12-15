@@ -8,6 +8,7 @@ mod delegate;
 #[cfg_attr(target_os = "linux", path = "dictation_unsupported.rs")]
 mod dictation;
 mod isolation;
+mod logging;
 mod openers;
 mod sessions;
 mod snippets;
@@ -15,10 +16,11 @@ mod snippets;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use tauri::menu::Menu;
 #[cfg(target_os = "macos")]
-use tauri::menu::{AboutMetadata, MenuItem, PredefinedMenuItem};
+use tauri::menu::{AboutMetadata, PredefinedMenuItem};
+use tauri::menu::{Menu, MenuItem};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
+use tauri_plugin_opener::OpenerExt;
 use worki_core::ProjectService;
 use worki_pty::{SessionHost, SessionInfo, SessionState};
 
@@ -80,8 +82,10 @@ fn fit_to_screen(window: &tauri::WebviewWindow) {
 }
 
 const OPEN_SETTINGS: &str = "open-settings";
+const SHOW_LOGS: &str = "show-logs";
 
-/// Tauri's default menu, with worki's icon in the About panel and Settings below it.
+/// Tauri's default menu, with worki's icon in the About panel, Settings below it and the log
+/// folder under Help.
 fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
     #[cfg(target_os = "macos")]
@@ -107,6 +111,20 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         app_submenu.insert(&settings, 2)?;
         app_submenu.insert(&PredefinedMenuItem::separator(app)?, 3)?;
     }
+    let help = menu
+        .items()?
+        .iter()
+        .filter_map(|item| item.as_submenu().cloned())
+        .find(|submenu| submenu.text().is_ok_and(|text| text == "Help"));
+    if let Some(help) = help {
+        help.append(&MenuItem::with_id(
+            app,
+            SHOW_LOGS,
+            "Show Log Folder",
+            true,
+            None::<&str>,
+        )?)?;
+    }
     Ok(menu)
 }
 
@@ -116,6 +134,13 @@ pub fn run() {
         .on_menu_event(|app, event| {
             if event.id() == OPEN_SETTINGS {
                 app.emit(OPEN_SETTINGS, ()).ok();
+            } else if event.id() == SHOW_LOGS {
+                if let Ok(dir) = app.path().app_log_dir() {
+                    std::fs::create_dir_all(&dir).ok();
+                    app.opener()
+                        .open_path(dir.to_string_lossy(), None::<&str>)
+                        .ok();
+                }
             }
         })
         .plugin(tauri_plugin_dialog::init())
@@ -124,6 +149,19 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
+            let log_dir = app.path().app_log_dir()?;
+            match logging::init(&log_dir) {
+                Ok(guard) => {
+                    app.manage(guard);
+                }
+                Err(e) => eprintln!("logging to {}: {e:#}", log_dir.display()),
+            }
+            tracing::info!(
+                "worki {} on {} {}",
+                app.package_info().version,
+                std::env::consts::OS,
+                std::env::consts::ARCH
+            );
             let projects = ProjectService::open_default()?;
             if let Err(e) = projects.migrate_secrets() {
                 tracing::warn!("moving secrets: {e:#}");
