@@ -6,9 +6,6 @@ use anyhow::{bail, Result};
 
 use crate::{Backend, Check, Isolation, Launch, LaunchRequest, Workspace};
 
-pub const DEFAULT_AGENT_USER: &str = "_worki";
-pub const AGENT_GROUP: &str = "_worki_agents";
-
 const UNAVAILABLE: &str = "User Isolation is only available on macOS and Linux.";
 
 pub struct MacUser {

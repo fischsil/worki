@@ -1052,20 +1052,19 @@ mod tests {
         assert_eq!(wts[0].path, PathBuf::from("/w/a"));
     }
 
-    #[cfg(unix)]
     #[test]
     fn leaves_out_the_sandbox_placeholder_files() {
-        use std::os::unix::fs::PermissionsExt;
-
         let dir = tempfile::tempdir().unwrap();
-        let file = |name: &str, content: &str, mode: u32| {
+        let file = |name: &str, content: &str, readonly: bool| {
             let path = dir.path().join(name);
             std::fs::write(&path, content).unwrap();
-            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+            let mut permissions = std::fs::metadata(&path).unwrap().permissions();
+            permissions.set_readonly(readonly);
+            std::fs::set_permissions(&path, permissions).unwrap();
         };
-        file(".bashrc", "", 0o444);
-        file("empty.txt", "", 0o644);
-        file("readonly.txt", "text", 0o444);
+        file(".bashrc", "", true);
+        file("empty.txt", "", false);
+        file("readonly.txt", "text", true);
         let changed = |path: &str, code: &str| super::ChangedFile {
             path: path.into(),
             code: code.into(),

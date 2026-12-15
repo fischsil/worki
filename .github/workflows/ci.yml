@@ -67,6 +67,10 @@ jobs:
         if: runner.os == 'Windows'
         continue-on-error: true
         run: cargo test -p worki-pty --test windows_spikes -- --ignored --nocapture --test-threads 1
+      - name: MCP link and delegates under Git Bash
+        if: runner.os == 'Windows'
+        continue-on-error: true
+        run: cargo test -p worki-core -- mcp_link_joins delegate
       - name: Bundle
         if: runner.os == 'Linux' && github.event_name == 'push'
         env:

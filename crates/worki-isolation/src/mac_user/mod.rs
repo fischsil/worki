@@ -7,9 +7,10 @@ use anyhow::{bail, Context, Result};
 use crate::acl::{Access, Acl, ACL};
 use crate::none::shell_args;
 use crate::{
-    canonical, check_output, command_path, current_user, ensure_relative, ensure_valid_env,
-    file_contents, home_path, pack_home_files, run_with_stdin, vault, Backend, Capabilities, Check,
-    Fix, Isolation, Launch, LaunchRequest, Workspace, READ_FILE_SCRIPT, WRITE_FILE_SCRIPT,
+    check_output, command_path, current_user, ensure_relative, ensure_valid_env, file_contents,
+    home_path, main_checkout_refused, pack_home_files, run_with_stdin, vault, Backend,
+    Capabilities, Check, Fix, Isolation, Launch, LaunchRequest, Workspace, AGENT_GROUP,
+    READ_FILE_SCRIPT, WRITE_FILE_SCRIPT,
 };
 
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
@@ -17,8 +18,22 @@ use crate::{
 mod platform;
 use platform::{run_admin, AGENT_SHELL, PROFILE_FILE};
 
-pub const DEFAULT_AGENT_USER: &str = "_worki";
-pub const AGENT_GROUP: &str = "_worki_agents";
+/// User Isolation runs agents in linked worktrees only: in the main checkout, `.git` itself holds
+/// the index and HEAD, so all of it would have to be writable, config and hooks included, and
+/// ACLs can't put read-only folders on top the way container mounts do. Returns the worktree's
+/// resolved path.
+fn linked_worktree(repo: &Path, worktree: &Path) -> anyhow::Result<PathBuf> {
+    let worktree = canonical(worktree)?;
+    if worktree == canonical(repo)? {
+        bail!("{}", main_checkout_refused(&worktree));
+    }
+    Ok(worktree)
+}
+
+fn canonical(path: &Path) -> anyhow::Result<PathBuf> {
+    path.canonicalize()
+        .with_context(|| format!("resolve {}", path.display()))
+}
 
 const SYSTEM_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
 
@@ -209,7 +224,7 @@ impl Backend for MacUser {
 
         let linked = match &ws.worktree {
             Some(worktree) => {
-                let worktree = crate::linked_worktree(&ws.repo, worktree)?;
+                let worktree = linked_worktree(&ws.repo, worktree)?;
                 let admin = worktree_admin_dir(&worktree)?;
                 Some((worktree, admin))
             }
@@ -561,6 +576,21 @@ impl Backend for MacUser {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn isolated_agents_need_a_linked_worktree() {
+        let dir = tempfile::tempdir().unwrap();
+        let repo = dir.path().join("repo");
+        let wt = dir.path().join("wt");
+        std::fs::create_dir_all(&repo).unwrap();
+        std::fs::create_dir_all(&wt).unwrap();
+        let err = linked_worktree(&repo, &repo.join(".")).unwrap_err();
+        assert!(err.to_string().contains("only runs agents in worktrees"));
+        assert_eq!(
+            linked_worktree(&repo, &wt).unwrap(),
+            wt.canonicalize().unwrap()
+        );
+    }
 
     fn backend() -> MacUser {
         MacUser {

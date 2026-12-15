@@ -26,7 +26,10 @@ pub use container::{
     account_launch, account_login_dir, agent_login_launch, sandbox_name, AccountRun, Container,
     Engine, CLAUDE_INSTALLER, DEFAULT_CONTAINER_IMAGE, LOGIN_FILE, SANDBOX_KIT,
 };
-pub use mac_user::{MacUser, AGENT_GROUP, DEFAULT_AGENT_USER};
+pub use mac_user::MacUser;
+
+pub const DEFAULT_AGENT_USER: &str = "_worki";
+pub const AGENT_GROUP: &str = "_worki_agents";
 pub use none::{host_which, mac_agent_home, NoIsolation};
 pub use ssh::Ssh;
 
@@ -308,19 +311,6 @@ impl Launch {
     }
 }
 
-#[cfg(unix)]
-/// User Isolation runs agents in linked worktrees only: in the main checkout, `.git` itself holds
-/// the index and HEAD, so all of it would have to be writable, config and hooks included, and
-/// ACLs can't put read-only folders on top the way container mounts do. Returns the worktree's
-/// resolved path.
-pub(crate) fn linked_worktree(repo: &Path, worktree: &Path) -> anyhow::Result<PathBuf> {
-    let worktree = canonical(worktree)?;
-    if worktree == canonical(repo)? {
-        bail!("{}", main_checkout_refused(&worktree));
-    }
-    Ok(worktree)
-}
-
 pub fn main_checkout_refused(checkout: &Path) -> String {
     format!(
         "User Isolation only runs agents in worktrees, not in the main checkout ({}). Create a worktree for this task, or use a container isolation or None for this checkout.",
@@ -334,12 +324,6 @@ pub fn same_dir(a: &Path, b: &Path) -> bool {
         (Ok(a), Ok(b)) => a == b,
         _ => a == b,
     }
-}
-
-#[cfg(unix)]
-pub(crate) fn canonical(path: &Path) -> anyhow::Result<PathBuf> {
-    path.canonicalize()
-        .with_context(|| format!("resolve {}", path.display()))
 }
 
 /// An image or sbx template on this machine.
@@ -958,22 +942,6 @@ pub fn current_user() -> String {
 
 #[cfg(test)]
 mod tests {
-    #[cfg(unix)]
-    #[test]
-    fn isolated_agents_need_a_linked_worktree() {
-        let dir = tempfile::tempdir().unwrap();
-        let repo = dir.path().join("repo");
-        let wt = dir.path().join("wt");
-        std::fs::create_dir_all(&repo).unwrap();
-        std::fs::create_dir_all(&wt).unwrap();
-        let err = linked_worktree(&repo, &repo.join(".")).unwrap_err();
-        assert!(err.to_string().contains("only runs agents in worktrees"));
-        assert_eq!(
-            linked_worktree(&repo, &wt).unwrap(),
-            wt.canonicalize().unwrap()
-        );
-    }
-
     use super::*;
 
     #[test]

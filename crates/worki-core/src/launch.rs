@@ -1563,7 +1563,7 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
     }
 
     fn sh(command: &str, home: &Path) -> std::process::Child {
-        std::process::Command::new("/bin/sh")
+        std::process::Command::new(worki_isolation::os::sh())
             .args(["-c", command])
             .env("HOME", home)
             .env("WORKI_SESSION_ID", "s1")
@@ -1702,9 +1702,12 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
         std::fs::write(&bin, format!("#!/bin/sh\n{fake}\n")).unwrap();
         worki_isolation::os::set_mode(&bin, worki_isolation::os::Mode::Executable).unwrap();
         let req = delegate_request(&profile("claude"), true, &dir, vec![], task).unwrap();
-        std::process::Command::new("/bin/sh")
+        let rest = std::env::var_os("PATH").unwrap_or_default();
+        let path =
+            std::env::join_paths(std::iter::once(dir).chain(std::env::split_paths(&rest))).unwrap();
+        std::process::Command::new(worki_isolation::os::sh())
             .args(["-c", &req.command.unwrap()])
-            .env("PATH", format!("{}:/usr/bin:/bin", dir.display()))
+            .env("PATH", path)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
             .stderr(std::process::Stdio::piped())

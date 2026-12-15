@@ -7,10 +7,18 @@ use std::process::{Command, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use worki_isolation::os::sh as bash;
 use worki_pty::{SessionHost, SessionState, SpawnSpec};
 
-fn bash() -> String {
-    worki_isolation::os::sh()
+fn until(timeout: Duration, done: impl Fn() -> bool) -> bool {
+    let start = Instant::now();
+    while start.elapsed() < timeout {
+        if done() {
+            return true;
+        }
+        std::thread::sleep(Duration::from_millis(50));
+    }
+    false
 }
 
 struct Pty {
@@ -57,27 +65,17 @@ impl Pty {
         String::from_utf8_lossy(&self.output.lock().unwrap()).into_owned()
     }
 
-    fn wait_for(&self, needle: &str, timeout: Duration) -> bool {
-        let start = Instant::now();
-        while start.elapsed() < timeout {
-            if self.text().contains(needle) {
-                return true;
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        false
+    fn shows(&self, needle: &str, timeout: Duration) -> bool {
+        until(timeout, || self.text().contains(needle))
     }
 
     fn exited(&self, timeout: Duration) -> bool {
-        let start = Instant::now();
-        while start.elapsed() < timeout {
-            let info = self.host.list().into_iter().find(|s| s.id == self.id);
-            if matches!(info.map(|s| s.state), Some(SessionState::Exited { .. })) {
-                return true;
-            }
-            std::thread::sleep(Duration::from_millis(50));
-        }
-        false
+        until(timeout, || {
+            self.host
+                .list()
+                .into_iter()
+                .any(|s| s.id == self.id && matches!(s.state, SessionState::Exited { .. }))
+        })
     }
 }
 
@@ -94,56 +92,27 @@ fn sh(script: &str) -> std::process::Output {
 fn a_hook_under_a_native_agent_reaches_the_pty_through_tty() {
     let pty = Pty::run(
         r#"export WORKI_TTY="$(tty)"; echo "tty=$WORKI_TTY";
-cmd //c "bash -c 'printf \"\033]777;worki;working\007\" > \"\$WORKI_TTY\"'"; echo done; sleep 1"#,
+cmd //c "sh -c 'printf \"\033]777;worki;working\007\" > \"\$WORKI_TTY\"'"; sleep 2"#,
     );
     assert!(
-        pty.wait_for("done", Duration::from_secs(20)),
-        "{}",
+        pty.shows("\x1b]777;worki;working", Duration::from_secs(20)),
+        "OSC 777 written to $(tty) did not reach the PTY, so hooks need a named pipe for WORKI_TTY: {:?}",
         pty.text()
     );
-    std::thread::sleep(Duration::from_millis(500));
-    let text = pty.text();
-    println!("output: {text:?}");
-    assert!(
-        text.contains("\x1b]777;worki;working"),
-        "OSC 777 written to $(tty) did not reach the PTY: hooks need a named pipe for WORKI_TTY"
-    );
 }
 
-#[test]
-#[ignore = "Windows spike"]
-fn two_shells_talk_through_a_fifo() {
-    let dir = tempfile::tempdir().unwrap();
-    let fifo = worki_isolation::os::shell_path(&dir.path().join("f"));
-    let made = sh(&format!("mkfifo -m 600 '{fifo}'"));
-    assert!(made.status.success(), "mkfifo: {made:?}");
-    let reader = Command::new(bash())
-        .args(["-c", &format!("read line < '{fifo}'; echo \"got $line\"")])
-        .stdout(Stdio::piped())
-        .spawn()
-        .unwrap();
-    let writer = sh(&format!("echo hello > '{fifo}'"));
-    assert!(writer.status.success(), "writer: {writer:?}");
-    let out = reader.wait_with_output().unwrap();
-    assert_eq!(
-        String::from_utf8_lossy(&out.stdout).trim(),
-        "got hello",
-        "a FIFO between two Git Bash processes failed: the MCP link needs a named pipe"
-    );
-}
-
-fn running(marker: &str) -> bool {
+fn pings(marker: &str, then: &str) -> String {
     let out = Command::new("powershell")
         .args([
             "-NoProfile",
             "-Command",
             &format!(
-                "@(Get-CimInstance Win32_Process | Where-Object {{ $_.CommandLine -like '*{marker}*' -and $_.Name -eq 'PING.EXE' }}).Count"
+                "Get-CimInstance Win32_Process | Where-Object {{ $_.Name -eq 'PING.EXE' -and $_.CommandLine -like '*{marker}*' }} | {then}"
             ),
         ])
         .output()
         .unwrap();
-    String::from_utf8_lossy(&out.stdout).trim() != "0"
+    String::from_utf8_lossy(&out.stdout).trim().to_owned()
 }
 
 #[test]
@@ -151,17 +120,11 @@ fn running(marker: &str) -> bool {
 fn kill_stops_a_native_child_and_its_children() {
     let marker = "4243";
     let out = sh(&format!(
-        "cmd //c \"ping -n {marker} 127.0.0.1 >NUL\" & p=$!; sleep 3; kill $p; sleep 3; kill -9 $p 2>/dev/null; true"
+        "cmd //c \"ping -n {marker} 127.0.0.1 >NUL\" & p=$!; sleep 2; kill $p; sleep 2; kill -9 $p 2>/dev/null; true"
     ));
     assert!(out.status.success(), "{out:?}");
-    std::thread::sleep(Duration::from_secs(1));
-    let left = running(marker);
-    if left {
-        Command::new("powershell")
-            .args(["-NoProfile", "-Command", &format!("Get-CimInstance Win32_Process | Where-Object {{ $_.CommandLine -like '*{marker}*' }} | Invoke-CimMethod -MethodName Terminate")])
-            .output()
-            .ok();
-    }
+    let left = pings(marker, "Measure-Object | ForEach-Object Count") != "0";
+    pings(marker, "Invoke-CimMethod -MethodName Terminate");
     assert!(
         !left,
         "kill left the native grandchild running: delegates need a job object"
@@ -185,13 +148,13 @@ fn ctrl_c_interrupts_and_resize_reaches_the_shell() {
         "trap 'echo interrupted; exit 0' INT; echo ready; while :; do stty size; sleep 1; done",
     );
     assert!(
-        pty.wait_for("ready", Duration::from_secs(20)),
+        pty.shows("ready", Duration::from_secs(20)),
         "{}",
         pty.text()
     );
     pty.host.resize(&pty.id, 91, 23).unwrap();
     assert!(
-        pty.wait_for("23 91", Duration::from_secs(5)),
+        pty.shows("23 91", Duration::from_secs(5)),
         "resize did not reach the shell: {:?}",
         pty.text()
     );

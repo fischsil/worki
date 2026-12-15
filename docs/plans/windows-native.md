@@ -120,7 +120,8 @@ Each spike is an `#[ignore]` test in `worki-pty/tests/` that runs Git Bash under
    (`//./pipe/…` in Git Bash) that worki reads and feeds into the same `activity` scanner.
 2. **MCP link** ([0017](../adr/0017-agents-delegate-through-worki-mcp.md)): does `mkfifo`
    work between two MSYS `sh` processes (`mcp_link_command` and `MCP_SERVER_COMMAND`)? Both
-   ends are MSYS, so Cygwin FIFOs may work as they are. Fallback: the same named pipe scheme.
+   ends are MSYS, so Cygwin FIFOs may work as they are. Answered by the real
+   `mcp_link_joins_the_agent_to_worki_across_restarts`. Fallback: the same named pipe scheme.
 3. **Delegate kill**: does the `trap`/`kill` wrapper (`delegate_request` in `launch.rs`) stop a native
    `claude.exe` child and its children? Fallback: worki kills the job object of the PTY.
 4. **Codex notify, Claude statusLine**: both are `sh`; check they run when Codex/Claude start
@@ -174,7 +175,7 @@ path. Map instead, and keep everything else in 0004.
 | 0 (done, [0018](../adr/0018-platform-layer.md)) | Platform layer on macOS and Linux only: one module pattern, `os`, `Isolation::available`, `platform.ts` table. No behaviour change | Existing tests and CI on macOS and Ubuntu |
 | 0b (done) | `windows.rs` stubs, compile gates, Windows CI job (build only) | `cargo check --target x86_64-pc-windows-msvc` here, CI on `windows-latest` |
 | 1 (done) | Bash locator, path conversion, vault, keep awake, openers, UI strings | Cross-clippy for `x86_64-pc-windows-gnu` (mingw) in a container, path tests on every OS. Not yet run on Windows |
-| 2 (spikes written) | Spikes for tty, FIFOs, kill; redesign of what fails | `worki-pty/tests/windows_spikes.rs`, run by the "Windows spikes" CI step; redesign waits for its results |
+| 2 (spikes written) | Spikes for tty, FIFOs, kill; redesign of what fails | `worki-pty/tests/windows_spikes.rs` and the real MCP link and delegate tests through Git Bash, in CI steps that don't fail the job; redesign waits for their results |
 | 3 | SSH projects | Manual, against a Linux host |
 | 4 | Containers with path mapping, relative worktree pointers | `containers` tests with Docker Desktop on a Windows machine |
 | 5 | Release job, signing, updater | A tagged pre-release installed on a Windows machine |
