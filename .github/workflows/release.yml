@@ -125,17 +125,23 @@ jobs:
         with:
           path: dist
           merge-multiple: true
+      # Each artifact keeps its bundle subfolders (dmg/, macos/, deb/, appimage/).
+      - name: Put the packages side by side
+        run: find dist -mindepth 2 -type f -exec mv -t dist {} +
 
       - name: Describe the update for the app (latest.json)
         run: |
           base="https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}"
-          entry() { jq -n --arg url "$base/$(basename "$1")" --arg signature "$(cat "$1.sig")" '{url: $url, signature: $signature}'; }
+          entry() {
+            [ -f "$1" ] && [ -f "$1.sig" ] || { echo "::error::Missing $1 or its signature" >&2; exit 1; }
+            jq -n --arg url "$base/$(basename "$1")" --arg signature "$(cat "$1.sig")" '{url: $url, signature: $signature}'
+          }
           platforms=$(jq -n --argjson mac "$(entry dist/worki.app.tar.gz)" '{"darwin-aarch64": $mac}')
           for arch in x86_64 aarch64; do
             case $arch in x86_64) deb=amd64 ;; aarch64) deb=arm64 ;; esac
             platforms=$(jq --arg arch "$arch" \
-              --argjson deb "$(entry "$(ls dist/*_"$deb".deb)")" \
-              --argjson appimage "$(entry "$(ls dist/*_"$arch".AppImage)")" \
+              --argjson deb "$(entry dist/*_"$deb".deb)" \
+              --argjson appimage "$(entry dist/*_"$arch".AppImage)" \
               '. + {"linux-\($arch)-deb": $deb, "linux-\($arch)-appimage": $appimage}' <<<"$platforms")
           done
           jq -n \
