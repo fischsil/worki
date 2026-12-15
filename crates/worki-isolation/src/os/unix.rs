@@ -26,6 +26,23 @@ pub fn set_mode(path: &Path, mode: Mode) -> std::io::Result<()> {
     std::fs::set_permissions(path, std::fs::Permissions::from_mode(bits))
 }
 
+/// Removes a link made by [`link`].
+pub fn unlink(link: &Path) -> std::io::Result<()> {
+    std::fs::remove_file(link)
+}
+
+pub fn shell_path(path: &Path) -> String {
+    path.to_string_lossy().into_owned()
+}
+
+pub fn native_path(shell: &str) -> String {
+    shell.to_owned()
+}
+
+pub fn checks() -> Vec<crate::Check> {
+    Vec::new()
+}
+
 /// Makes `link` point at `target`, a file or a folder.
 pub fn link(target: &Path, link: &Path) -> std::io::Result<()> {
     std::os::unix::fs::symlink(target, link)

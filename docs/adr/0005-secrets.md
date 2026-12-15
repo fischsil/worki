@@ -21,6 +21,9 @@ must not leak through `ps`, logs or disk.
   Service answers, worki falls back to that file, as `gh` does, and the doctor shows
   a "vault" warning; the next write while one answers moves the secrets into it and deletes the
   file.
+- **Windows** keeps the JSON map in generic credentials of Credential Manager. One holds at most
+  2560 bytes, so the map is split over `io.fibe.worki/0`, `/1`, …; a write deletes parts left
+  over from a longer map. Like Secret Service it has no per-app prompt.
 - **Keys**: `env:<scope>:<name>`. Scopes: isolation `scope_key`, `global`, `project:<id>`,
   `account:<id>`. Layering for a launch: isolation scope → global → project, later wins
   (`worki-core/src/secrets.rs`, `ProjectService`). Only value fingerprints are kept outside the

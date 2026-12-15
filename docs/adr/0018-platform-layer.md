@@ -34,7 +34,9 @@ OS in several ways: `not(target_os = "macos")` meaning Linux, `cfg` blocks insid
 - **Missing features are implemented as "unsupported"** (`dictation_unsupported.rs`,
   `mac_user/unavailable.rs` for User Isolation on Windows), so callers need no `cfg`.
 - **The concerns**:
-  - `worki-isolation::os`: `user_shell`, `sh`, `set_mode(path, Mode)`, `link`, and the
+  - `worki-isolation::os`: `user_shell`, `sh`, `set_mode(path, Mode)`, `link`/`unlink`,
+    `shell_path`/`native_path` (a path in Git Bash's spelling, `/c/x`, and back), `checks`
+    (the doctor's checks of the host, such as a missing Git Bash), and the
     facts callers branch on instead of the OS (`ENGINES_IN_VM`, `AGENT_LOGIN_IN_FILE`,
     `APPLE_CONTAINERS`, `USER_ISOLATION`, `INSTALL_PODMAN`). A new difference between OSes
     becomes a new fact, named for what it means.
@@ -44,7 +46,8 @@ OS in several ways: `not(target_os = "macos")` meaning Linux, `cfg` blocks insid
     is `cfg(unix)`; `mac_user` is `unavailable.rs` on Windows.
   - `worki-core::openers` and `src-tauri::openers`: "Open in".
   - `src-tauri::awake`: each OS file gives the `command()` that holds the computer awake;
-    `unix.rs` runs it as a `Hold`, released on drop. `windows.rs` gives its own `hold()`.
+    `unix.rs` runs it as a `Hold`, released on drop. `windows.rs` gives its own `hold()`, a
+    thread that keeps `SetThreadExecutionState` until the `Hold` is dropped.
   - `src-tauri::dictation`: picked by path in `lib.rs`.
 - **Isolation availability** is `Isolation::available()`; `validate` refuses what it rejects.
   `PLATFORMS[*].unavailableIsolations` in the UI says the same for the picker.
@@ -55,8 +58,8 @@ OS in several ways: `not(target_os = "macos")` meaning Linux, `cfg` blocks insid
 ## Consequences
 
 - Adding an OS means one `cfg_attr` line and one file per concern, plus one `PLATFORMS` entry.
-- Every module has a `windows.rs`, so the workspace compiles for Windows; most of them are stubs
-  until the port's Phase 1 (vault, keep awake, app discovery and icons). Still Unix-only:
+- Every module has a `windows.rs`, so the workspace compiles for Windows. Still missing there:
+  app icons, and nothing Win32 has run outside CI's build. Still Unix-only:
   `acl`, `mac_user` (`unavailable.rs` stands in), `vault/file.rs`, tests that run `/bin/sh`,
   fixed `/usr/bin/tar` and `/usr/bin/ssh`.
 

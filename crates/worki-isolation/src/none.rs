@@ -21,7 +21,7 @@ pub fn host_which(command: &str) -> Option<String> {
         .traced()
         .output()
         .ok()?;
-    command_path(&out)
+    command_path(&out).map(|path| os::native_path(&path))
 }
 
 /// Runs agents as the human user, with no boundary at all.
@@ -61,7 +61,7 @@ impl Backend for NoIsolation {
     }
 
     fn home(&self) -> Option<PathBuf> {
-        std::env::var_os("HOME").map(PathBuf::from)
+        dirs::home_dir()
     }
 }
 
@@ -134,7 +134,7 @@ fn remove(removed: std::io::Result<()>) -> anyhow::Result<()> {
 /// Runs `agent` with the home folder of its own, leaving `bin`, where it is, off `PATH` so it
 /// finds the agent itself.
 fn wrapper_script(agent: &BuiltInAgent, bin: &Path, dir: &Path) -> String {
-    let prefix = shell_quote(&format!("{}:", bin.display()));
+    let prefix = shell_quote(&format!("{}:", os::shell_path(bin)));
     let home = shell_quote(&mac_agent_home(dir, agent.executable).to_string_lossy());
     let file_login = agent
         .file_login_env()
@@ -162,7 +162,7 @@ fn with_mac_agents(store: &Path, req: &LaunchRequest) -> Launch {
     if let (Some(bin), Some(command)) = (&bin, &req.command) {
         req.command = Some(format!(
             "export PATH={}:\"$PATH\"; {command}",
-            shell_quote(&bin.to_string_lossy())
+            shell_quote(&os::shell_path(bin))
         ));
     }
     let mut env = agents.env;

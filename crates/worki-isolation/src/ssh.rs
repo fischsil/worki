@@ -223,9 +223,7 @@ fn control_path() -> String {
 }
 
 fn home_dir() -> PathBuf {
-    std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from("/tmp"))
+    dirs::home_dir().unwrap_or_else(std::env::temp_dir)
 }
 
 /// `ssh` for `target`. Connections are shared (one login per host for all commands and

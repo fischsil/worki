@@ -9,20 +9,23 @@
 //! - `INSTALL_PODMAN`: how to install Podman here.
 //! - `USER_ISOLATION`: agents can run as a separate user of this computer.
 
+#[cfg(any(windows, test))]
+mod msys;
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
 #[cfg_attr(target_os = "linux", path = "linux.rs")]
 #[cfg_attr(windows, path = "windows.rs")]
 mod platform;
 #[cfg(unix)]
 mod unix;
-
 #[cfg(windows)]
-pub use platform::{link, set_mode, sh, user_shell};
+use platform as shared;
+#[cfg(unix)]
+use unix as shared;
+
 pub use platform::{
     AGENT_LOGIN_IN_FILE, APPLE_CONTAINERS, ENGINES_IN_VM, INSTALL_PODMAN, USER_ISOLATION,
 };
-#[cfg(unix)]
-pub use unix::{link, set_mode, sh, user_shell};
+pub use shared::{checks, link, native_path, set_mode, sh, shell_path, unlink, user_shell};
 
 /// Who may use a file or folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

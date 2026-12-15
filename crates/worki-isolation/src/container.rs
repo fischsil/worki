@@ -1393,8 +1393,11 @@ fn host_account_launch(
     let found = host_which(executable)
         .with_context(|| format!("Install {executable} on this computer to sign in with it."))?;
     let dir = Path::new(&found).parent().unwrap_or(Path::new("/"));
-    let path = std::env::var("PATH").unwrap_or_default();
-    env.push(("PATH".into(), format!("{}:{path}", dir.display())));
+    let rest = std::env::var_os("PATH").unwrap_or_default();
+    let path = std::env::join_paths(
+        std::iter::once(dir.to_path_buf()).chain(std::env::split_paths(&rest)),
+    )?;
+    env.push(("PATH".into(), path.to_string_lossy().into_owned()));
     let launch = Launch {
         program: crate::os::sh(),
         args: vec!["-c".into(), command.into()],

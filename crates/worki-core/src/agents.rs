@@ -232,7 +232,10 @@ pub fn tidy_account_dir(account: &Path, projects: &[(PathBuf, Vec<&Path>)]) -> R
             continue;
         }
         let path = entry.path();
-        if entry.file_type()?.is_dir() {
+        let kind = entry.file_type()?;
+        if kind.is_symlink() {
+            worki_isolation::os::unlink(&path)?;
+        } else if kind.is_dir() {
             std::fs::remove_dir_all(&path)?;
         } else {
             std::fs::remove_file(&path)?;
@@ -262,7 +265,7 @@ pub fn link_login(dir: &Path, file: &str, login: Option<&Path>) -> Result<()> {
     let link = dir.join(file);
     match login {
         Some(login) => relink(&link, &login.join(file))?,
-        None if link.is_symlink() => std::fs::remove_file(&link)?,
+        None if link.is_symlink() => worki_isolation::os::unlink(&link)?,
         None => {}
     }
     Ok(())
@@ -273,7 +276,7 @@ fn relink(link: &Path, target: &Path) -> Result<()> {
     if std::fs::read_link(link).ok().as_deref() == Some(target) {
         return Ok(());
     }
-    match std::fs::remove_file(link) {
+    match worki_isolation::os::unlink(link) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
         _ => {}
     }
@@ -329,7 +332,7 @@ fn mirror(fake: &Path, real: &Path, rel: &[&str], dir: &Path) -> Result<()> {
         let at = entry.path();
         let dangling = at.is_symlink() && !at.exists();
         if dangling && entry.file_name() != *own {
-            std::fs::remove_file(&at)?;
+            worki_isolation::os::unlink(&at)?;
         }
     }
     let at = fake.join(own);
@@ -337,7 +340,7 @@ fn mirror(fake: &Path, real: &Path, rel: &[&str], dir: &Path) -> Result<()> {
         return relink(&at, dir);
     }
     if at.is_symlink() {
-        std::fs::remove_file(&at)?;
+        worki_isolation::os::unlink(&at)?;
     }
     mirror(&at, &real.join(own), deeper, dir)
 }

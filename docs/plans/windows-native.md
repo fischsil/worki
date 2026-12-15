@@ -101,7 +101,7 @@ Consequences.
 
 | Area | macOS / Linux today | Windows |
 |---|---|---|
-| Vault ([0005](../adr/0005-secrets.md)) | Keychain / Secret Service | Credential Manager (one generic credential `io.fibe.worki`; split when over the 2.5 KB blob limit) |
+| Vault ([0005](../adr/0005-secrets.md)) | Keychain / Secret Service | Credential Manager (generic credentials `io.fibe.worki/0`, `/1`, …: one holds 2.5 KB) |
 | Keep awake | `caffeinate` / `systemd-inhibit` | `SetThreadExecutionState(ES_CONTINUOUS \| ES_SYSTEM_REQUIRED)` on a held thread |
 | "Open in" | `.app` / `.desktop` | Start-menu `.lnk` and `App Paths`; editors get the folder as an argument |
 | Data dir, `HOME` | `$HOME` | `%USERPROFILE%`; Git Bash sees `HOME` as `/c/Users/<you>` (29 `HOME` uses to check) |
@@ -173,7 +173,7 @@ path. Map instead, and keep everything else in 0004.
 |---|---|---|
 | 0 (done, [0018](../adr/0018-platform-layer.md)) | Platform layer on macOS and Linux only: one module pattern, `os`, `Isolation::available`, `platform.ts` table. No behaviour change | Existing tests and CI on macOS and Ubuntu |
 | 0b (done) | `windows.rs` stubs, compile gates, Windows CI job (build only) | `cargo check --target x86_64-pc-windows-msvc` here, CI on `windows-latest` |
-| 1 | Bash locator, path conversion, vault, keep awake, openers, UI strings | Unit tests on the Windows runner |
+| 1 (done) | Bash locator, path conversion, vault, keep awake, openers, UI strings | Cross-clippy for `x86_64-pc-windows-gnu` (mingw) in a container, path tests on every OS. Not yet run on Windows |
 | 2 | Spikes for tty, FIFOs, kill; redesign of what fails | `#[ignore]` tests run on the Windows runner or a Windows machine |
 | 3 | SSH projects | Manual, against a Linux host |
 | 4 | Containers with path mapping, relative worktree pointers | `containers` tests with Docker Desktop on a Windows machine |

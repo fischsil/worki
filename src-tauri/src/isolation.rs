@@ -47,6 +47,7 @@ pub async fn isolation_doctor(
     let ws = workspace(&state, project_id.as_deref())?;
     crate::spawn_traced(move || {
         let mut checks = isolation.backend().doctor(ws.as_ref());
+        checks.extend(worki_isolation::os::checks());
         checks.extend(worki_isolation::vault::check());
         checks
     })

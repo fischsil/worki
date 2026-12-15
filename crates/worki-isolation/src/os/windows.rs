@@ -1,6 +1,8 @@
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
-use super::Mode;
+use super::{msys, Mode};
+use crate::Check;
 
 pub const AGENT_LOGIN_IN_FILE: bool = true;
 pub const USER_ISOLATION: bool = false;
@@ -9,20 +11,58 @@ pub const ENGINES_IN_VM: bool = true;
 pub const INSTALL_PODMAN: &str =
     "Install Podman: https://podman.io (e.g. `winget install RedHat.Podman`)";
 
-/// Git Bash, which worki's shell code runs in on Windows (see docs/plans/windows-native.md).
-fn git_bash() -> PathBuf {
-    std::env::var_os("ProgramFiles")
-        .map(PathBuf::from)
-        .unwrap_or_else(|| PathBuf::from(r"C:\Program Files"))
-        .join(r"Git\bin\bash.exe")
+/// Git Bash, which worki's shell code runs in on Windows: the one of the `git` on `PATH`, else
+/// a machine or user install of Git for Windows. Never `bash` from `PATH`, which can be WSL's.
+fn git_bash() -> Option<&'static Path> {
+    static FOUND: OnceLock<Option<PathBuf>> = OnceLock::new();
+    FOUND.get_or_init(find_git_bash).as_deref()
+}
+
+fn find_git_bash() -> Option<PathBuf> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let mut gits = Vec::new();
+    for dir in std::env::split_paths(&path) {
+        if dir.join("git.exe").is_file() {
+            gits.extend(dir.ancestors().skip(1).take(2).map(Path::to_path_buf));
+        }
+    }
+    for (var, sub) in [("ProgramFiles", ""), ("LOCALAPPDATA", "Programs")] {
+        if let Some(root) = std::env::var_os(var) {
+            gits.push(PathBuf::from(root).join(sub).join("Git"));
+        }
+    }
+    gits.into_iter()
+        .map(|git| git.join(r"bin\bash.exe"))
+        .find(|bash| bash.is_file())
 }
 
 pub fn user_shell() -> String {
-    git_bash().to_string_lossy().into_owned()
+    sh()
 }
 
 pub fn sh() -> String {
-    git_bash().to_string_lossy().into_owned()
+    git_bash()
+        .unwrap_or(Path::new("bash.exe"))
+        .to_string_lossy()
+        .into_owned()
+}
+
+pub fn shell_path(path: &Path) -> String {
+    msys::to_msys(&path.to_string_lossy())
+}
+
+pub fn native_path(shell: &str) -> String {
+    msys::from_msys(shell)
+}
+
+pub fn checks() -> Vec<Check> {
+    vec![Check::new(
+        "git-bash",
+        git_bash().is_some(),
+        "Git Bash is installed",
+        "Git Bash is missing",
+    )
+    .detail("worki runs agents and their hooks through the Git Bash of Git for Windows. Install it from https://git-scm.com/download/win, then restart worki.")]
 }
 
 /// Files in your profile are already only yours, and Windows has no executable bit.
@@ -30,10 +70,26 @@ pub fn set_mode(_path: &Path, _mode: Mode) -> std::io::Result<()> {
     Ok(())
 }
 
+/// A junction for a folder, which needs no Developer Mode. A file gets a symbolic link where
+/// Developer Mode allows one, else a hard link, which a file replaced by renaming leaves behind.
 pub fn link(target: &Path, link: &Path) -> std::io::Result<()> {
     if target.is_dir() {
-        std::os::windows::fs::symlink_dir(target, link)
+        junction::create(target, link)
     } else {
         std::os::windows::fs::symlink_file(target, link)
+            .or_else(|_| std::fs::hard_link(target, link))
+    }
+}
+
+/// Removes a link made by [`link`]; a junction is removed as a folder, without what's in it.
+pub fn unlink(link: &Path) -> std::io::Result<()> {
+    use std::os::windows::fs::FileTypeExt;
+    if std::fs::symlink_metadata(link)?
+        .file_type()
+        .is_symlink_dir()
+    {
+        std::fs::remove_dir(link)
+    } else {
+        std::fs::remove_file(link)
     }
 }
