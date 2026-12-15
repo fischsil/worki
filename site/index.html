@@ -50,9 +50,13 @@
         <li>Apple containers</li>
       </ul>
       <div class="actions">
-        <a class="button primary download" href="https://github.com/fischsil/worki/releases/latest">
+        <a class="button primary download mac" href="https://github.com/fischsil/worki/releases/latest">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 21h14"/></svg>
-          <span class="os">Download for macOS</span>
+          Download for macOS
+        </a>
+        <a class="button download linux" href="https://github.com/fischsil/worki/releases/latest">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 21h14"/></svg>
+          Download for Linux
         </a>
         <a class="button" href="https://github.com/fischsil/worki">View on GitHub</a>
       </div>
@@ -252,10 +256,16 @@ brew install --cask worki</code></pre>
         <li><b>Drag worki into Applications</b> and open it, or on Linux run <code>sudo apt install ./worki_*.deb</code>.</li>
         <li><b>Add a repository</b>, create a worktree, pick its isolation and start an agent. The doctor walks you through anything missing.</li>
       </ol>
-      <a class="button primary download" href="https://github.com/fischsil/worki/releases/latest">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 21h14"/></svg>
-        <span class="os">Download for macOS</span>
-      </a>
+      <div class="actions">
+        <a class="button primary download mac" href="https://github.com/fischsil/worki/releases/latest">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 21h14"/></svg>
+          Download for macOS
+        </a>
+        <a class="button download linux" href="https://github.com/fischsil/worki/releases/latest">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-5-5m5 5 5-5M5 21h14"/></svg>
+          Download for Linux
+        </a>
+      </div>
       <details>
         <summary>Install with Homebrew</summary>
         <pre><code>brew tap fischsil/tap
@@ -283,17 +293,18 @@ cd worki
   </footer>
 
   <script>
+    if (/Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)) {
+      document.querySelectorAll(".download").forEach((a) => a.classList.toggle("primary"));
+    }
     fetch("https://api.github.com/repos/fischsil/worki/releases/latest")
       .then((r) => (r.ok ? r.json() : Promise.reject(r.status)))
       .then((release) => {
-        const linux = /Linux/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent);
-        const arm = /aarch64|arm64/i.test(navigator.userAgent);
-        const pick = linux
-          ? (a) => a.name.endsWith(arm ? "_arm64.deb" : "_amd64.deb")
-          : (a) => a.name.endsWith("_aarch64.dmg");
-        const asset = release.assets.find(pick);
-        if (asset) document.querySelectorAll(".download").forEach((a) => (a.href = asset.browser_download_url));
-        if (linux && asset) document.querySelectorAll(".download .os").forEach((s) => (s.textContent = "Download for Linux (.deb)"));
+        const link = (selector, suffix) => {
+          const asset = release.assets.find((a) => a.name.endsWith(suffix));
+          if (asset) document.querySelectorAll(selector).forEach((a) => (a.href = asset.browser_download_url));
+        };
+        link(".download.mac", "_aarch64.dmg");
+        link(".download.linux", /aarch64|arm64/i.test(navigator.userAgent) ? "_arm64.deb" : "_amd64.deb");
         document.querySelector(".version").textContent = `Version ${release.tag_name.replace(/^v/, "")} · `;
       })
       .catch(() => {});
