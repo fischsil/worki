@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ask } from "@tauri-apps/plugin-dialog";
+import { ask } from "../lib/native";
 import { Camera, Eraser, LoaderCircle, RefreshCw, Trash2 } from "lucide-react";
 import { useState } from "react";
 

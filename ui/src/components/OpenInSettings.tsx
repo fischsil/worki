@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open } from "../lib/native";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 

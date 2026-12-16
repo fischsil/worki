@@ -23,8 +23,11 @@ constantly (git, sessions); UI preferences don't.
 - **UI-only state**: zustand with `persist` (localStorage `worki-ui`) — selection, panel sizes,
   fonts, drafts, prompts (`ui/src/lib/store.ts`).
 - **Demo mode**: `ui/demo.html` + `ui/src/demo/main.tsx` fakes the backend with
-  `mockTransport` (and `mockIPC`/`mockWindows` for Tauri's plugins); `?scene=` picks a screen. `scripts/screenshots.sh` renders README/site
+  `mockTransport`; `?scene=` picks a screen. `scripts/screenshots.sh` renders README/site
   screenshots from it; `.claude/launch.json` has `ui-demo` (port 1430) to preview it.
+- **Native features** (dialogs, links, Reveal, notifications, badge, window theme, updater) are
+  commands in `src-tauri/src/native.rs`, wrapped by `ui/src/lib/native.ts`. App code imports no
+  `@tauri-apps` package.
 - **Updater**: `tauri-plugin-updater` against GitHub releases' `latest.json`; checks 10 s after
   start, then every 6 h.
 

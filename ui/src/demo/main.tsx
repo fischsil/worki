@@ -1,5 +1,3 @@
-import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
-
 import { mockEmit, mockTransport } from "../lib/transport";
 
 import { type JobSchedule, type ProjectEnvironment, REMOTE_CONTROL_SETTING, type RemoteControl, type RemoteControlAgent } from "../lib/api";
@@ -1053,10 +1051,10 @@ function handle(cmd: string, args: Record<string, any>): unknown {
     }
     case "session_continue_command":
       return `sbx exec -it -w ${checkout} -e IS_SANDBOX=1 worki-feat-checkout-redesign-3f2a bash -lc 'claude --resume ${args.id}'`;
-    case "plugin:updater|check":
-      return scene === "update"
-        ? { rid: 1, currentVersion: "0.2.2", version: "0.2.3", date: null, body: null, rawJson: {} }
-        : null;
+    case "check_update":
+      return scene === "update" ? { version: "0.2.3" } : null;
+    case "open_dialog":
+      return [];
     case "fetch_remote":
       return new Promise((resolve) => setTimeout(() => resolve(null), 800));
     case "list_branches":
@@ -1115,10 +1113,7 @@ function handle(cmd: string, args: Record<string, any>): unknown {
   }
 }
 
-mockWindows("main");
 mockTransport((cmd, args) => handle(cmd, args as Record<string, any>));
-// Tauri's plugins (dialogs, notifications, the updater) still use its IPC.
-mockIPC((cmd, args) => handle(cmd, (args ?? {}) as Record<string, any>));
 
 const ui = {
   selectedProjectId: new URLSearchParams(location.search).get("project") ?? "acme-web",

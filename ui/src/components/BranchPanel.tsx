@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ask as confirm } from "@tauri-apps/plugin-dialog";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { ask as confirm } from "../lib/native";
+import { openUrl } from "../lib/native";
 import clsx from "clsx";
 import {
   ArrowUpFromLine,

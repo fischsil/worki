@@ -1,4 +1,4 @@
-import { ask as confirm } from "@tauri-apps/plugin-dialog";
+import { ask as confirm } from "../lib/native";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { BellRing, ChevronRight, Clock, MoreHorizontal, Pause, Pencil, Play, Plus, Search, Trash2 } from "lucide-react";

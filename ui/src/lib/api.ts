@@ -733,8 +733,29 @@ export function runNeedsUser(run: JobRun): boolean {
   return !run.seen && (run.status === "waiting" || run.status === "failed");
 }
 
+type DialogKind = "info" | "warning" | "error";
+type FileFilter = { name: string; extensions: string[] };
+export type FileOptions = { title?: string; defaultPath?: string; filters?: FileFilter[]; directory?: boolean; multiple?: boolean };
+
 export const api = {
   listProjects: () => call<Project[]>("list_projects"),
+  askDialog: (message: string, options: { title?: string; kind?: DialogKind; okLabel?: string }) =>
+    call<boolean>("ask_dialog", { message, options }),
+  showMessage: (message: string, options: { title?: string; kind?: DialogKind }) =>
+    call<void>("show_message", { message, options }),
+  openDialog: (options: FileOptions) => call<string[]>("open_dialog", { options }),
+  saveDialog: (options: FileOptions) => call<string | null>("save_dialog", { options }),
+  openUrl: (url: string) => call<void>("open_url", { url }),
+  revealPath: (path: string) => call<void>("reveal_path", { path }),
+  showNotification: (title: string, body: string) => call<void>("show_notification", { title, body }),
+  setBadgeCount: (count: number | null) => call<void>("set_badge_count", { count }),
+  setWindowTheme: (theme: "light" | "dark" | null) => call<void>("set_window_theme", { theme }),
+  checkUpdate: () => call<{ version: string } | null>("check_update"),
+  installUpdate: (onProgress: (share: number | null) => void) => {
+    const channel = new Channel<number | null>();
+    channel.onmessage = onProgress;
+    return call<void>("install_update", { onProgress: channel });
+  },
   reorderProjects: (ids: string[]) => call<void>("reorder_projects", { ids }),
   addProject: (path: string) => call<Project>("add_project", { path }),
   addRemoteProject: (remote: Remote, path: string, password: string | null) =>

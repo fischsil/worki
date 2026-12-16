@@ -1,7 +1,4 @@
 import { useQuery } from "@tanstack/react-query";
-import { getCurrentWebview } from "@tauri-apps/api/webview";
-import { open as openDialog } from "@tauri-apps/plugin-dialog";
-import { openUrl } from "@tauri-apps/plugin-opener";
 import { Bouncy, ChaoticOrbit, DotPulse, DotStream, DotWave, Helix, Mirage, Orbit, Ping, Pulsar, Quantum, Ripples, Squircle, TailChase, Tailspin, Trio, Waveform } from "ldrs/react";
 import "ldrs/react/Bouncy.css";
 import "ldrs/react/ChaoticOrbit.css";
@@ -66,6 +63,8 @@ import {
   type SentAttachment,
   type SessionInfo,
 } from "../lib/api";
+import { useTauriEvent } from "../lib/events";
+import { open as openDialog, openUrl } from "../lib/native";
 import { type Chat, type ChatItem, useChat } from "../lib/chat";
 import { useDictation } from "../lib/dictation";
 import { platform } from "../lib/platform";
@@ -936,19 +935,13 @@ function Composer({
   }
 
   const [dropping, setDropping] = useState(false);
-  useEffect(() => {
-    // Tauri handles file drops itself, so the page sees no drop events, only this one for the whole window.
-    const overChat = ({ x, y }: { x: number; y: number }) => {
-      const chat = input.current?.closest("[data-chat]");
-      return !!chat?.contains(document.elementFromPoint(x / devicePixelRatio, y / devicePixelRatio));
-    };
-    const unlisten = getCurrentWebview().onDragDropEvent(({ payload }) => {
-      const over = payload.type !== "leave" && overChat(payload.position);
-      setDropping(over && payload.type !== "drop");
-      if (over && payload.type === "drop") attachFiles(payload.paths);
-    });
-    return () => void unlisten.then((stop) => stop());
-  }, []);
+  useTauriEvent("drag-drop", (drop) => {
+    const chat = input.current?.closest("[data-chat]");
+    const at = drop.position;
+    const over = !!at && !!chat?.contains(document.elementFromPoint(at.x / devicePixelRatio, at.y / devicePixelRatio));
+    setDropping(over && drop.type !== "drop");
+    if (over && drop.type === "drop") attachFiles(drop.paths);
+  });
 
   const stop = () => api.interruptChat(session.id).catch((e) => setError(errorMessage(e)));
   const stopJobs = (ids: string[]) => api.stopChatTasks(session.id, ids).catch((e) => setError(errorMessage(e)));

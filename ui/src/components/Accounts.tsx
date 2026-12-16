@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { message } from "@tauri-apps/plugin-dialog";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { message } from "../lib/native";
+import { openUrl } from "../lib/native";
 import clsx from "clsx";
 import { ExternalLink, LoaderCircle, Plus, Trash2, UserRound } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";

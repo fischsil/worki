@@ -1,9 +1,7 @@
-import { relaunch } from "@tauri-apps/plugin-process";
-import { check, type Update } from "@tauri-apps/plugin-updater";
 import { useEffect } from "react";
 import { create } from "zustand";
 
-import { errorMessage } from "./api";
+import { api, errorMessage } from "./api";
 import { useUi } from "./store";
 
 /** How often worki looks for a new release while it runs. */
@@ -13,7 +11,7 @@ const FIRST_CHECK = 10_000;
 
 interface UpdateState {
   /** A newer release, found on GitHub. */
-  available: Update | null;
+  available: { version: string } | null;
   status: "idle" | "checking" | "installing";
   /** Share of the download done, 0 to 1, while installing. */
   progress: number | null;
@@ -36,7 +34,7 @@ export async function checkForUpdates(): Promise<boolean> {
   if (useUpdates.getState().status !== "idle") return !!useUpdates.getState().available;
   useUpdates.setState({ status: "checking", error: null });
   try {
-    const update = await check();
+    const update = await api.checkUpdate();
     useUpdates.setState({ available: update, status: "idle", checkedAt: Date.now() });
     return !!update;
   } catch (e) {
@@ -51,17 +49,8 @@ export async function installUpdate() {
   const { available, status } = useUpdates.getState();
   if (!available || status !== "idle") return;
   useUpdates.setState({ status: "installing", progress: 0, error: null });
-  let total = 0;
-  let done = 0;
   try {
-    await available.downloadAndInstall((event) => {
-      if (event.event === "Started") total = event.data.contentLength ?? 0;
-      else if (event.event === "Progress") {
-        done += event.data.chunkLength;
-        useUpdates.setState({ progress: total ? done / total : null });
-      }
-    });
-    await relaunch();
+    await api.installUpdate((progress) => useUpdates.setState({ progress }));
   } catch (e) {
     useUpdates.setState({ status: "idle", progress: null, error: errorMessage(e) });
   }

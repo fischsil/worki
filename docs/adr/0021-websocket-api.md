@@ -46,11 +46,12 @@ and chats again; the 4 MiB replay buffer fills them in.
 
 - No per-connection roles: what a backend can do depends on where it runs. `capabilities` lists
   what this backend offers; the UI hides the rest.
-- Desktop: Reveal in Finder, "Open in" apps, dictation, the updater, notifications, the Dock badge
-  and the folder picker become commands that run in Rust. Links open through a Rust navigation
-  hook. Drag-and-drop paths come from a Rust window handler as an event.
+- Desktop: dialogs (confirm, message, open, save), opening links, Reveal in Finder, notifications,
+  the Dock badge, the window theme and the updater are commands in `src-tauri/src/native.rs`
+  that use the plugins' Rust APIs. Drag-and-drop paths come from the window's `DragDrop` event as
+  the `drag-drop` event. `ui/src/lib/native.ts` keeps the plugins' function names.
 - Server: none of these. Projects are added by typing their path. Attachments by paste only.
-- Confirm and message dialogs become in-app modals everywhere.
+  Confirm and message dialogs become in-app modals there.
 - App code imports no `@tauri-apps` package. Tauri's drag-region script still uses its own IPC.
 
 ### Process
@@ -98,6 +99,13 @@ Branch `websocket-api-spike`: `src-tauri/src/ws.rs` and `ui/src/lib/transport.ts
 - A full send queue or a lagging event subscriber closes the connection; the UI reloads (unless
   the app is quitting), which refetches and attaches again.
 - Errors reach the UI as the same strings as before.
+
+## Step 3 results
+
+- The `@tauri-apps/api` and `@tauri-apps/plugin-*` JS packages are gone; only `@tauri-apps/cli`
+  builds the app. `capabilities/default.json` keeps `core:default` and window dragging.
+- `tauri-plugin-process` is gone: `install_update` restarts with `AppHandle::restart`.
+- Dialogs stay native (Rust dialog API on a blocking thread), not in-app modals.
 
 ## Consequences
 

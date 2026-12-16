@@ -11,6 +11,7 @@ mod dictation;
 mod isolation;
 mod jobs;
 mod logging;
+mod native;
 mod openers;
 mod rpc;
 mod sessions;
@@ -174,7 +175,6 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .plugin(tauri_plugin_process::init())
         .setup(|app| {
             let log_dir = app.path().app_log_dir()?;
             match logging::init(&log_dir) {
@@ -214,6 +214,7 @@ pub fn run() {
             app.manage(sessions::AccountChecks::default());
             app.manage(snippets::Snippets::default());
             app.manage(jobs::JobRuns::default());
+            app.manage(native::PendingUpdate::default());
             app.manage(AppState {
                 projects: Arc::new(projects),
                 sessions: Arc::new(sessions),
@@ -259,6 +260,10 @@ pub fn run() {
             api.prevent_close();
             quit(app);
         }
+        RunEvent::WindowEvent {
+            event: WindowEvent::DragDrop(drop),
+            ..
+        } => native::drag_drop(app, &drop),
         RunEvent::ExitRequested { api, .. } if !STOPPED.load(Ordering::SeqCst) => {
             api.prevent_exit();
             quit(app);
@@ -427,6 +432,17 @@ worki_macros::commands![
     jobs::run_job_now,
     jobs::dismiss_job_run,
     jobs::next_job_run,
+    native::ask_dialog,
+    native::show_message,
+    native::open_dialog,
+    native::save_dialog,
+    native::open_url,
+    native::reveal_path,
+    native::show_notification,
+    native::set_badge_count,
+    native::set_window_theme,
+    native::check_update,
+    native::install_update,
 ];
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { openUrl, revealItemInDir } from "@tauri-apps/plugin-opener";
+import { openUrl, revealItemInDir } from "../lib/native";
 import clsx from "clsx";
 import {
   ArrowDownToLine,

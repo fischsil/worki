@@ -1,6 +1,6 @@
-import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useEffect, useSyncExternalStore } from "react";
 
+import { api } from "./api";
 import { useUi } from "./store";
 
 const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
@@ -28,9 +28,7 @@ export function useApplyTheme() {
     const root = document.documentElement;
     if (theme === "system") delete root.dataset.theme;
     else root.dataset.theme = theme;
-    getCurrentWindow()
-      .setTheme(theme === "system" ? null : theme)
-      .catch(() => {});
+    api.setWindowTheme(theme === "system" ? null : theme).catch(() => {});
   }, [theme]);
 }
 

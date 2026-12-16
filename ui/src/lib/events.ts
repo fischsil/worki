@@ -20,6 +20,8 @@ export interface AppEvents {
   "agent-signed-in": { worktreePath: string };
   /** A job run started, changed status or ended. */
   "jobs-changed": null;
+  /** Files dragged over or dropped on the window; `position` in physical pixels. */
+  "drag-drop": { type: "enter" | "over" | "drop" | "leave"; paths: string[]; position: { x: number; y: number } | null };
 }
 
 /** Subscribes to `name` while mounted; `handler` may change between renders. */
