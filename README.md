@@ -95,7 +95,7 @@ default per agent, and any project can pick another. Projects share a login, not
 ## Scheduled jobs
 
 <p align="center">
-  <img src="docs/screenshots/jobs.png" alt="The Jobs page: five jobs with their agent, schedule, next run and last run, one open with its recent runs" width="900">
+  <img src="docs/screenshots/jobs.png" alt="The Jobs page: three jobs with their agent, schedule, next run and last run, one open with its recent runs" width="900">
 </p>
 
 Give an agent a prompt and a schedule: update the dependencies every weekday, fix flaky tests

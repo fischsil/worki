@@ -78,8 +78,6 @@ function withoutSecret(scope: string, name: string) {
 const projects = [
   project("acme-web", "/Users/dev/src/acme-web"),
   project("payments-api", "/Users/dev/src/payments-api"),
-  project("infra", "/Users/dev/src/infra"),
-  project("research-notes", "/Users/dev/Documents/research-notes", "folder"),
 ];
 
 function project(name: string, repoPath: string, kind: "git" | "folder" = "git") {
@@ -109,16 +107,13 @@ const wt = (p: string, branch: string | null, isMain = false) => ({
 let prBase = "main";
 
 const worktrees: Record<string, ReturnType<typeof wt>[]> = {
-  "acme-web": [wt("acme-web", null, true), wt("acme-web", "feat/checkout-redesign"), wt("acme-web", "fix/login-race"), wt("acme-web", "chore/react-19")],
+  "acme-web": [wt("acme-web", null, true), wt("acme-web", "feat/checkout-redesign"), wt("acme-web", "fix/login-race")],
   "payments-api": [wt("payments-api", null, true), wt("payments-api", "feat/refund-webhooks")],
-  infra: [wt("infra", null, true), wt("infra", "feat/staging-cluster")],
-  "research-notes": [{ ...wt("research-notes", null, true), branch: null, head: "" }],
 };
 
 const checkout = worktrees["acme-web"][1].path;
 const login = worktrees["acme-web"][2].path;
 const refunds = worktrees["payments-api"][1].path;
-const staging = worktrees.infra[1].path;
 
 const file = (path: string, code: string, added = 0, removed = 0) => ({
   path,
@@ -191,13 +186,9 @@ const sessions = [
     ...(scene === "agents" && { profileId: "codex", title: "Codex", attention: "Codex wants to run pnpm install" }),
   }),
   session("s3", refunds, "working"),
-  session("s4", staging, "waiting", {
-    attention: "Which region should the staging cluster use?",
-    ...(scene === "agents" && { profileId: "agy", title: "Antigravity" }),
-  }),
-  ...(scene === "start" ? [] : [session("s5", checkout, scene === "hero" || scene === "agents" ? "working" : "waiting", {
+  ...(scene === "start" ? [] : [session("s5", checkout, scene === "chat" ? "waiting" : "working", {
     kind: "chat",
-    attention: scene === "hero" || scene === "agents" ? null : "Allow Bash?",
+    attention: scene === "chat" ? "Allow Bash?" : null,
     createdAt: now + 1,
     agent: {
       model: "Opus 5.5",
@@ -531,8 +522,8 @@ const activities = [
   {
     id: 3,
     title: "Start Claude Code",
-    projectId: "infra",
-    worktreePath: staging,
+    projectId: "payments-api",
+    worktreePath: refunds,
     status: scene === "activity" ? "running" : "done",
     startedAt: at(9_000),
     finishedAt: scene === "activity" ? null : at(1_000),
@@ -542,11 +533,11 @@ const activities = [
       { stream: "command", line: "sbx version" },
       info("Getting the worktree's container ready…"),
       { stream: "command", line: "sbx ls --json" },
-      { stream: "command", line: "sbx run -d worki-infra-feat-staging-cluster" },
+      { stream: "command", line: "sbx run -d worki-payments-api-feat-refund-webhooks" },
       info("Checking Claude Code is installed…"),
-      { stream: "command", line: "sbx exec worki-infra-feat-staging-cluster bash -lc 'command -v claude'" },
+      { stream: "command", line: "sbx exec worki-payments-api-feat-refund-webhooks bash -lc 'command -v claude'" },
       info("Claude Code isn't installed here yet. Installing it…"),
-      { stream: "command", line: "sbx exec worki-infra-feat-staging-cluster bash -lc 'curl -fsSL https://claude.ai/install.sh | bash'" },
+      { stream: "command", line: "sbx exec worki-payments-api-feat-refund-webhooks bash -lc 'curl -fsSL https://claude.ai/install.sh | bash'" },
     ],
   },
   {
@@ -596,15 +587,10 @@ let jobs: any[] = [
     runs: [jobRun("d1", "deps", 2 * HOUR, "waiting", "Wants to run pnpm install", login), jobRun("d2", "deps", 26 * HOUR, "done", "Opened PR #214")] },
   { id: "flaky", key: "flaky", projectId: "acme-web", ...jobSpec("Fix flaky tests", "Find the flakiest test in CI, fix it and open a PR.", "codex", { kind: "interval", minutes: 240 }, { kind: "same" }, "gpt-5", "high"),
     enabled: true, nextRunAt: now + 2 * HOUR, worktreePath: null, createdAt: now - 10 * 24 * HOUR,
-    runs: [jobRun("f1", "flaky", 4 * HOUR, "failed", "The agent exited with code 1"), jobRun("f2", "flaky", 8 * HOUR, "done", null), jobRun("f3", "flaky", 12 * HOUR, "skipped", "worki was closed at run time")] },
+    runs: [jobRun("f1", "flaky", 4 * HOUR, "done", "Opened PR #51"), jobRun("f2", "flaky", 8 * HOUR, "skipped", "worki was closed at run time")] },
   { id: "audit", key: "audit", projectId: "payments-api", ...jobSpec("Nightly audit", "Audit the dependencies for known vulnerabilities and report them.", "claude", { kind: "days", days: [0, 1, 2, 3, 4, 5, 6], at: "02:00" }, { kind: "main" }),
-    enabled: true, nextRunAt: now + 9 * HOUR, worktreePath: null, createdAt: now - 5 * 24 * HOUR,
+    enabled: false, nextRunAt: null, worktreePath: null, createdAt: now - 5 * 24 * HOUR,
     runs: [jobRun("a1", "audit", 15 * HOUR, "done", null)] },
-  { id: "digest", key: "digest", projectId: "research-notes", ...jobSpec("Morning PR digest", "Summarize the pull requests that wait for my review.", "claude", weekdays, { kind: "fresh", base: null }, "sonnet"),
-    enabled: true, nextRunAt: now + 18 * HOUR, worktreePath: null, createdAt: now - 3 * 24 * HOUR,
-    runs: [jobRun("g1", "digest", 6 * HOUR, "done", null)] },
-  { id: "changelog", key: "changelog", projectId: "infra", ...jobSpec("Weekly changelog", "Write the changelog for this week's merged pull requests.", "claude", { kind: "days", days: [4], at: "16:00" }, { kind: "fresh", base: null }, "sonnet", "low"),
-    enabled: false, nextRunAt: null, worktreePath: null, createdAt: now - 60 * 24 * HOUR, runs: [] },
 ];
 
 
@@ -824,7 +810,6 @@ function handle(cmd: string, args: Record<string, any>): unknown {
         { engine: "dockerSandbox", name: "worki-acme-web:20261104-1012", created: 1793783520, size: 4_020_000_000, usedBy: ["acme-web"] },
         { engine: "dockerSandbox", name: "worki-acme-web:20261020-0931", created: 1792488660, size: 3_610_000_000, usedBy: [] },
         { engine: "docker", name: "worki-payments-api:20261101-1630", created: 1793547000, size: 1_240_000_000, usedBy: ["payments-api › feat-refund-webhooks"] },
-        { engine: "docker", name: "worki-infra:20260930-0815", created: 1790748900, size: 612_000_000, usedBy: [] },
       ];
     case "delete_snapshot":
       return null;
