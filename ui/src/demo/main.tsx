@@ -1,6 +1,6 @@
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 
-import { type ProjectEnvironment, REMOTE_CONTROL_SETTING, type RemoteControl, type RemoteControlAgent } from "../lib/api";
+import { type JobSchedule, type ProjectEnvironment, REMOTE_CONTROL_SETTING, type RemoteControl, type RemoteControlAgent } from "../lib/api";
 
 const scene = new URLSearchParams(location.search).get("scene") ?? "main";
 
@@ -580,11 +580,66 @@ const activities = [
   },
 ];
 
+const HOUR = 3600;
+const jobSpec = (name: string, prompt: string, profileId: string, schedule: unknown, place: unknown, model: string | null = null, effort: string | null = null) => ({
+  name, prompt, profileId, model, effort, permissionMode: null, schedule, place, isolation: { kind: "inherit" }, catchUp: true,
+});
+const jobRun = (id: string, jobId: string, ago: number, status: string, message: string | null, worktreePath: string | null = null, seen = false) => ({
+  id, jobId, startedAt: now - ago, finishedAt: status === "running" || status === "waiting" ? null : now - ago + 600,
+  status, message, sessionId: worktreePath ? `run-${id}` : null, worktreePath, seen,
+});
+const weekdays = { kind: "days", days: [0, 1, 2, 3, 4], at: "08:30" };
+let jobs: any[] = [
+  { id: "deps", projectId: "acme-web", ...jobSpec("Update dependencies", "Update outdated dependencies, run the checks and open a PR if they pass.", "claude", weekdays, { kind: "fresh", base: null }, "opus", "high"),
+    enabled: true, nextRunAt: now + 18 * HOUR, worktreePath: null, createdAt: now - 30 * 24 * HOUR,
+    runs: [jobRun("d1", "deps", 2 * HOUR, "waiting", "Wants to run pnpm install", login), jobRun("d2", "deps", 26 * HOUR, "done", "Opened PR #214")] },
+  { id: "flaky", projectId: "acme-web", ...jobSpec("Fix flaky tests", "Find the flakiest test in CI, fix it and open a PR.", "codex", { kind: "interval", minutes: 240 }, { kind: "same" }, "gpt-5", "high"),
+    enabled: true, nextRunAt: now + 2 * HOUR, worktreePath: null, createdAt: now - 10 * 24 * HOUR,
+    runs: [jobRun("f1", "flaky", 4 * HOUR, "failed", "The agent exited with code 1"), jobRun("f2", "flaky", 8 * HOUR, "done", null), jobRun("f3", "flaky", 12 * HOUR, "skipped", "worki was closed at run time")] },
+  { id: "audit", projectId: "payments-api", ...jobSpec("Nightly audit", "Audit the dependencies for known vulnerabilities and report them.", "claude", { kind: "days", days: [0, 1, 2, 3, 4, 5, 6], at: "02:00" }, { kind: "main" }),
+    enabled: true, nextRunAt: now + 9 * HOUR, worktreePath: null, createdAt: now - 5 * 24 * HOUR,
+    runs: [jobRun("a1", "audit", 15 * HOUR, "done", null)] },
+  { id: "digest", projectId: "research-notes", ...jobSpec("Morning PR digest", "Summarize the pull requests that wait for my review.", "claude", weekdays, { kind: "fresh", base: null }, "sonnet"),
+    enabled: true, nextRunAt: now + 18 * HOUR, worktreePath: null, createdAt: now - 3 * 24 * HOUR,
+    runs: [jobRun("g1", "digest", 6 * HOUR, "done", null)] },
+  { id: "changelog", projectId: "infra", ...jobSpec("Weekly changelog", "Write the changelog for this week's merged pull requests.", "claude", { kind: "days", days: [4], at: "16:00" }, { kind: "fresh", base: null }, "sonnet", "low"),
+    enabled: false, nextRunAt: null, worktreePath: null, createdAt: now - 60 * 24 * HOUR, runs: [] },
+];
+
 
 function handle(cmd: string, args: Record<string, any>): unknown {
   switch (cmd) {
     case "list_projects":
       return projects;
+    case "list_jobs":
+      return jobs;
+    case "job_runs":
+      return jobs.find((j) => j.id === args.jobId)?.runs ?? [];
+    case "save_job": {
+      const old = jobs.find((j) => j.id === args.id);
+      const job = { runs: [], worktreePath: null, createdAt: now, ...old, ...args.spec, id: args.id ?? `job-${Date.now()}`, projectId: args.projectId, enabled: args.enabled, nextRunAt: args.enabled ? now + 6 * HOUR : null };
+      jobs = old ? jobs.map((j) => (j.id === job.id ? job : j)) : [...jobs, job];
+      return job;
+    }
+    case "delete_job":
+      jobs = jobs.filter((j) => j.id !== args.id);
+      return null;
+    case "set_job_enabled": {
+      const job = jobs.find((j) => j.id === args.id);
+      if (job) Object.assign(job, { enabled: args.enabled, nextRunAt: args.enabled ? now + 6 * HOUR : null });
+      return job;
+    }
+    case "run_job_now": {
+      const job = jobs.find((j) => j.id === args.id);
+      const run = jobRun(`r${Date.now()}`, args.id, 0, "running", null);
+      if (job) job.runs = [run, ...job.runs];
+      return run;
+    }
+    case "next_job_run":
+      return nextRun(args.schedule, Date.now() / 1000);
+    case "dismiss_job_run":
+      for (const job of jobs) for (const run of job.runs) if (run.id === args.id) run.seen = true;
+      return null;
     case "reorder_projects":
       projects.sort((a, b) => args.ids.indexOf(a.id) - args.ids.indexOf(b.id));
       return null;
@@ -1097,6 +1152,8 @@ await import("../main");
 
 const { useUi } = await import("../lib/store");
 if (scene === "settings") useUi.getState().openDialog({ kind: "settings", tab: "isolation" });
+if (scene === "jobs") useUi.getState().openJobs("flaky");
+if (scene === "job") useUi.getState().openDialog({ kind: "job", jobId: null, projectId: "acme-web" });
 if (scene === "accounts") {
   useUi.getState().openDialog({ kind: "settings", tab: "agents" });
   const open = () => {
@@ -1140,4 +1197,16 @@ if (scene === "isolation") {
     else setTimeout(open, 100);
   };
   open();
+}
+
+function nextRun(s: JobSchedule, after: number): number | null {
+  if (s.kind === "interval") return after + s.minutes * 60;
+  const m = /^(\d{1,2}):(\d{2})$/.exec(s.at.trim());
+  if (!m || s.days.length === 0) return null;
+  const start = new Date(after * 1000);
+  for (let offset = 0; offset <= 7; offset++) {
+    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + offset, Number(m[1]), Number(m[2]));
+    if (s.days.includes((d.getDay() + 6) % 7) && d.getTime() / 1000 > after) return Math.floor(d.getTime() / 1000);
+  }
+  return null;
 }

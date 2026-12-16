@@ -680,6 +680,57 @@ export interface Account {
   tokenName: string | null;
 }
 
+/** When a job runs: every `minutes`, or at `at` (HH:MM, local time) on `days` (0 = Monday). */
+export type JobSchedule = { kind: "interval"; minutes: number } | { kind: "days"; days: number[]; at: string };
+
+/** Where a run of a job in a git project works; a folder project has only the folder. */
+export type JobPlace = { kind: "fresh"; base: string | null } | { kind: "same" } | { kind: "main" };
+
+export interface JobSpec {
+  name: string;
+  prompt: string;
+  profileId: string;
+  model: string | null;
+  effort: string | null;
+  permissionMode: string | null;
+  schedule: JobSchedule;
+  place: JobPlace;
+  isolation: ProjectIsolation;
+  /** Run once at start when the run was due while worki was closed. */
+  catchUp: boolean;
+}
+
+export interface Job extends JobSpec {
+  id: string;
+  projectId: string;
+  enabled: boolean;
+  nextRunAt: number | null;
+  worktreePath: string | null;
+  createdAt: number;
+}
+
+export type RunStatus = "running" | "waiting" | "done" | "failed" | "skipped";
+
+export interface JobRun {
+  id: string;
+  jobId: string;
+  startedAt: number;
+  finishedAt: number | null;
+  status: RunStatus;
+  message: string | null;
+  sessionId: string | null;
+  worktreePath: string | null;
+  seen: boolean;
+}
+
+export interface JobOverview extends Job {
+  runs: JobRun[];
+}
+
+export function runNeedsUser(run: JobRun): boolean {
+  return !run.seen && (run.status === "waiting" || run.status === "failed");
+}
+
 export const api = {
   listProjects: () => invoke<Project[]>("list_projects"),
   reorderProjects: (ids: string[]) => invoke<void>("reorder_projects", { ids }),
@@ -758,6 +809,16 @@ export const api = {
   setClaudeSettings: (settings: JsonObject) => invoke<void>("set_claude_settings", { settings }),
   hostClaudeSettings: () => invoke<JsonObject>("host_claude_settings"),
   defaultClaudeSettings: () => invoke<JsonObject>("default_claude_settings"),
+
+  listJobs: () => invoke<JobOverview[]>("list_jobs"),
+  jobRuns: (jobId: string) => invoke<JobRun[]>("job_runs", { jobId }),
+  saveJob: (id: string | null, projectId: string, spec: JobSpec, enabled: boolean) =>
+    invoke<Job>("save_job", { id, projectId, spec, enabled }),
+  deleteJob: (id: string) => invoke<void>("delete_job", { id }),
+  setJobEnabled: (id: string, enabled: boolean) => invoke<Job>("set_job_enabled", { id, enabled }),
+  runJobNow: (id: string) => invoke<JobRun>("run_job_now", { id }),
+  dismissJobRun: (id: string) => invoke<void>("dismiss_job_run", { id }),
+  nextJobRun: (schedule: JobSchedule) => invoke<number | null>("next_job_run", { schedule }),
 
   listSessions: () => invoke<SessionInfo[]>("list_sessions"),
   /** Starts an agent as a chat; `attachSession` then streams one `ChatEvent` as JSON per line. */

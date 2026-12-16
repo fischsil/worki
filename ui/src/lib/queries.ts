@@ -52,7 +52,11 @@ export const keys = {
   snapshotCleanup: ["snapshotCleanup"] as const,
   openers: ["openers"] as const,
   appIcon: (app: string) => ["appIcon", app] as const,
+  jobs: ["jobs"] as const,
+  jobRuns: (jobId: string) => ["jobs", jobId, "runs"] as const,
 };
+
+export const useJobs = () => useQuery({ queryKey: keys.jobs, queryFn: api.listJobs });
 
 export const useOpenerSettings = () => useQuery({ queryKey: keys.openers, queryFn: api.openerSettings });
 

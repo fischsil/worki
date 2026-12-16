@@ -528,6 +528,15 @@ pub async fn create_worktree(
     project_id: String,
     req: CreateWorktree,
 ) -> CmdResult<CreatedWorktree> {
+    create_worktree_tracked(&state, project_id, req).await
+}
+
+/// Creates a worktree as an activity, with its steps and setup output in the activity log.
+pub(crate) async fn create_worktree_tracked(
+    state: &AppState,
+    project_id: String,
+    req: CreateWorktree,
+) -> CmdResult<CreatedWorktree> {
     let title = format!("Create worktree {}", req.name);
     let project = state.projects.project(&project_id).map_err(err)?;
     let path = ProjectService::new_worktree_path(&project, &req.name);

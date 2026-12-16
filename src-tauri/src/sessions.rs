@@ -954,6 +954,7 @@ pub async fn restore_remote_sessions(state: State<'_, AppState>) -> CmdResult<us
                 state: SessionState::Running,
                 activity: worki_pty::Activity::Idle,
                 attention: None,
+                turns_ended: 0,
                 usage: Vec::new(),
                 agent: Default::default(),
                 account: None,
@@ -1006,7 +1007,7 @@ pub async fn spawn_chat_session(
 }
 
 /// Starts a chat, under `id` when it continues a conversation worki ran before.
-async fn start_chat(
+pub(crate) async fn start_chat(
     state: &AppState,
     project_id: String,
     worktree_path: PathBuf,

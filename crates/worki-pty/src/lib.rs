@@ -79,6 +79,8 @@ pub struct SessionInfo {
     pub activity: Activity,
     /// Text of the last desktop-notification escape, while the agent waits.
     pub attention: Option<String>,
+    /// Turns a chat agent finished; always 0 for a terminal.
+    pub turns_ended: u32,
     /// Tokens the agent's current conversation used, per model; empty until it reports any.
     pub usage: Vec<ModelUsage>,
     /// Model, effort, context and the like, as the agent last reported them.
@@ -179,6 +181,7 @@ impl SessionHost {
             state: SessionState::Running,
             activity: Activity::Idle,
             attention: None,
+            turns_ended: 0,
             usage: Vec::new(),
             agent: AgentState::default(),
             account: None,
@@ -405,22 +408,25 @@ fn pump_output(mut reader: Box<dyn Read + Send>, session: &Session, on_change: &
 
 /// Recomputes a running session's activity and reports it when it changed.
 fn refresh(session: &Session, on_change: &OnChange) {
-    let (activity, attention) = match session.io.chat() {
+    let (activity, attention, turns_ended) = match session.io.chat() {
         Some(chat) => chat.activity(),
         None => {
             let tracker = lock(&session.tracker);
-            (tracker.activity(Instant::now()), tracker.message())
+            (tracker.activity(Instant::now()), tracker.message(), 0)
         }
     };
     let info = {
         let mut info = lock(&session.info);
         if info.state != SessionState::Running
-            || (info.activity == activity && info.attention == attention)
+            || (info.activity == activity
+                && info.attention == attention
+                && info.turns_ended == turns_ended)
         {
             return;
         }
         info.activity = activity;
         info.attention = attention;
+        info.turns_ended = turns_ended;
         info.clone()
     };
     on_change(&info);

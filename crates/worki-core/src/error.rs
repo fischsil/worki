@@ -40,6 +40,8 @@ pub enum Error {
     GitHub(String),
     #[error("{0}")]
     Account(String),
+    #[error("{0}")]
+    Job(String),
     #[error("invalid .worki.toml: {0}")]
     Config(#[from] toml::de::Error),
     #[error(transparent)]

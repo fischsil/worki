@@ -1143,6 +1143,13 @@ function Settings({
     if (remembered && remembered !== mode && modes.includes(remembered))
       api.changeChatSetting(session.id, { kind: "permissionMode", value: remembered }).catch((e) => onError(errorMessage(e)));
   }, [session.id, mode, modes, remembered, onError]);
+  const rememberAgentOptions = useUi((s) => s.rememberAgentOptions);
+  useEffect(() => {
+    const known = profileId && useUi.getState().agentOptions[profileId];
+    if (profileId && options && JSON.stringify(known) !== JSON.stringify(options)) {
+      rememberAgentOptions(profileId, options);
+    }
+  }, [profileId, options, rememberAgentOptions]);
   if (!settings || !options) return null;
 
   const models = options.models;

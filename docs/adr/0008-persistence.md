@@ -11,8 +11,8 @@ settings simple to evolve.
 
 - **SQLite** (`rusqlite` bundled, WAL, foreign keys) at
   `~/Library/Application Support/worki/worki.db` (`worki-core/src/store.rs`, `paths.rs`).
-- Two tables only: `projects` (with `run_as` = `ProjectIsolation` JSON and `remote` JSON) and
-  `settings` (key → JSON). Everything else is a JSON value under a key listed in `service.rs`
+- Tables: `projects` (with `run_as` = `ProjectIsolation` JSON and `remote` JSON), `settings`
+  (key → JSON), and `jobs` and `job_runs` for scheduled jobs ([0020](0020-scheduled-jobs.md)). Everything else is a JSON value under a key listed in `service.rs`
   (`agents`, `isolation`, `openers`, `sshHosts`, `agentSessions`, `worktreeIsolation`,
   `snapshots`, `keepAwake`, `snapshotCleanup`, `projectEnvironments`, …).
 - **Migrations**: append-only `MIGRATIONS` array applied by `PRAGMA user_version`.
@@ -31,6 +31,11 @@ settings simple to evolve.
   doesn't fail worktree creation.
 - UI-only preferences live in the frontend's persisted zustand store, not in SQLite
   ([0015](0015-frontend-ipc-and-state.md)).
+
+## Changed
+
+- Migration 4 added `jobs` and `job_runs`: runs grow with every scheduled run, which a JSON
+  setting rewritten on each change handles badly ([0020](0020-scheduled-jobs.md)).
 
 ## Don't break
 

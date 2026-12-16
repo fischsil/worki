@@ -77,6 +77,8 @@ pub struct AcpProtocol {
     /// A prompt runs until its response; a new one would cancel it, so later messages wait.
     prompting: bool,
     waiting: VecDeque<(String, Vec<Value>)>,
+    /// Settings asked for before the session existed, sent as soon as it does.
+    queued_settings: Vec<ChatSetting>,
     /// The text block the agent is writing, which a tool call or thought ends.
     text: Option<(String, String)>,
     next_text: u64,
@@ -114,6 +116,7 @@ impl AcpProtocol {
             asked_settings: HashMap::new(),
             prompting: false,
             waiting: VecDeque::new(),
+            queued_settings: Vec::new(),
             text: None,
             next_text: 0,
             open: HashMap::new(),
@@ -362,6 +365,10 @@ impl AcpProtocol {
             permission_modes: self.modes.clone(),
         });
         events.push(self.session_event());
+        for setting in std::mem::take(&mut self.queued_settings) {
+            let lines = self.set(&setting).unwrap_or_default();
+            self.replies.extend(lines);
+        }
         self.next_waiting();
         events
     }
@@ -631,7 +638,16 @@ impl ChatProtocol for AcpProtocol {
     }
 
     fn set(&mut self, setting: &ChatSetting) -> Option<Vec<String>> {
-        let session = self.session.clone()?;
+        let Some(session) = self.session.clone() else {
+            let queued = matches!(
+                setting,
+                ChatSetting::Model(_) | ChatSetting::PermissionMode(_)
+            );
+            return queued.then(|| {
+                self.queued_settings.push(setting.clone());
+                Vec::new()
+            });
+        };
         let (kind, method, params, value) = match setting {
             ChatSetting::Model(model) => (
                 Asked::Model,
@@ -942,6 +958,31 @@ mod tests {
         let state = p.take_state().unwrap();
         assert_eq!(state.agent.unwrap().context_used, Some(0.2));
         assert_eq!(state.usage.unwrap()[0].cache_read, 1000);
+    }
+
+    #[test]
+    fn sends_settings_asked_before_the_session_ahead_of_the_first_prompt() {
+        let mut p = AcpProtocol::new(AcpAgent::Antigravity, "/w");
+        p.start();
+        assert_eq!(
+            p.set(&ChatSetting::Model("gemini-3-pro".into())),
+            Some(Vec::new())
+        );
+        assert_eq!(
+            p.set(&ChatSetting::PermissionMode("yolo".into())),
+            Some(Vec::new())
+        );
+        assert!(p.set(&ChatSetting::Effort("high".into())).is_none());
+        p.message("m1", "first", &[]);
+        parse_all(&mut p, STARTED);
+        let methods: Vec<_> = sent(&p.take_replies())
+            .iter()
+            .map(|r| r["method"].as_str().unwrap_or_default().to_owned())
+            .collect();
+        assert_eq!(
+            methods,
+            ["session/set_model", "session/set_mode", "session/prompt"]
+        );
     }
 
     #[test]

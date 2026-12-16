@@ -56,7 +56,7 @@ while :; do
 done"#;
 
 pub struct ProjectService {
-    store: Store,
+    pub(crate) store: Store,
 }
 
 #[derive(Debug, Clone, Serialize)]

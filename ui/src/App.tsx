@@ -4,6 +4,8 @@ import { type ReactNode, useEffect, useState } from "react";
 
 import { AddRemoteProjectDialog } from "./components/AddRemoteProjectDialog";
 import { CommandPalette } from "./components/CommandPalette";
+import { JobDialog } from "./components/JobDialog";
+import { JobsView } from "./components/JobsView";
 import { NewWorktreeDialog } from "./components/NewWorktreeDialog";
 import { ProjectSettingsDialog } from "./components/ProjectSettingsDialog";
 import { QuittingOverlay } from "./components/QuittingOverlay";
@@ -30,7 +32,7 @@ import { kbd, modKey, platform } from "./lib/platform";
 
 export function App() {
   const { data: projects = [], isFetched } = useProjects();
-  const { selectedProjectId, selectedWorktreePath, select, dialog, openDialog, closeDialog, rounded } = useUi();
+  const { selectedProjectId, selectedWorktreePath, select, dialog, openDialog, closeDialog, rounded, showJobs } = useUi();
   const project = projects.find((p) => p.id === selectedProjectId) ?? projects[0];
   const { data: worktrees = [] } = useWorktrees(project?.id ?? "");
   const worktree = worktrees.find((w) => w.path === selectedWorktreePath) ?? worktrees[0];
@@ -52,6 +54,7 @@ export function App() {
 
   useFollowSignIns();
   useActivityEvents();
+  useTauriEvent("jobs-changed", () => qc.invalidateQueries({ queryKey: keys.jobs }));
   useTauriEvent("open-settings", () => openDialog({ kind: "settings", tab: "general" }));
 
   useTauriEvent("agent-installed", ({ projectId, worktreePath, agent }) =>
@@ -131,7 +134,9 @@ export function App() {
       <div data-tauri-drag-region className="flex min-h-0 flex-1">
         <Sidebar />
         <main className="app-main min-w-0 flex-1 border-l border-line bg-panel">
-          {project && worktree ? (
+          {showJobs ? (
+            <JobsView />
+          ) : project && worktree ? (
             <WorktreeView key={worktree.path} project={project} worktree={worktree} />
           ) : isFetched && projects.length === 0 ? (
             <Welcome />
@@ -152,6 +157,9 @@ export function App() {
         <ProjectSettingsDialog project={dialogProject} onClose={closeDialog} />
       )}
       {dialog?.kind === "addRemoteProject" && <AddRemoteProjectDialog onClose={closeDialog} />}
+      {dialog?.kind === "job" && (
+        <JobDialog jobId={dialog.jobId} projectId={dialog.projectId} onClose={closeDialog} />
+      )}
       {palette && <CommandPalette onClose={() => setPalette(false)} />}
       <Toaster />
       <Tooltips />

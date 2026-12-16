@@ -60,6 +60,7 @@ pub(crate) struct Chat {
 #[derive(Default)]
 struct Turn {
     working: bool,
+    ended: u32,
     /// Open permission requests and what they ask, oldest first.
     pending: Vec<(String, String)>,
 }
@@ -78,14 +79,15 @@ impl Chat {
         Ok(())
     }
 
-    /// What the agent is doing, and what it asks while it waits.
-    pub(crate) fn activity(&self) -> (Activity, Option<String>) {
+    /// What the agent is doing, what it asks while it waits, and how many turns it finished.
+    pub(crate) fn activity(&self) -> (Activity, Option<String>, u32) {
         let turn = lock(&self.turn);
-        match turn.pending.first() {
+        let (activity, ask) = match turn.pending.first() {
             Some((_, ask)) => (Activity::Waiting, Some(ask.clone())),
             None if turn.working => (Activity::Working, None),
             None => (Activity::Idle, None),
-        }
+        };
+        (activity, ask, turn.ended)
     }
 
     /// Closes the agent's input so it can finish on its own, and kills it if it hasn't after a
@@ -141,6 +143,7 @@ impl SessionHost {
             state: SessionState::Running,
             activity: Activity::Idle,
             attention: None,
+            turns_ended: 0,
             usage: Vec::new(),
             agent: AgentState::default(),
             account: None,
@@ -421,7 +424,12 @@ fn emit(session: &Session, on_change: &OnChange, mut events: Vec<ChatEvent>) {
                 ChatEvent::PermissionResolved { request_id, .. } => {
                     turn.pending.retain(|(id, _)| id != request_id);
                 }
-                ChatEvent::TurnEnded { .. } | ChatEvent::Exited { .. } => {
+                ChatEvent::TurnEnded { .. } => {
+                    turn.working = false;
+                    turn.ended += 1;
+                    turn.pending.clear();
+                }
+                ChatEvent::Exited { .. } => {
                     turn.working = false;
                     turn.pending.clear();
                 }

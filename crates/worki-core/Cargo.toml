@@ -17,6 +17,7 @@ base64 = "0.23"
 sha2 = "0.10"
 dirs.workspace = true
 tracing.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 worki-isolation = { path = "../worki-isolation" }
 
 [dev-dependencies]
