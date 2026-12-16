@@ -6,6 +6,8 @@ pub enum Error {
     NotARepo(PathBuf),
     #[error("{0} is a plain folder, not a git repository")]
     NotGit(PathBuf),
+    #[error("{0} is not a folder")]
+    NotAFolder(PathBuf),
     #[error("{0} holds your home folder; choose a folder inside it")]
     HoldsHome(PathBuf),
     #[error("project not found: {0}")]

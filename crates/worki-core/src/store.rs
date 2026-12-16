@@ -126,7 +126,7 @@ impl Store {
                 serde_json::to_string(&p.isolation)?,
                 p.setup_script,
                 p.remote.as_ref().map(serde_json::to_string).transpose()?,
-                kind_name(p.kind),
+                p.kind.as_str(),
             ],
         )?;
         Ok(())
@@ -211,18 +211,8 @@ fn row_to_project(r: &Row) -> rusqlite::Result<Project> {
         isolation,
         setup_script: r.get(6)?,
         remote: json_column(r, 7)?,
-        kind: match r.get::<_, String>(8)?.as_str() {
-            "folder" => ProjectKind::Folder,
-            _ => ProjectKind::Git,
-        },
+        kind: ProjectKind::parse(&r.get::<_, String>(8)?),
     })
-}
-
-fn kind_name(kind: ProjectKind) -> &'static str {
-    match kind {
-        ProjectKind::Git => "git",
-        ProjectKind::Folder => "folder",
-    }
 }
 
 #[cfg(test)]

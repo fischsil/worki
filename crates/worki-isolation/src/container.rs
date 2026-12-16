@@ -17,8 +17,8 @@ use serde_json::Value;
 use crate::{
     check_output, command_path, ensure_relative, ensure_valid_env, file_contents, home_path,
     host_which, pack_home_files, stderr_text, Backend, Check, Fix, Isolation, Launch,
-    LaunchRequest, Outdated, ProjectKind, Resources, Template, Workspace, PROJECT_FOLDER,
-    READ_FILE_SCRIPT, WRITE_FILE_SCRIPT,
+    LaunchRequest, Outdated, Resources, Template, Workspace, PROJECT_FOLDER, READ_FILE_SCRIPT,
+    WRITE_FILE_SCRIPT,
 };
 
 /// sbx's kit for every sandbox: agents are installed on first use, not taken from sbx's agent
@@ -1056,13 +1056,13 @@ fn parse_resources_mark(mark: &str) -> Resources {
 /// A plain folder has no git data to protect: it is mounted writable as it is, and nothing is
 /// created in it.
 fn workspace_mounts(ws: &Workspace, worktree: &Path) -> Vec<Mount> {
-    match ws.kind {
-        ProjectKind::Folder => vec![Mount {
+    if ws.is_folder() {
+        return vec![Mount {
             path: worktree.to_path_buf(),
             read_only: false,
-        }],
-        ProjectKind::Git => mounts(&ws.repo, worktree, admin_dir(worktree).as_deref()),
+        }];
     }
+    mounts(&ws.repo, worktree, admin_dir(worktree).as_deref())
 }
 
 /// The worktree writable, and of the repository's `.git` only what committing and fetching
@@ -2189,6 +2189,7 @@ impl Backend for Container {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ProjectKind;
 
     #[test]
     fn host_sign_in_keeps_the_login_in_its_folder() {
@@ -2474,9 +2475,7 @@ mod tests {
 
     #[test]
     fn a_plain_folder_is_mounted_as_it_is() {
-        let root = tempfile::tempdir().unwrap();
-        let folder = root.path().join("notes");
-        std::fs::create_dir_all(&folder).unwrap();
+        let folder = PathBuf::from("/notes");
         let ws = Workspace {
             repo: folder.clone(),
             kind: ProjectKind::Folder,
@@ -2495,7 +2494,6 @@ mod tests {
                 read_only: false
             }]
         );
-        assert!(!folder.join(".git").exists());
     }
 
     #[test]

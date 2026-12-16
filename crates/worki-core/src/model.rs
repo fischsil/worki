@@ -26,6 +26,12 @@ impl Project {
         self.kind == ProjectKind::Folder
     }
 
+    /// Whether `path` is the repository folder itself, which some isolations refuse. A plain
+    /// folder has no main checkout: the folder is its only workspace.
+    pub fn is_main_checkout(&self, path: &Path) -> bool {
+        !self.is_folder() && worki_isolation::same_dir(path, &self.repo_path)
+    }
+
     /// Whether `path` is in the main checkout or under the worktree folder.
     pub fn contains(&self, path: &Path) -> bool {
         path.starts_with(&self.repo_path) || path.starts_with(&self.worktree_root)

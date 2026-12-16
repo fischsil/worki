@@ -366,8 +366,9 @@ function ProjectNode({
   const showPullRequests = useUi((s) => s.showPullRequests);
   const onlyRequestedReviews = useUi((s) => s.onlyRequestedReviews);
   const git = isGit(project);
-  const { data: prs = [] } = useOpenPullRequests(project.id, onlyRequestedReviews, showPullRequests && git);
-  const openPrs = showPullRequests && git ? prs : [];
+  const showPrs = showPullRequests && git;
+  const { data: prs = [] } = useOpenPullRequests(project.id, onlyRequestedReviews, showPrs);
+  const openPrs = showPrs ? prs : [];
   const prBranches = new Set(openPrs.map((pr) => pr.branch));
   const unassigned = worktrees.filter((w) => w.isMain || !w.branch || !prBranches.has(w.branch));
   const fetchProject = useFetchProject();
@@ -693,12 +694,13 @@ function projectActions(
   fetch: () => void,
   fetching: boolean,
 ) {
-  const git = isGit(project);
   return [
-    ...(git
-      ? [{ label: "New worktree…", icon: <GitBranchPlus size={13} />, detail: kbd("⌘⇧N"), onSelect: () => openDialog({ kind: "newWorktree", projectId: project.id }) }]
+    ...(isGit(project)
+      ? [
+          { label: "New worktree…", icon: <GitBranchPlus size={13} />, detail: kbd("⌘⇧N"), onSelect: () => openDialog({ kind: "newWorktree", projectId: project.id }) },
+          ...(fetching ? [] : [{ label: "Fetch from remote", icon: <RefreshCw size={13} />, onSelect: fetch }]),
+        ]
       : []),
-    ...(fetching || !git ? [] : [{ label: "Fetch from remote", icon: <RefreshCw size={13} />, onSelect: fetch }]),
     ...(project.remote
       ? []
       : [{ label: platform.revealLabel, icon: <FolderOpen size={13} />, onSelect: () => revealItemInDir(project.repoPath) }]),

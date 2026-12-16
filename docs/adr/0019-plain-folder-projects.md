@@ -13,12 +13,14 @@ ACLs on `.git` and refuses the main checkout.
 
 - **A project has a kind**, `ProjectKind::{Git, Folder}` (`worki-isolation/src/lib.rs`,
   re-exported by `worki-core`), stored in the `projects.kind` column (migration 3, default `git`).
-- **Kind is decided once, when the project is added.** `git::main_checkout` returns `None` only
-  when git says "not a git repository"; every other failure (missing folder, dubious ownership,
-  git missing) stays an error, so a repository never passes for a folder. A repository is always
-  added as `Git`, even through the same "Add" action. A folder with a `.git` that git rejects is
-  refused, and so are the home folder and any folder that holds it, since every isolation would
-  then open the whole home to the agent.
+- **Kind is decided once, when the project is added.** `git::main_checkout` returns `None` when
+  git says "not a git repository" or the host has no git (not found, exit 127, the macOS stub);
+  other failures (missing folder, dubious ownership) stay errors. Then one shell script
+  (`PLAIN_FOLDER_SCRIPT`, no git needed) refuses the folder when it or a folder above it has a
+  `.git`, so a repository never passes for a folder, even one git rejects or a host without git
+  can't read. It also refuses the home folder and any folder that holds it, since every
+  isolation would then open the whole home to the agent. A repository is always added as `Git`.
+  User Isolation needs no git on the machine for folder projects.
 - **Kind is stored, not detected again.** An agent in a folder can create `.git` with hooks or
   `core.fsmonitor`; if worki then ran git there, that code would run as the user. So worki never
   runs git in a `Folder` project: `ProjectService::git_host` and `git_project` return

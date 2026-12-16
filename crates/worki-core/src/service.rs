@@ -43,6 +43,18 @@ pub struct ClaudeHome {
     pub login_dir: Option<PathBuf>,
 }
 
+/// Prints the folder and the home folder, resolved, then exits 3 when the folder or one above it
+/// has a `.git`: in one round trip, and without git, which the host may not have.
+const PLAIN_FOLDER_SCRIPT: &str = r#"cd "$1" || exit 4
+d=$(pwd -P)
+printf '%s\n' "$d"
+(cd "$HOME" && pwd -P)
+while :; do
+  [ -e "$d/.git" ] && exit 3
+  [ "$d" = / ] && exit 0
+  d=$(dirname "$d")
+done"#;
+
 pub struct ProjectService {
     store: Store,
 }
@@ -168,14 +180,17 @@ impl ProjectService {
         if let Some(name) = patch.name.filter(|n| !n.trim().is_empty()) {
             p.name = name.trim().into();
         }
-        if let Some(root) = patch.worktree_root {
+        if let Some(root) = patch.worktree_root.filter(|_| !p.is_folder()) {
             p.worktree_root = if p.remote.is_some() {
                 root
             } else {
                 paths::expand_tilde(&root)
             };
         }
-        if let Some(base) = patch.default_base.filter(|b| !b.trim().is_empty()) {
+        if let Some(base) = patch
+            .default_base
+            .filter(|b| !b.trim().is_empty() && !p.is_folder())
+        {
             p.default_base = base.trim().into();
         }
         if let Some(isolation) = patch.isolation {
@@ -1353,39 +1368,47 @@ impl ProjectService {
     /// The host a worktree or repository path belongs to, from the projects that contain it.
     pub fn host_for_path(&self, path: &Path) -> Result<Host> {
         Ok(self
-            .list_projects()?
-            .iter()
-            .filter(|p| p.remote.is_some())
-            .find(|p| p.contains(path))
-            .map(Host::of)
-            .unwrap_or(Host::Local))
+            .project_for_path(path)?
+            .map_or(Host::Local, |p| Host::of(&p)))
     }
 
-    /// `path` resolved, when it can be a plain-folder project: not a broken repository, and not
-    /// the home folder or a folder holding it, which every isolation would then open up.
+    /// The project `path` belongs to: the one with the deepest folder holding it, a remote one
+    /// when a local and a remote project share a path.
+    fn project_for_path(&self, path: &Path) -> Result<Option<Project>> {
+        Ok(self
+            .list_projects()?
+            .into_iter()
+            .filter(|p| p.contains(path))
+            .max_by_key(|p| (p.repo_path.components().count(), p.remote.is_some())))
+    }
+
+    /// `path` resolved, when it can be a plain-folder project: in no repository, even one git
+    /// rejects or a host without git can't see, and not the home folder or a folder holding it,
+    /// which every isolation would then open up.
     async fn plain_folder(&self, host: &Host, path: &Path) -> Result<PathBuf> {
-        if host.exists(&path.join(".git")).await? {
-            return Err(Error::NotARepo(path.into()));
+        let out = host
+            .sh(PLAIN_FOLDER_SCRIPT, &[&path.to_string_lossy()])
+            .await?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        let mut lines = text.lines().map(PathBuf::from);
+        let (folder, home) = (lines.next(), lines.next());
+        match (out.status.code(), folder, home) {
+            (Some(0), Some(folder), Some(home)) if home.starts_with(&folder) => {
+                Err(Error::HoldsHome(folder))
+            }
+            (Some(0), Some(folder), Some(_)) => Ok(folder),
+            (Some(3), Some(folder), _) => Err(Error::NotARepo(folder)),
+            _ => Err(Error::NotAFolder(path.into())),
         }
-        let folder = host.canonical(path).await;
-        let home = host.canonical(&host.home().await?).await;
-        if home.starts_with(&folder) {
-            return Err(Error::HoldsHome(folder));
-        }
-        Ok(folder)
     }
 
     /// The host to run git on for `path`. Plain-folder projects never run git: an agent there
     /// may have written a `.git` with hooks or `core.fsmonitor` that git would run as the user.
     fn git_host(&self, path: &Path) -> Result<Host> {
-        let projects = self.list_projects()?;
-        let owner = projects
-            .iter()
-            .filter(|p| p.contains(path))
-            .max_by_key(|p| p.repo_path.components().count());
-        match owner {
-            Some(p) if p.is_folder() => Err(Error::NotGit(p.repo_path.clone())),
-            _ => self.host_for_path(path),
+        match self.project_for_path(path)? {
+            Some(p) if p.is_folder() => Err(Error::NotGit(p.repo_path)),
+            Some(p) => Ok(Host::of(&p)),
+            None => Ok(Host::Local),
         }
     }
 

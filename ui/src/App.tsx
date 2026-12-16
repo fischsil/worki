@@ -102,7 +102,7 @@ export function App() {
         useUi.getState().toggleTerminal();
         return;
       }
-      if (modKey(e) && !e.shiftKey && e.key.toLowerCase() === "j") {
+      if (modKey(e) && !e.shiftKey && e.key.toLowerCase() === "j" && (!project || isGit(project))) {
         e.preventDefault();
         useUi.getState().toggleChanges();
         return;

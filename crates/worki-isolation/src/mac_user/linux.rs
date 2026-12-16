@@ -175,10 +175,14 @@ fn write_record(record: &Path, paths: &[PathBuf]) -> Result<()> {
 
 fn add_to_record(record: &Path, paths: &[PathBuf]) -> Result<()> {
     let mut all = read_record(record);
+    let known = all.len();
     for path in paths {
         if !all.contains(path) {
             all.push(path.clone());
         }
+    }
+    if all.len() == known {
+        return Ok(());
     }
     write_record(record, &all)
 }

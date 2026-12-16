@@ -89,7 +89,9 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         icon: <SquareTerminal size={14} />,
         run: () => runCommand({ kind: "newSession", profileId: null }),
       });
-      out.push({ id: "changes", label: "Toggle changes panel", detail: kbd("⌘J"), icon: <GitCompareArrows size={14} />, run: toggleChanges });
+      if (!project || isGit(project)) {
+        out.push({ id: "changes", label: "Toggle changes panel", detail: kbd("⌘J"), icon: <GitCompareArrows size={14} />, run: toggleChanges });
+      }
       out.push({
         id: "terminal",
         label: `Toggle ${terminalPanelName(project)}`,
@@ -128,22 +130,22 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         });
       }
     }
-    if (project && isGit(project)) {
-      out.push({
-        id: "newWorktree",
-        label: `New worktree in ${project.name}…`,
-        detail: kbd("⌘⇧N"),
-        icon: <GitBranchPlus size={14} />,
-        run: () => openDialog({ kind: "newWorktree", projectId: project.id }),
-      });
-      out.push({
-        id: "fetch",
-        label: `Fetch ${project.name} from remote`,
-        icon: <RefreshCw size={14} />,
-        run: () => fetchRemote(project),
-      });
-    }
     if (project) {
+      if (isGit(project)) {
+        out.push({
+          id: "newWorktree",
+          label: `New worktree in ${project.name}…`,
+          detail: kbd("⌘⇧N"),
+          icon: <GitBranchPlus size={14} />,
+          run: () => openDialog({ kind: "newWorktree", projectId: project.id }),
+        });
+        out.push({
+          id: "fetch",
+          label: `Fetch ${project.name} from remote`,
+          icon: <RefreshCw size={14} />,
+          run: () => fetchRemote(project),
+        });
+      }
       out.push({
         id: "projectSettings",
         label: `${project.name} settings…`,
