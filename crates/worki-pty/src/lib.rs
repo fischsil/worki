@@ -554,16 +554,23 @@ pub fn run_interactive(
         }
     });
 
+    let mut master = Some(pair.master);
     let deadline = Instant::now() + spec.timeout;
     loop {
         let left = deadline.saturating_duration_since(Instant::now());
-        match rx.recv_timeout(left) {
+        match rx.recv_timeout(left.min(Duration::from_millis(100))) {
             Ok(chunk) => on_output(&chunk),
             Err(RecvTimeoutError::Disconnected) => break,
-            Err(RecvTimeoutError::Timeout) => {
+            Err(RecvTimeoutError::Timeout) if left.is_zero() => {
                 child.kill().ok();
                 child.wait().ok();
                 return Ok(Exit::TimedOut);
+            }
+            // ConPTY keeps the output open after the program ends, until the terminal closes.
+            Err(RecvTimeoutError::Timeout) => {
+                if master.is_some() && child.try_wait()?.is_some() {
+                    master = None;
+                }
             }
         }
     }
