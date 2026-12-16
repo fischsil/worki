@@ -19,7 +19,7 @@ tokio = { version = "1", features = ["process", "io-util", "rt-multi-thread", "m
 rusqlite = { version = "0.32", features = ["bundled"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 toml = "0.8"
-dirs = "6"
+dirs = "7"
 tracing = "0.1"
 tempfile = "3"
-portable-pty = "0.8"
+portable-pty = "0.9"
