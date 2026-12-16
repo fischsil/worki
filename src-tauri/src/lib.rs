@@ -14,6 +14,7 @@ mod logging;
 mod openers;
 mod sessions;
 mod snippets;
+mod ws;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -134,7 +135,14 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 }
 
 pub fn run() {
+    let ws = ws::Server::bind().expect("binding the websocket server");
+    let init_script = ws.init_script();
     let app = tauri::Builder::default()
+        .plugin(
+            tauri::plugin::Builder::<tauri::Wry>::new("worki-ws")
+                .js_init_script(init_script)
+                .build(),
+        )
         .menu(app_menu)
         .on_menu_event(|app, event| {
             if event.id() == OPEN_SETTINGS {
@@ -200,6 +208,7 @@ pub fn run() {
             });
 
             jobs::start_scheduler(app.handle().clone());
+            ws.serve(app.handle().clone());
 
             if let Some(window) = app.get_webview_window("main") {
                 fit_to_screen(&window);

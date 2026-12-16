@@ -6,6 +6,7 @@ import "@fontsource-variable/jetbrains-mono/wght.css";
 
 import { App } from "./App";
 import { loadBuiltInAgents } from "./lib/api";
+import { connect } from "./lib/transport";
 import "./styles.css";
 
 const queryClient = new QueryClient({
@@ -18,6 +19,10 @@ document.addEventListener("contextmenu", (e) => {
 });
 
 await loadBuiltInAgents();
+
+void connect()
+  .then(async (call) => console.info("websocket spike", await call("ping"), await call("list_projects")))
+  .catch((e) => console.warn("websocket spike", e));
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
