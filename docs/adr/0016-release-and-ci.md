@@ -24,8 +24,7 @@ Status: Accepted
   pull requests): `pnpm build` (tsc + vite), `cargo fmt --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`.
 - **Windows** runs every check in CI, and the shell code in tests runs through Git Bash
-  (`os::sh`). Until the port is done ([docs/plans/windows-native.md](../plans/windows-native.md)),
-  test failures there don't fail the job.
+  (`os::sh`). Test failures there fail the job, as on the other OSes.
 - **Linux** is released next to macOS. CI runs every check on macOS and Ubuntu (one matrix job);
   on pushes to `main` Ubuntu also bundles a deb, in its own target folder so the release build
   stays out of the test cache. `src-tauri/tauri.linux.conf.json` turns off the transparent window

@@ -55,10 +55,7 @@ jobs:
         run: cargo fmt --all --check
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
-      # Until the Windows port is done (docs/plans/windows-native.md), failures on Windows show
-      # what is left to port and don't fail the job.
       - name: Test
-        continue-on-error: ${{ runner.os == 'Windows' }}
         timeout-minutes: 15
         run: cargo test --workspace --no-fail-fast
       - name: Bundle

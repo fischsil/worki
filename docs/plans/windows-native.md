@@ -212,7 +212,7 @@ pre-release installed and updated on a Windows machine.
 | 0 (done, [0018](../adr/0018-platform-layer.md)) | Platform layer on macOS and Linux only: one module pattern, `os`, `Isolation::available`, `platform.ts` table. No behaviour change | Existing tests and CI on macOS and Ubuntu |
 | 0b (done) | `windows.rs` stubs, compile gates, Windows CI job (build only) | `cargo check --target x86_64-pc-windows-msvc` here, CI on `windows-latest` |
 | 1 (done) | Bash locator, path conversion, vault, keep awake, openers, UI strings | Cross-clippy for `x86_64-pc-windows-gnu` (mingw) in a container, path tests on every OS. Not yet run on Windows |
-| 2 (spikes pass) | Spikes for tty, FIFOs, kill; redesign of what fails | `worki-pty/tests/windows_spikes.rs` and the real MCP link and delegate tests through Git Bash, in CI steps that don't fail the job; redesign waits for their results |
+| 2 (done) | Spikes for tty, FIFOs, kill; redesign of what fails | The spikes passed and were removed; the real MCP link and delegate tests run through Git Bash in CI, and Windows test failures fail the job |
 | 3 (code done) | SSH projects | Manual, against a Linux host |
 | 4 (code done) | Containers with path mapping, rewritten worktree pointers, sbx off | Unit tests on every OS (mapping tests on Windows); `containers` tests with Docker Desktop and Podman on a Windows machine still to run |
 | 5 (code done) | Release job, signing, updater | A tagged pre-release installed on a Windows machine |
