@@ -63,6 +63,51 @@ struct Turn {
     ended: u32,
     /// Open permission requests and what they ask, oldest first.
     pending: Vec<(String, String)>,
+    /// Subagents and other jobs the agent still runs after its turn ended.
+    background: usize,
+}
+
+impl Turn {
+    fn apply(&mut self, event: &ChatEvent) {
+        match event {
+            ChatEvent::User { .. } | ChatEvent::UserRead { .. } => self.working = true,
+            ChatEvent::Permission {
+                request_id,
+                tool,
+                questions,
+                ..
+            } => {
+                let ask = questions
+                    .first()
+                    .map(|q| q.question.clone())
+                    .unwrap_or_else(|| format!("Allow {tool}?"));
+                self.pending.push((request_id.clone(), ask));
+            }
+            ChatEvent::PermissionResolved { request_id, .. } => {
+                self.pending.retain(|(id, _)| id != request_id);
+            }
+            ChatEvent::BackgroundTasks { tasks } => self.background = tasks.len(),
+            ChatEvent::TurnEnded { .. } => {
+                self.working = false;
+                self.ended += 1;
+                self.pending.clear();
+            }
+            ChatEvent::Exited { .. } => {
+                self.working = false;
+                self.background = 0;
+                self.pending.clear();
+            }
+            _ => {}
+        }
+    }
+
+    fn activity(&self) -> (Activity, Option<String>, u32) {
+        match self.pending.first() {
+            Some((_, ask)) => (Activity::Waiting, Some(ask.clone()), self.ended),
+            None if self.working || self.background > 0 => (Activity::Working, None, self.ended),
+            None => (Activity::Idle, None, self.ended),
+        }
+    }
 }
 
 impl Chat {
@@ -81,13 +126,7 @@ impl Chat {
 
     /// What the agent is doing, what it asks while it waits, and how many turns it finished.
     pub(crate) fn activity(&self) -> (Activity, Option<String>, u32) {
-        let turn = lock(&self.turn);
-        let (activity, ask) = match turn.pending.first() {
-            Some((_, ask)) => (Activity::Waiting, Some(ask.clone())),
-            None if turn.working => (Activity::Working, None),
-            None => (Activity::Idle, None),
-        };
-        (activity, ask, turn.ended)
+        lock(&self.turn).activity()
     }
 
     /// Closes the agent's input so it can finish on its own, and kills it if it hasn't after a
@@ -407,34 +446,7 @@ fn emit(session: &Session, on_change: &OnChange, mut events: Vec<ChatEvent>) {
     {
         let mut turn = lock(&chat.turn);
         for event in &events {
-            match event {
-                ChatEvent::User { .. } | ChatEvent::UserRead { .. } => turn.working = true,
-                ChatEvent::Permission {
-                    request_id,
-                    tool,
-                    questions,
-                    ..
-                } => {
-                    let ask = questions
-                        .first()
-                        .map(|q| q.question.clone())
-                        .unwrap_or_else(|| format!("Allow {tool}?"));
-                    turn.pending.push((request_id.clone(), ask));
-                }
-                ChatEvent::PermissionResolved { request_id, .. } => {
-                    turn.pending.retain(|(id, _)| id != request_id);
-                }
-                ChatEvent::TurnEnded { .. } => {
-                    turn.working = false;
-                    turn.ended += 1;
-                    turn.pending.clear();
-                }
-                ChatEvent::Exited { .. } => {
-                    turn.working = false;
-                    turn.pending.clear();
-                }
-                _ => {}
-            }
+            turn.apply(event);
         }
     }
     let bytes = event_lines(&events);
@@ -503,8 +515,27 @@ mod tests {
     use std::sync::mpsc;
 
     use super::*;
-    use crate::chat::SentAttachment;
+    use crate::chat::{BackgroundTask, SentAttachment};
     use crate::Sink;
+
+    #[test]
+    fn a_chat_works_while_its_background_tasks_run() {
+        let task = BackgroundTask {
+            id: "t".into(),
+            kind: "local_agent".into(),
+            description: "Review".into(),
+        };
+        let mut turn = Turn::default();
+        turn.apply(&ChatEvent::BackgroundTasks { tasks: vec![task] });
+        turn.apply(&ChatEvent::TurnEnded {
+            ok: true,
+            interrupted: false,
+            error: None,
+        });
+        assert_eq!(turn.activity().0, Activity::Working);
+        turn.apply(&ChatEvent::BackgroundTasks { tasks: vec![] });
+        assert_eq!(turn.activity().0, Activity::Idle);
+    }
 
     #[test]
     fn keeps_images_out_of_the_history() {

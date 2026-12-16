@@ -47,7 +47,7 @@ import {
   isGit,
   worktreeLabel,
 } from "../lib/api";
-import { isJobWorktree, jobDot, jobStatusText, needsUserCount } from "../lib/jobs";
+import { isJobWorktree, jobDot, jobStatusText, needsUserCount, runningJobCount } from "../lib/jobs";
 import { useWorktreeComments } from "../lib/review";
 import {
   keys,
@@ -783,6 +783,7 @@ function JobsEntry() {
   const showJobs = useUi((s) => s.showJobs);
   const openJobs = useUi((s) => s.openJobs);
   const needs = needsUserCount(jobs);
+  const running = runningJobCount(jobs);
   return (
     <button
       onClick={() => openJobs()}
@@ -793,6 +794,7 @@ function JobsEntry() {
     >
       <Clock size={14} />
       <span className="flex-1">Jobs</span>
+      {running > 0 && <ActivityDot state="working" title={`${plural(running, "job")} running`} />}
       {needs > 0 && (
         <span className="rounded-full bg-removed/15 px-1.5 fs-sidebar-xs text-removed" title={`${plural(needs, "run")} ${needs === 1 ? "needs" : "need"} you`}>
           {needs}

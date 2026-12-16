@@ -87,6 +87,9 @@ export function isJobWorktree(job: JobOverview, path: string, branch: string | n
   return !!branch?.startsWith(`job/${job.key}/`);
 }
 
+export const runningJobCount = (jobs: JobOverview[]) =>
+  jobs.filter((j) => j.runs.some((r) => r.status === "running")).length;
+
 export const needsUserCount = (jobs: JobOverview[]) =>
   jobs.reduce((n, j) => n + j.runs.filter(runNeedsUser).length, 0);
 

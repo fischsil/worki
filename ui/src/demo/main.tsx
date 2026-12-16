@@ -1128,7 +1128,14 @@ function handle(cmd: string, args: Record<string, any>): unknown {
 }
 
 mockWindows("main");
-mockIPC((cmd, args) => handle(cmd, (args ?? {}) as Record<string, any>), { shouldMockEvents: true });
+// Real IPC serializes every reply, so the UI never holds the mock's own objects.
+mockIPC(
+  (cmd, args) => {
+    const reply = handle(cmd, (args ?? {}) as Record<string, any>);
+    return reply instanceof Promise ? reply.then((v) => structuredClone(v)) : structuredClone(reply);
+  },
+  { shouldMockEvents: true },
+);
 
 const ui = {
   selectedProjectId: new URLSearchParams(location.search).get("project") ?? "acme-web",
