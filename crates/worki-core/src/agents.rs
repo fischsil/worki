@@ -541,16 +541,22 @@ fn trusted_claude_json(current: &str, worktree: &Path) -> Result<Option<String>>
 /// Codex's `config.toml` with `worktree` as a trusted project, written the way Codex records it,
 /// or `None` when it already is.
 fn trusted_codex_config(current: &str, worktree: &Path) -> Result<Option<String>> {
-    let header = format!(
-        "[projects.{}]",
-        toml::Value::String(worktree.to_string_lossy().into_owned())
-    );
-    if current.contains(&header) {
+    let path = worktree.to_string_lossy().into_owned();
+    let already = current
+        .parse::<toml::Table>()
+        .ok()
+        .and_then(|doc| doc.get("projects")?.get(&path).cloned())
+        .is_some();
+    if already {
         return Ok(None);
     }
-    Ok(Some(format!(
-        "{current}\n{header}\ntrust_level = \"trusted\"\n"
-    )))
+    let mut record = toml::Table::new();
+    record.insert("trust_level".into(), "trusted".into());
+    let mut projects = toml::Table::new();
+    projects.insert(path, record.into());
+    let mut doc = toml::Table::new();
+    doc.insert("projects".into(), projects.into());
+    Ok(Some(format!("{current}\n{}", toml::to_string(&doc)?)))
 }
 
 /// Antigravity CLI's `settings.json` with `worktree` among its `trustedWorkspaces`, or `None`
@@ -914,6 +920,23 @@ mod tests {
             Some("trusted")
         );
         assert_eq!(trusted_codex_config(&codex, wt).unwrap(), None);
+    }
+
+    #[test]
+    fn trusts_a_codex_project_whose_path_has_a_quote() {
+        let wt = Path::new("/Users/me/say \"hi\"/wt");
+        let updated = trusted_codex_config("model = \"o3\"\n", wt)
+            .unwrap()
+            .unwrap();
+        let doc: toml::Table = updated.parse().unwrap();
+        assert_eq!(
+            doc["projects"][wt.to_str().unwrap()]["trust_level"].as_str(),
+            Some("trusted")
+        );
+        assert_eq!(trusted_codex_config(&updated, wt).unwrap(), None);
+
+        let escaped = "[projects.\"/Users/me/say \\\"hi\\\"/wt\"]\ntrust_level = \"trusted\"\n";
+        assert_eq!(trusted_codex_config(escaped, wt).unwrap(), None);
     }
 
     #[test]
