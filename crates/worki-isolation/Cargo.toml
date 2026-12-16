@@ -19,7 +19,7 @@ dbus-secret-service = { version = "4", features = ["crypto-rust"] }
 
 [target.'cfg(windows)'.dependencies]
 junction = "1"
-windows-sys = { version = "0.61", features = ["Win32_Security_Credentials", "Win32_Foundation"] }
+windows-sys = { version = "0.101", features = ["Win32_Security_Credentials", "Win32_Foundation"] }
 
 [dev-dependencies]
 tempfile.workspace = true
