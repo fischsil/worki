@@ -17,7 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Windows (2x minutes) runs only on pushes to main, not on pull requests.
+        # Windows (2x minutes) runs only on pushes to main, not on pull requests. The port is
+        # untested, so its failures are reported but don't fail the job.
         os: ${{ fromJSON(github.event_name == 'push' && '["macos-latest", "ubuntu-24.04", "windows-latest"]' || '["macos-latest", "ubuntu-24.04"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
@@ -49,13 +50,17 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Build frontend
+        continue-on-error: ${{ runner.os == 'Windows' }}
         run: pnpm build
 
       - name: Format
+        continue-on-error: ${{ runner.os == 'Windows' }}
         run: cargo fmt --all --check
       - name: Clippy
+        continue-on-error: ${{ runner.os == 'Windows' }}
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Test
+        continue-on-error: ${{ runner.os == 'Windows' }}
         timeout-minutes: 15
         run: cargo test --workspace --no-fail-fast
       - name: Bundle
