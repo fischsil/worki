@@ -6,6 +6,7 @@ mod dictation;
 mod native;
 mod openers;
 mod rpc;
+mod tray;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -166,6 +167,9 @@ pub fn run() {
             });
             tauri::async_runtime::spawn(ws.serve(dispatch, events));
             browser::restore(app.handle());
+            if let Err(e) = tray::build(app.handle()) {
+                tracing::warn!("tray icon: {e}");
+            }
 
             if let Some(window) = app.get_webview_window("main") {
                 fit_to_screen(&window);
@@ -196,8 +200,19 @@ pub fn run() {
             ..
         } if label == "main" && !STOPPED.load(Ordering::SeqCst) => {
             api.prevent_close();
-            quit(app);
+            match app.get_webview_window("main") {
+                Some(window)
+                    if tray::HIDE_ON_CLOSE
+                        && app.try_state::<tray::Tray>().is_some()
+                        && !QUITTING.load(Ordering::SeqCst) =>
+                {
+                    window.hide().ok();
+                }
+                _ => quit(app),
+            }
         }
+        #[cfg(target_os = "macos")]
+        RunEvent::Reopen { .. } => tray::show_window(app),
         RunEvent::WindowEvent {
             event: WindowEvent::DragDrop(drop),
             ..
@@ -213,12 +228,13 @@ pub fn run() {
 static QUITTING: AtomicBool = AtomicBool::new(false);
 static STOPPED: AtomicBool = AtomicBool::new(false);
 
-/// Keeps the window open while sessions end and environments stop, so the UI can show that
+/// Shows the window while sessions end and environments stop, so the UI can show that
 /// quitting is in progress, then exits.
-fn quit(app: &AppHandle) {
+pub(crate) fn quit(app: &AppHandle) {
     if QUITTING.swap(true, Ordering::SeqCst) {
         return;
     }
+    tray::show_window(app);
     app.state::<worki_app::App>().emit("app-quitting", ());
     let app = app.clone();
     std::thread::spawn(move || {

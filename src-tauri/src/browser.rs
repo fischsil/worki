@@ -20,11 +20,21 @@ pub fn browser_access(access: State<'_, BrowserAccess>) -> Option<String> {
 
 #[worki_macros::command]
 pub fn set_browser_access(app: AppHandle, on: bool) -> CmdResult<Option<String>> {
-    switch(&app, on).map_err(err)?;
+    set(&app, on).map_err(err)
+}
+
+/// The sign-in link while browser access is on.
+pub fn link(app: &AppHandle) -> Option<String> {
+    browser_access(app.state())
+}
+
+/// Turns browser access on or off and remembers it; gives the sign-in link while it's on.
+pub fn set(app: &AppHandle, on: bool) -> anyhow::Result<Option<String>> {
+    switch(app, on)?;
     let core = app.state::<worki_app::App>();
-    let projects = &core.state::<AppState>().projects;
-    projects.set_browser_access(on).map_err(err)?;
-    Ok(browser_access(app.state()))
+    core.state::<AppState>().projects.set_browser_access(on)?;
+    crate::tray::browser_access_changed(app, on);
+    Ok(link(app))
 }
 
 /// Starts browser access at launch when it was left on.

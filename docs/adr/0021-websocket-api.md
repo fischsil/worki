@@ -136,6 +136,9 @@ Branch `websocket-api-spike`: `crates/worki-app/src/ws.rs` and `ui/src/lib/trans
   `worki-server`, serves the UI from Tauri's assets. It answers only `worki-app`'s commands, so a
   browser never opens dialogs or apps on the Mac, and it shares the window's live sessions.
   Turning it off drops the listener and its connections.
+- **Tray icon** (`src-tauri/src/tray`): Show worki, Browser Access, Open in Browser, Quit. On
+  macOS and Windows, closing the window hides it and worki keeps running, so browser access stays
+  up; the Dock icon or the tray brings the window back. Quit shows the window while sessions end.
 - The server runs `stop_everything` on SIGTERM and Ctrl-C.
 - Checked in a browser: add a repo, terminal input and output, a shell session's start and exit,
   token and origin refusal, MIME types, `..` refusal, the lock. Not checked: Linux, TLS behind a
