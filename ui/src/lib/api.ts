@@ -898,6 +898,8 @@ export const remoteDefaultBase = (project: Project) => `origin/${branchName(proj
 
 export const isGit = (project: Project) => project.kind !== "folder";
 
+export const FOLDER_ADDED = "Added as a folder without git: agents work in the folder itself, with no worktrees, changes or pull requests.";
+
 export function worktreeLabel(wt: Worktree): string {
   if (wt.branch) return wt.branch;
   return wt.head ? `detached @ ${wt.head.slice(0, 7)}` : (wt.path.split("/").pop() ?? wt.path);

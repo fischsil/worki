@@ -286,10 +286,21 @@ async fn adds_a_plain_folder_and_never_runs_git_in_it() {
 }
 
 #[tokio::test]
-async fn rejects_a_missing_folder() {
+async fn rejects_a_missing_folder_the_home_folder_and_a_broken_repository() {
     let tmp = tempfile::tempdir().unwrap();
     let svc = ProjectService::new(Store::in_memory().unwrap());
     assert!(svc.add_project(&tmp.path().join("gone")).await.is_err());
+    assert!(matches!(
+        svc.add_project(Path::new("/")).await,
+        Err(Error::HoldsHome(_))
+    ));
+    let broken = tmp.path().join("broken");
+    std::fs::create_dir_all(&broken).unwrap();
+    std::fs::write(broken.join(".git"), "gitdir: /nowhere\n").unwrap();
+    assert!(matches!(
+        svc.add_project(&broken).await,
+        Err(Error::NotARepo(_))
+    ));
 }
 
 #[test]

@@ -109,7 +109,7 @@ impl ProjectService {
         let path = host.expand_tilde(path).await?;
         let (repo, kind) = match git::main_checkout(&host, &path).await? {
             Some(repo) => (repo, ProjectKind::Git),
-            None => (host.canonical(&path).await, ProjectKind::Folder),
+            None => (self.plain_folder(&host, &path).await?, ProjectKind::Folder),
         };
         if self
             .store
@@ -1359,6 +1359,20 @@ impl ProjectService {
             .find(|p| p.contains(path))
             .map(Host::of)
             .unwrap_or(Host::Local))
+    }
+
+    /// `path` resolved, when it can be a plain-folder project: not a broken repository, and not
+    /// the home folder or a folder holding it, which every isolation would then open up.
+    async fn plain_folder(&self, host: &Host, path: &Path) -> Result<PathBuf> {
+        if host.exists(&path.join(".git")).await? {
+            return Err(Error::NotARepo(path.into()));
+        }
+        let folder = host.canonical(path).await;
+        let home = host.canonical(&host.home().await?).await;
+        if home.starts_with(&folder) {
+            return Err(Error::HoldsHome(folder));
+        }
+        Ok(folder)
     }
 
     /// The host to run git on for `path`. Plain-folder projects never run git: an agent there

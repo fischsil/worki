@@ -5,8 +5,10 @@ import { useState } from "react";
 import {
   api,
   errorMessage,
+  FOLDER_ADDED,
   type Isolation,
   type IsolationSettings,
+  isGit,
   type Project,
   type ProjectEnvironment,
   type Remote,
@@ -252,6 +254,7 @@ export function useAddProject() {
       if (!project) return;
       qc.invalidateQueries({ queryKey: keys.projects });
       select(project.id, project.repoPath);
+      if (!isGit(project)) toast(FOLDER_ADDED);
     },
   });
 }

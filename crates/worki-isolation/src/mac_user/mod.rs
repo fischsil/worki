@@ -175,8 +175,14 @@ impl MacUser {
         if !folder.is_dir() {
             bail!("{} is not a folder", folder.display());
         }
+        if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+            if canonical(&home).is_ok_and(|h| h.starts_with(&folder)) {
+                bail!("{} holds your home folder", folder.display());
+            }
+        }
         ACL.confine(std::slice::from_ref(&folder), &self.user)?;
-        ACL.grant_tree(&folder, &[&self.user, &self.human], Access::Full)
+        ACL.grant_tree(&folder, &[&self.user, &self.human], Access::Full)?;
+        platform::record_folder(&self.user, &folder)
     }
 
     fn folder_checks(&self, folder: &Path) -> Vec<Check> {
@@ -383,6 +389,7 @@ impl Backend for MacUser {
                 ACL.purge(dir, &self.user, false)?;
             }
         }
+        platform::forget_folders_in(&self.user, &ws.repo)?;
         Ok(())
     }
 
