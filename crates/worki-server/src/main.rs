@@ -19,7 +19,7 @@ fn ui_file(path: &str) -> Option<Cow<'static, [u8]>> {
 }
 
 fn main() -> anyhow::Result<()> {
-    let mut listen = "127.0.0.1:7340".to_owned();
+    let mut listen = ws::BROWSER_ADDRESS.to_owned();
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
@@ -35,7 +35,7 @@ fn main() -> anyhow::Result<()> {
     let _log = worki_app::logging::init(&worki_app::logging::log_dir())?;
     tracing::info!("worki-server {}", env!("CARGO_PKG_VERSION"));
     let _lock = worki_app::lock_data_dir()?;
-    let token = token()?;
+    let token = ws::browser_token().context("reading the sign-in token")?;
     let server = ws::Server::bind(
         &listen,
         Origins::Same,
@@ -43,14 +43,14 @@ fn main() -> anyhow::Result<()> {
         worki_app::COMMANDS.to_vec(),
     )
     .with_context(|| format!("listening on {listen}"))?
-    .serving(ui_file);
+    .serving(Arc::new(ui_file));
 
     worki_app::runtime::block_on(async {
         let app = worki_app::start()?;
         let core = app.clone();
         let dispatch: Dispatch =
             Arc::new(move |conn, cmd, args| worki_app::dispatch(core.clone(), conn, cmd, args));
-        println!("worki is at http://{listen}/#token={token}");
+        println!("worki is at {}", ws::browser_link(&listen, &token));
         tokio::select! {
             () = server.serve(dispatch, app.events().clone()) => {}
             () = stopped() => tracing::info!("stopping"),
@@ -58,24 +58,6 @@ fn main() -> anyhow::Result<()> {
         tokio::task::spawn_blocking(move || worki_app::stop_everything(&app)).await?;
         Ok(())
     })
-}
-
-/// The token browsers sign in with, kept in the data folder so links keep working.
-fn token() -> anyhow::Result<String> {
-    let path = worki_core::paths::data_dir().join("server-token");
-    if let Ok(token) = std::fs::read_to_string(&path) {
-        return Ok(token.trim().to_owned());
-    }
-    let token = ws::new_token();
-    write_private(&path, &token).with_context(|| format!("writing {}", path.display()))?;
-    Ok(token)
-}
-
-fn write_private(path: &std::path::Path, text: &str) -> std::io::Result<()> {
-    use std::io::Write;
-    let mut file = std::fs::File::create_new(path)?;
-    worki_isolation::os::set_mode(path, worki_isolation::os::Mode::Private)?;
-    file.write_all(text.as_bytes())
 }
 
 async fn stopped() {

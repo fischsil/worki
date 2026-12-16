@@ -829,6 +829,9 @@ export const api = {
     call<void>("set_remote_control", { agent, enabled }),
   keepAwake: () => call<boolean>("keep_awake"),
   setKeepAwake: (on: boolean) => call<void>("set_keep_awake", { on }),
+  /** The sign-in link while browsers may use the desktop app, else null. */
+  browserAccess: () => call<string | null>("browser_access"),
+  setBrowserAccess: (on: boolean) => call<string | null>("set_browser_access", { on }),
   setClaudeSettings: (settings: JsonObject) => call<void>("set_claude_settings", { settings }),
   hostClaudeSettings: () => call<JsonObject>("host_claude_settings"),
   defaultClaudeSettings: () => call<JsonObject>("default_claude_settings"),

@@ -15,6 +15,7 @@ const EMPTY_CART = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://
 </svg>`)}`;
 const chatImages = [EMPTY_CART];
 let dictation: ReturnType<typeof setTimeout>[] = [];
+let browserLink: string | null = null;
 let stopDictation = () => {};
 const ROOT = "/Users/dev/worki/worktrees";
 const now = Math.floor(Date.now() / 1000);
@@ -766,6 +767,11 @@ function handle(cmd: string, args: Record<string, any>): unknown {
     case "set_keep_awake":
       keepAwake = args.on;
       return null;
+    case "browser_access":
+      return browserLink;
+    case "set_browser_access":
+      browserLink = args.on ? "http://127.0.0.1:7340/#token=demo" : null;
+      return browserLink;
     case "default_claude_settings":
       return DEFAULT_CLAUDE_SETTINGS;
     case "host_claude_settings":

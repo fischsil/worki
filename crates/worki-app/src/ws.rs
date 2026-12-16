@@ -134,7 +134,29 @@ struct Settings {
 }
 
 /// A file of the built UI by its path, such as `assets/index.js`.
-pub type UiFiles = fn(&str) -> Option<Cow<'static, [u8]>>;
+pub type UiFiles = Arc<dyn Fn(&str) -> Option<Cow<'static, [u8]>> + Send + Sync>;
+
+/// Where browsers reach worki: `worki-server`'s default, and the desktop app's browser access.
+pub const BROWSER_ADDRESS: &str = "127.0.0.1:7340";
+
+/// The token browsers sign in with, kept in the data folder so links keep working.
+pub fn browser_token() -> anyhow::Result<String> {
+    use std::io::Write;
+    let path = worki_core::paths::data_dir().join("server-token");
+    if let Ok(token) = std::fs::read_to_string(&path) {
+        return Ok(token.trim().to_owned());
+    }
+    let token = new_token();
+    let mut file = std::fs::File::create_new(&path)?;
+    worki_isolation::os::set_mode(&path, worki_isolation::os::Mode::Private)?;
+    file.write_all(token.as_bytes())?;
+    Ok(token)
+}
+
+/// The link that signs a browser in.
+pub fn browser_link(address: &str, token: &str) -> String {
+    format!("http://{address}/#token={token}")
+}
 
 pub struct Server {
     listener: std::net::TcpListener,
@@ -190,9 +212,12 @@ impl Server {
             Err(e) => return tracing::error!("websocket server: {e}"),
         };
         let settings = Arc::new(self.settings);
+        // Dropping `serve` closes its connections too, which turning browser access off relies on.
+        let mut connections = tokio::task::JoinSet::new();
         while let Ok((stream, _)) = listener.accept().await {
+            while connections.try_join_next().is_some() {}
             let (dispatch, events, settings) = (dispatch.clone(), events.clone(), settings.clone());
-            tokio::spawn(async move {
+            connections.spawn(async move {
                 if let Err(e) = accept(stream, &dispatch, &events, &settings).await {
                     tracing::warn!("websocket connection: {e}");
                 }
@@ -209,7 +234,7 @@ async fn accept(
 ) -> anyhow::Result<()> {
     if let Some(ui) = &settings.ui {
         if !asks_for_socket(&stream).await? {
-            return Ok(serve_file(stream, *ui).await?);
+            return Ok(serve_file(stream, ui).await?);
         }
     }
     connection(stream, dispatch, events, settings).await
@@ -232,7 +257,7 @@ async fn asks_for_socket(stream: &TcpStream) -> std::io::Result<bool> {
     Ok(false)
 }
 
-async fn serve_file(mut stream: TcpStream, ui: UiFiles) -> std::io::Result<()> {
+async fn serve_file(mut stream: TcpStream, ui: &UiFiles) -> std::io::Result<()> {
     let mut head = Vec::new();
     let mut chunk = [0; 4096];
     while !head.windows(4).any(|w| w == b"\r\n\r\n") {
@@ -268,7 +293,7 @@ async fn serve_file(mut stream: TcpStream, ui: UiFiles) -> std::io::Result<()> {
 }
 
 /// A file of the built UI; paths without an extension get `index.html`, as the UI routes itself.
-fn file(ui: UiFiles, path: &str) -> Option<(&'static str, Cow<'static, [u8]>)> {
+fn file(ui: &UiFiles, path: &str) -> Option<(&'static str, Cow<'static, [u8]>)> {
     let relative = path.trim_start_matches('/');
     if relative.split(['/', '\\']).any(|part| part == "..") {
         return None;

@@ -6,8 +6,6 @@ license.workspace = true
 
 [dependencies]
 worki-app = { path = "../worki-app" }
-worki-core = { path = "../worki-core" }
-worki-isolation = { path = "../worki-isolation" }
 anyhow.workspace = true
 tokio = { workspace = true, features = ["signal"] }
 tracing.workspace = true

@@ -17,6 +17,7 @@ worki-isolation = { path = "../crates/worki-isolation" }
 worki-macros = { path = "../crates/worki-macros" }
 worki-app = { path = "../crates/worki-app" }
 base64 = "0.23"
+anyhow.workspace = true
 uuid.workspace = true
 tauri = { version = "2", features = ["macos-private-api"] }
 tauri-plugin-dialog = "2"

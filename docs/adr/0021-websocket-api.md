@@ -131,6 +131,11 @@ Branch `websocket-api-spike`: `crates/worki-app/src/ws.rs` and `ui/src/lib/trans
 - In a browser, `ask`/`message` use `confirm`/`alert`, links open a tab, the folder picker is a
   path prompt, and file pickers, Reveal, badge, theme, notifications and updates do nothing.
 - Both shells lock `<data dir>/backend.lock`; the second one refuses to start.
+- **Browser access in the desktop app** (Settings › General, off by default, stored as
+  `browserAccess`): a second listener on `127.0.0.1:7340`, the same address and token file as
+  `worki-server`, serves the UI from Tauri's assets. It answers only `worki-app`'s commands, so a
+  browser never opens dialogs or apps on the Mac, and it shares the window's live sessions.
+  Turning it off drops the listener and its connections.
 - The server runs `stop_everything` on SIGTERM and Ctrl-C.
 - Checked in a browser: add a repo, terminal input and output, a shell session's start and exit,
   token and origin refusal, MIME types, `..` refusal, the lock. Not checked: Linux, TLS behind a

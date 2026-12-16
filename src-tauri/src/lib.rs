@@ -1,3 +1,4 @@
+mod browser;
 #[cfg_attr(target_os = "macos", path = "dictation.rs")]
 #[cfg_attr(target_os = "linux", path = "dictation_unsupported.rs")]
 #[cfg_attr(windows, path = "dictation_unsupported.rs")]
@@ -131,6 +132,7 @@ pub fn run() {
         .manage(core.clone())
         .manage(core.state::<worki_app::AppState>().projects.clone())
         .manage(native::PendingUpdate::default())
+        .manage(browser::BrowserAccess::default())
         .plugin(
             tauri::plugin::Builder::<tauri::Wry>::new("worki-ws")
                 .js_init_script(ws.init_script().expect("reading the websocket port"))
@@ -163,6 +165,7 @@ pub fn run() {
                 }
             });
             tauri::async_runtime::spawn(ws.serve(dispatch, events));
+            browser::restore(app.handle());
 
             if let Some(window) = app.get_webview_window("main") {
                 fit_to_screen(&window);
@@ -226,6 +229,8 @@ fn quit(app: &AppHandle) {
 }
 
 worki_macros::commands![
+    browser::browser_access,
+    browser::set_browser_access,
     openers::opener_settings,
     openers::save_opener_settings,
     openers::opener_app_from_path,
