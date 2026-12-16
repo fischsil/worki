@@ -28,13 +28,16 @@ pub fn link(app: &AppHandle) -> Option<String> {
     browser_access(app.state())
 }
 
-/// Turns browser access on or off and remembers it; gives the sign-in link while it's on.
+/// Turns browser access on or off and remembers it; gives the sign-in link while it's on. The
+/// tray and the UI get the state it ended in, also when switching failed.
 pub fn set(app: &AppHandle, on: bool) -> anyhow::Result<Option<String>> {
-    switch(app, on)?;
     let core = app.state::<worki_app::App>();
-    core.state::<AppState>().projects.set_browser_access(on)?;
-    crate::tray::browser_access_changed(app, on);
-    Ok(link(app))
+    let switched = switch(app, on)
+        .and_then(|()| Ok(core.state::<AppState>().projects.set_browser_access(on)?));
+    let link = link(app);
+    crate::tray::browser_access_changed(app, link.is_some());
+    core.emit("browser-access-changed", &link);
+    switched.map(|()| link)
 }
 
 /// Starts browser access at launch when it was left on.

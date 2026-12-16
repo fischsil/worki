@@ -771,6 +771,7 @@ function handle(cmd: string, args: Record<string, any>): unknown {
       return browserLink;
     case "set_browser_access":
       browserLink = args.on ? "http://127.0.0.1:7340/#token=demo" : null;
+      mockEmit("browser-access-changed", browserLink);
       return browserLink;
     case "default_claude_settings":
       return DEFAULT_CLAUDE_SETTINGS;

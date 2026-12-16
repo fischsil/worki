@@ -3,6 +3,7 @@ import { Check, Copy } from "lucide-react";
 import { useState } from "react";
 
 import { api, errorMessage } from "../lib/api";
+import { useTauriEvent } from "../lib/events";
 import { keys } from "../lib/queries";
 import { useCopy } from "../lib/useCopy";
 import { Button, Checkbox, ErrorText, Group } from "./ui";
@@ -13,11 +14,12 @@ export function BrowserAccess() {
   const { data: link = null } = useQuery({ queryKey: keys.browserAccess, queryFn: api.browserAccess });
   const [error, setError] = useState<string | null>(null);
   const { copied, copy } = useCopy();
+  useTauriEvent("browser-access-changed", (next) => qc.setQueryData(keys.browserAccess, next));
 
   async function set(on: boolean) {
     setError(null);
     try {
-      qc.setQueryData(keys.browserAccess, await api.setBrowserAccess(on));
+      await api.setBrowserAccess(on);
     } catch (e) {
       setError(errorMessage(e));
     }

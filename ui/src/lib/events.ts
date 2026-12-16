@@ -20,6 +20,8 @@ export interface AppEvents {
   "agent-signed-in": { worktreePath: string };
   /** A job run started, changed status or ended. */
   "jobs-changed": null;
+  /** The browser sign-in link while browser access is on, else null. */
+  "browser-access-changed": string | null;
   /** Files dragged over or dropped on the window; `position` in physical pixels. */
   "drag-drop": { type: "enter" | "over" | "drop" | "leave"; paths: string[]; position: { x: number; y: number } | null };
 }

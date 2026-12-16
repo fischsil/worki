@@ -200,19 +200,15 @@ pub fn run() {
             ..
         } if label == "main" && !STOPPED.load(Ordering::SeqCst) => {
             api.prevent_close();
-            match app.get_webview_window("main") {
-                Some(window)
-                    if tray::HIDE_ON_CLOSE
-                        && app.try_state::<tray::Tray>().is_some()
-                        && !QUITTING.load(Ordering::SeqCst) =>
-                {
+            match app.get_webview_window(&label) {
+                Some(window) if tray::keeps_running(app) && !QUITTING.load(Ordering::SeqCst) => {
                     window.hide().ok();
                 }
                 _ => quit(app),
             }
         }
         #[cfg(target_os = "macos")]
-        RunEvent::Reopen { .. } => tray::show_window(app),
+        RunEvent::Reopen { .. } => show_window(app),
         RunEvent::WindowEvent {
             event: WindowEvent::DragDrop(drop),
             ..
@@ -225,6 +221,14 @@ pub fn run() {
     });
 }
 
+pub(crate) fn show_window(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        window.show().ok();
+        window.unminimize().ok();
+        window.set_focus().ok();
+    }
+}
+
 static QUITTING: AtomicBool = AtomicBool::new(false);
 static STOPPED: AtomicBool = AtomicBool::new(false);
 
@@ -234,7 +238,7 @@ pub(crate) fn quit(app: &AppHandle) {
     if QUITTING.swap(true, Ordering::SeqCst) {
         return;
     }
-    tray::show_window(app);
+    show_window(app);
     app.state::<worki_app::App>().emit("app-quitting", ());
     let app = app.clone();
     std::thread::spawn(move || {
