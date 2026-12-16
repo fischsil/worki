@@ -122,8 +122,9 @@ Branch `websocket-api-spike`: `crates/worki-app/src/ws.rs` and `ui/src/lib/trans
   sync commands run on the main thread. It hands worki-app's tokio runtime to Tauri.
 - `worki-macros` emits only `crate::rpc::{Ctx, Conn, Reply, Stream, run_sync, prelude}`; each
   crate defines them.
-- `worki-server [--listen 127.0.0.1:7340] [--ui ui/dist]` serves the built UI and `/ws` on one
-  port. The socket accepts only same-origin pages (`Origin` = scheme + `Host`). The token stays in
+- `worki-server [--listen 127.0.0.1:7340]` serves the built UI and `/ws` on one port. Release
+  builds embed `ui/dist` (`rust-embed`), so run `pnpm build` first; debug builds read it from
+  disk. The socket accepts only same-origin pages (`Origin` = scheme + `Host`). The token stays in
   `<data dir>/server-token` (0600); the server prints `http://…/#token=…`. The UI keeps the token
   in `localStorage` and removes it from the URL. A wrong token closes with code 4401, and the UI
   shows a message instead of reloading.

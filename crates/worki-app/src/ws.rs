@@ -1,6 +1,7 @@
+use std::borrow::Cow;
 use std::future::Future;
 use std::marker::PhantomData;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::pin::Pin;
 use std::sync::Arc;
 
@@ -129,8 +130,11 @@ struct Settings {
     token: String,
     commands: Vec<&'static str>,
     origins: Origins,
-    ui: Option<PathBuf>,
+    ui: Option<UiFiles>,
 }
+
+/// A file of the built UI by its path, such as `assets/index.js`.
+pub type UiFiles = fn(&str) -> Option<Cow<'static, [u8]>>;
 
 pub struct Server {
     listener: std::net::TcpListener,
@@ -162,9 +166,9 @@ impl Server {
         })
     }
 
-    /// Also serves the built UI from `dir` to plain HTTP requests.
-    pub fn serving(mut self, dir: PathBuf) -> Self {
-        self.settings.ui = Some(dir);
+    /// Also serves the built UI to plain HTTP requests.
+    pub fn serving(mut self, files: UiFiles) -> Self {
+        self.settings.ui = Some(files);
         self
     }
 
@@ -205,7 +209,7 @@ async fn accept(
 ) -> anyhow::Result<()> {
     if let Some(ui) = &settings.ui {
         if !asks_for_socket(&stream).await? {
-            return Ok(serve_file(stream, ui).await?);
+            return Ok(serve_file(stream, *ui).await?);
         }
     }
     connection(stream, dispatch, events, settings).await
@@ -228,7 +232,7 @@ async fn asks_for_socket(stream: &TcpStream) -> std::io::Result<bool> {
     Ok(false)
 }
 
-async fn serve_file(mut stream: TcpStream, ui: &Path) -> std::io::Result<()> {
+async fn serve_file(mut stream: TcpStream, ui: UiFiles) -> std::io::Result<()> {
     let mut head = Vec::new();
     let mut chunk = [0; 4096];
     while !head.windows(4).any(|w| w == b"\r\n\r\n") {
@@ -241,9 +245,13 @@ async fn serve_file(mut stream: TcpStream, ui: &Path) -> std::io::Result<()> {
     let head = String::from_utf8_lossy(&head);
     let path = head.split(' ').nth(1).unwrap_or("/");
     let path = path.split(['?', '#']).next().unwrap_or_default();
-    let (status, mime, body) = match file(ui, path).await {
+    let (status, mime, body) = match file(ui, path) {
         Some((mime, body)) => ("200 OK", mime, body),
-        None => ("404 Not Found", "text/plain", b"Not found".to_vec()),
+        None => (
+            "404 Not Found",
+            "text/plain",
+            Cow::Borrowed(&b"Not found"[..]),
+        ),
     };
     let cache = if path.starts_with("/assets/") {
         "max-age=31536000, immutable"
@@ -260,17 +268,17 @@ async fn serve_file(mut stream: TcpStream, ui: &Path) -> std::io::Result<()> {
 }
 
 /// A file of the built UI; paths without an extension get `index.html`, as the UI routes itself.
-async fn file(ui: &Path, path: &str) -> Option<(&'static str, Vec<u8>)> {
+fn file(ui: UiFiles, path: &str) -> Option<(&'static str, Cow<'static, [u8]>)> {
     let relative = path.trim_start_matches('/');
     if relative.split(['/', '\\']).any(|part| part == "..") {
         return None;
     }
-    let mut file = ui.join(relative);
-    if relative.is_empty() || (file.extension().is_none() && !file.is_file()) {
-        file = ui.join("index.html");
-    }
-    let body = tokio::fs::read(&file).await.ok()?;
-    let mime = match file
+    let (name, body) = match ui(relative) {
+        Some(body) if !relative.is_empty() => (relative, body),
+        _ if Path::new(relative).extension().is_none() => ("index.html", ui("index.html")?),
+        _ => return None,
+    };
+    let mime = match Path::new(name)
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or_default()

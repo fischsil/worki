@@ -1,28 +1,35 @@
 //! worki without a window: serves the UI and its WebSocket to a browser (ADR 0021).
 
-use std::path::PathBuf;
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use anyhow::Context;
 use worki_app::ws::{self, Dispatch, Origins};
 
-const USAGE: &str = "usage: worki-server [--listen 127.0.0.1:7340] [--ui <built UI folder>]";
+const USAGE: &str = "usage: worki-server [--listen 127.0.0.1:7340]";
+
+/// The built UI: inside the binary in release builds, read from `ui/dist` in debug builds.
+#[derive(rust_embed::Embed)]
+#[folder = "../../ui/dist"]
+#[allow_missing = true]
+struct Ui;
+
+fn ui_file(path: &str) -> Option<Cow<'static, [u8]>> {
+    Ui::get(path).map(|file| file.data)
+}
 
 fn main() -> anyhow::Result<()> {
     let mut listen = "127.0.0.1:7340".to_owned();
-    let mut ui = PathBuf::from("ui/dist");
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
             "--listen" => listen = args.next().context(USAGE)?,
-            "--ui" => ui = args.next().context(USAGE)?.into(),
             _ => anyhow::bail!("{USAGE}"),
         }
     }
     anyhow::ensure!(
-        ui.join("index.html").is_file(),
-        "no built UI in {}; run `pnpm build` or pass --ui",
-        ui.display()
+        Ui::get("index.html").is_some(),
+        "built without the UI: run `pnpm build`, then build worki-server again"
     );
 
     let _log = worki_app::logging::init(&worki_app::logging::log_dir())?;
@@ -36,7 +43,7 @@ fn main() -> anyhow::Result<()> {
         worki_app::COMMANDS.to_vec(),
     )
     .with_context(|| format!("listening on {listen}"))?
-    .serving(ui);
+    .serving(ui_file);
 
     worki_app::runtime::block_on(async {
         let app = worki_app::start()?;
