@@ -6,7 +6,7 @@ use worki_core::openers;
 use worki_isolation::ssh::{shell_quote, SshTarget};
 
 use super::{data_url, ssh_args, RemoteEditor};
-use crate::{err, CmdResult};
+use worki_app::{err, CmdResult};
 
 pub fn open_local(app: &Path, target: &Path, file: Option<&Path>) -> CmdResult<()> {
     let cli = file.and_then(|_| editor_cli(app));

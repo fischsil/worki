@@ -6,7 +6,7 @@ use syn::{parse_macro_input, FnArg, Ident, ItemFn, Pat, Path, ReturnType, Token,
 
 /// Adds `__ws_<name>`, which runs the function for a WebSocket call: `State`, `AppHandle` and
 /// `Stream` parameters come from the app and the connection, the rest from the camelCase args.
-/// Sync functions run on the main thread, as Tauri ran them.
+/// Sync functions go to `crate::rpc::run_sync`, in the order their calls arrived.
 #[proc_macro_attribute]
 pub fn command(_attr: TokenStream, item: TokenStream) -> TokenStream {
     let function = parse_macro_input!(item as ItemFn);
@@ -40,9 +40,9 @@ fn expand(function: &ItemFn) -> syn::Result<proc_macro2::TokenStream> {
         let key = camel_case(&param.to_string());
         let value = match last_segment(ty).as_deref() {
             Some("State") => quote!(__app.state()),
-            Some("AppHandle") => quote!(__app.clone()),
+            Some("AppHandle" | "App") => quote!(__app.clone()),
             Some("Stream") => {
-                quote!(crate::ws::Stream::from_arg(&__conn, __args.get_mut(#key).map(::serde_json::Value::take))?)
+                quote!(crate::rpc::Stream::from_arg(&__conn, __args.get_mut(#key).map(::serde_json::Value::take))?)
             }
             _ => quote!(::serde_json::from_value(
                 __args.get_mut(#key).map(::serde_json::Value::take).unwrap_or_default()
@@ -78,17 +78,18 @@ fn expand(function: &ItemFn) -> syn::Result<proc_macro2::TokenStream> {
     let wrapped = if sig.asyncness.is_some() {
         quote!(Box::pin(async move { let __app = &__app; #body }))
     } else {
-        quote!(crate::rpc::on_main_thread(&__app, move |__app| #body))
+        quote!(crate::rpc::run_sync(&__app, move |__app| #body))
     };
     Ok(quote! {
         #[doc(hidden)]
         #[allow(unused_variables)]
         #vis fn #call(
-            __app: ::tauri::AppHandle,
-            __conn: crate::ws::Conn,
+            __app: crate::rpc::Ctx,
+            __conn: crate::rpc::Conn,
             __args: ::serde_json::Value,
-        ) -> crate::ws::Reply {
-            use ::tauri::Manager as _;
+        ) -> crate::rpc::Reply {
+            #[allow(unused_imports)]
+            use crate::rpc::prelude::*;
             #wrapped
         }
     })
@@ -111,11 +112,11 @@ pub fn commands(input: TokenStream) -> TokenStream {
         pub const COMMANDS: &[&str] = &[#(#names),*];
 
         pub fn dispatch(
-            app: ::tauri::AppHandle,
-            conn: crate::ws::Conn,
+            app: crate::rpc::Ctx,
+            conn: crate::rpc::Conn,
             cmd: &str,
             args: ::serde_json::Value,
-        ) -> crate::ws::Reply {
+        ) -> crate::rpc::Reply {
             match cmd {
                 #(#names => #calls(app, conn, args),)*
                 _ => {

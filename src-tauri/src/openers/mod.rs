@@ -2,22 +2,28 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
+use std::sync::Arc;
+
 use tauri::State;
 use worki_core::openers::{self, OpenerApp, OpenerSettings};
 use worki_core::Host;
+use worki_core::ProjectService;
 use worki_isolation::ensure_relative;
 use worki_isolation::ssh::{shell_quote, SshTarget};
 
-use crate::{err, AppState, CmdResult};
+use worki_app::{err, CmdResult};
 
 #[worki_macros::command]
-pub fn opener_settings(state: State<'_, AppState>) -> CmdResult<OpenerSettings> {
-    state.projects.opener_settings().map_err(err)
+pub fn opener_settings(projects: State<'_, Arc<ProjectService>>) -> CmdResult<OpenerSettings> {
+    projects.opener_settings().map_err(err)
 }
 
 #[worki_macros::command]
-pub fn save_opener_settings(state: State<'_, AppState>, settings: OpenerSettings) -> CmdResult<()> {
-    state.projects.save_opener_settings(&settings).map_err(err)
+pub fn save_opener_settings(
+    projects: State<'_, Arc<ProjectService>>,
+    settings: OpenerSettings,
+) -> CmdResult<()> {
+    projects.save_opener_settings(&settings).map_err(err)
 }
 
 /// An entry for an app the user picked: a `.app` bundle on macOS, a `.desktop` file elsewhere.
@@ -34,13 +40,13 @@ pub fn opener_app_from_path(path: PathBuf) -> CmdResult<OpenerApp> {
 /// the app's own SSH support.
 #[worki_macros::command]
 pub async fn open_in_app(
-    state: State<'_, AppState>,
+    projects: State<'_, Arc<ProjectService>>,
     app: PathBuf,
     target: PathBuf,
     file: Option<PathBuf>,
 ) -> CmdResult<()> {
-    let projects = state.projects.clone();
-    crate::spawn_traced(move || {
+    let projects = projects.inner().clone();
+    worki_app::spawn_traced(move || {
         let host = projects.host_for_path(&target).map_err(err)?;
         open_target(&app, &host, &target, file.as_deref())
     })
@@ -140,7 +146,7 @@ pub async fn app_icon(app: PathBuf) -> Option<String> {
     if let Some(cached) = ICONS.lock().ok()?.get(&app) {
         return cached.clone();
     }
-    let icon = crate::spawn_traced({
+    let icon = worki_app::spawn_traced({
         let app = app.clone();
         move || platform::render_icon(&app)
     })

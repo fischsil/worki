@@ -1,5 +1,5 @@
 use crate::ws::Stream;
-use tauri::State;
+use crate::State;
 use worki_core::service::ProjectService;
 use worki_core::{secrets, Isolation, IsolationSettings, LogLine};
 use worki_isolation::{Check, Fix, Workspace};

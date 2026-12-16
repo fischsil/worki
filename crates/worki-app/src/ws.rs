@@ -100,10 +100,13 @@ impl<T: Serialize> Stream<T> {
 #[derive(Clone)]
 pub struct Events(broadcast::Sender<Utf8Bytes>);
 
-impl Events {
-    pub fn new() -> Self {
+impl Default for Events {
+    fn default() -> Self {
         Self(broadcast::channel(QUEUE).0)
     }
+}
+
+impl Events {
 
     pub fn emit(&self, event: &str, payload: impl Serialize) {
         let frame = json!({ "event": event, "payload": payload }).to_string();
@@ -253,7 +256,7 @@ mod tests {
             .unwrap()
             .to_owned();
         let token = server.token.clone();
-        let events = Events::new();
+        let events = Events::default();
         let dispatch: Dispatch = Arc::new(|conn, cmd, args| {
             let cmd = cmd.to_owned();
             Box::pin(async move {

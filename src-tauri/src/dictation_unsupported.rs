@@ -1,7 +1,7 @@
-use crate::ws::Stream;
+use crate::rpc::Stream;
 use serde::Serialize;
 
-use crate::CmdResult;
+use worki_app::CmdResult;
 
 const UNSUPPORTED: &str = "Dictation is only available on macOS.";
 

@@ -10,8 +10,8 @@ use tauri_plugin_notification::NotificationExt;
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::{Update, UpdaterExt};
 
-use crate::ws::Stream;
-use crate::{err, spawn_traced, CmdResult};
+use crate::rpc::Stream;
+use worki_app::{err, spawn_traced, CmdResult};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -236,4 +236,14 @@ pub fn drag_drop(app: &AppHandle, event: &tauri::DragDropEvent) {
         "drag-drop",
         serde_json::json!({ "type": kind, "paths": paths, "position": position }),
     );
+}
+
+/// Tells the user why worki can't start, then quits.
+pub fn refuse_start(app: &AppHandle, reason: String) {
+    let app = app.clone();
+    app.dialog()
+        .message(reason)
+        .title("worki is already running")
+        .kind(MessageDialogKind::Error)
+        .show(move |_| app.exit(1));
 }

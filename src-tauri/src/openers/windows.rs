@@ -4,7 +4,7 @@ use worki_core::openers;
 use worki_isolation::ssh::SshTarget;
 
 use super::{spawn, ssh_args, RemoteEditor};
-use crate::CmdResult;
+use worki_app::CmdResult;
 
 /// Windows Terminal starts in the worktree, File Explorer shows it, and editors open it with the
 /// file in it.

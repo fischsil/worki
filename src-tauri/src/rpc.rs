@@ -2,15 +2,20 @@ use serde::Serialize;
 use serde_json::Value;
 use tauri::{AppHandle, Manager};
 
-use crate::ws::{Events, Reply};
+pub use worki_app::ws::{Conn, Reply, Stream};
+pub type Ctx = AppHandle;
+
+pub mod prelude {
+    pub use tauri::Manager as _;
+}
 
 pub fn emit(app: &AppHandle, event: &str, payload: impl Serialize) {
-    app.state::<Events>().emit(event, payload);
+    app.state::<worki_app::App>().emit(event, payload);
 }
 
 /// Where Tauri ran commands that aren't `async`; dictation and the openers rely on it. Queued at
 /// once, so calls run in the order they arrived.
-pub fn on_main_thread<R: tauri::Runtime>(
+pub fn run_sync<R: tauri::Runtime>(
     app: &AppHandle<R>,
     run: impl FnOnce(&AppHandle<R>) -> Result<Value, String> + Send + 'static,
 ) -> Reply {
@@ -38,7 +43,7 @@ mod tests {
         let replies: Vec<Reply> = (0..100)
             .map(|i| {
                 let ran = ran.clone();
-                on_main_thread(app.handle(), move |_| {
+                run_sync(app.handle(), move |_| {
                     ran.lock().unwrap().push(i);
                     Ok(Value::Null)
                 })

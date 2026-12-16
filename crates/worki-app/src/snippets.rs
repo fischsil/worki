@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
 use crate::ws::Stream;
-use tauri::State;
+use crate::State;
 use tokio::sync::Notify;
 use worki_core::LogLine;
 

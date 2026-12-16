@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Manager, State};
+use crate::{App, State};
 use worki_core::jobs::{self, Due, Job, JobOverview, JobRun, JobSpec, Place, RunStatus, Schedule};
 use worki_core::launch::ChatAgent;
 use worki_core::{CreateWorktree, Project, ProjectKind};
@@ -54,8 +54,8 @@ impl From<&str> for RunError {
     }
 }
 
-pub fn start_scheduler(app: AppHandle) {
-    tauri::async_runtime::spawn(async move {
+pub fn start_scheduler(app: App) {
+    crate::runtime::spawn(async move {
         interrupt_runs(&app);
         loop {
             tick(&app).await;
@@ -64,7 +64,7 @@ pub fn start_scheduler(app: AppHandle) {
     });
 }
 
-async fn tick(app: &AppHandle) {
+async fn tick(app: &App) {
     let state = app.state::<AppState>();
     let mut changed = refresh_runs(app, &state);
     close_ended_chats(app, &state);
@@ -92,13 +92,13 @@ async fn tick(app: &AppHandle) {
         Err(e) => tracing::warn!("reading due jobs: {e:#}"),
     }
     if changed {
-        crate::rpc::emit(app, CHANGED, ());
+        app.emit(CHANGED, ());
     }
 }
 
 /// Runs still active from the last time worki ran lost their session when it quit. Each keeps
 /// its session id, so "Open session" can resume the chat.
-fn interrupt_runs(app: &AppHandle) {
+fn interrupt_runs(app: &App) {
     let state = app.state::<AppState>();
     for run in state.projects.active_job_runs().unwrap_or_default() {
         let message = match run.session_id {
@@ -110,7 +110,7 @@ fn interrupt_runs(app: &AppHandle) {
 }
 
 /// Moves active runs on from what their sessions do now.
-fn refresh_runs(app: &AppHandle, state: &AppState) -> bool {
+fn refresh_runs(app: &App, state: &AppState) -> bool {
     let runs = app.state::<JobRuns>();
     let active = match state.projects.active_job_runs() {
         Ok(active) => active,
@@ -182,7 +182,7 @@ fn refresh_runs(app: &AppHandle, state: &AppState) -> bool {
 
 /// Closes a finished run's chat once it has sat idle for [`KEEP_CHAT`]. A chat the user went on
 /// with after the run is theirs and stays.
-fn close_ended_chats(app: &AppHandle, state: &AppState) {
+fn close_ended_chats(app: &App, state: &AppState) {
     let runs = app.state::<JobRuns>();
     let mut ended = lock(&runs.ended);
     if ended.is_empty() {
@@ -228,7 +228,7 @@ fn save(state: &AppState, run: JobRun) {
     }
 }
 
-fn launch(app: &AppHandle, state: &AppState, job: Job) -> CmdResult<JobRun> {
+fn launch(app: &App, state: &AppState, job: Job) -> CmdResult<JobRun> {
     let projects = &state.projects;
     let active = projects.active_job_runs().map_err(err)?;
     if active.iter().any(|r| r.job_id == job.id) {
@@ -246,7 +246,7 @@ fn launch(app: &AppHandle, state: &AppState, job: Job) -> CmdResult<JobRun> {
     lock(&app.state::<JobRuns>().starting).insert(run.id.clone());
     let app = app.clone();
     let started = run.clone();
-    tauri::async_runtime::spawn(async move {
+    crate::runtime::spawn(async move {
         let state = app.state::<AppState>();
         let result = run_job(&state, &job).await;
         let run = match result {
@@ -269,7 +269,7 @@ fn launch(app: &AppHandle, state: &AppState, job: Job) -> CmdResult<JobRun> {
         };
         save(&state, run.clone());
         lock(&app.state::<JobRuns>().starting).remove(&run.id);
-        crate::rpc::emit(&app, CHANGED, ());
+        app.emit(CHANGED, ());
     });
     Ok(run)
 }

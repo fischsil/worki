@@ -4,7 +4,7 @@
 use std::ptr::NonNull;
 use std::sync::{mpsc, Mutex};
 
-use crate::ws::Stream;
+use crate::rpc::Stream;
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::AnyThread;
@@ -16,7 +16,7 @@ use objc2_speech::{
 };
 use serde::Serialize;
 
-use crate::{blocking, CmdResult};
+use worki_app::{blocking, CmdResult};
 
 #[derive(Clone, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]

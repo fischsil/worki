@@ -5607,7 +5607,6 @@ dependencies = [
  "anyhow",
  "base64 0.23.1",
  "block2",
- "futures-util",
  "objc2",
  "objc2-avf-audio",
  "objc2-foundation",
@@ -5620,6 +5619,27 @@ dependencies = [
  "tauri-plugin-notification",
  "tauri-plugin-opener",
  "tauri-plugin-updater",
+ "tokio",
+ "tracing",
+ "uuid",
+ "window-vibrancy",
+ "worki-app",
+ "worki-core",
+ "worki-isolation",
+ "worki-macros",
+ "worki-pty",
+]
+
+[[package]]
+name = "worki-app"
+version = "0.9.0"
+dependencies = [
+ "anyhow",
+ "base64 0.23.1",
+ "dirs",
+ "futures-util",
+ "serde",
+ "serde_json",
  "tempfile",
  "tokio",
  "tokio-tungstenite",
@@ -5627,7 +5647,6 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "uuid",
- "window-vibrancy",
  "windows-sys 0.101.0",
  "worki-core",
  "worki-isolation",

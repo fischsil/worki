@@ -5,8 +5,8 @@ use std::sync::Mutex;
 use std::time::Duration;
 
 use crate::ws::Stream;
+use crate::State;
 use serde::Serialize;
-use tauri::State;
 use worki_core::{agents, paths, Account, CLAUDE};
 use worki_isolation::{account_launch, agent_login_launch, AccountRun, BuiltInAgent};
 use worki_pty::{Captured, Exit, PtyInput};

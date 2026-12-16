@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
-use tauri::State;
+use crate::State;
 use worki_core::service::{CreatedWorktree, SetupScripts};
 use worki_core::*;
 use worki_isolation::ssh;

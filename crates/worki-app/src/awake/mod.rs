@@ -4,7 +4,7 @@
 use std::collections::HashSet;
 use std::sync::{Mutex, MutexGuard};
 
-use tauri::State;
+use crate::State;
 use worki_pty::{SessionInfo, SessionState};
 
 use crate::{err, AppState, CmdResult};

@@ -3,8 +3,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::ws::Stream;
+use crate::State;
 use serde::Serialize;
-use tauri::{Manager, State};
 use worki_core::agents;
 use worki_core::{secrets, Isolation, LogLine};
 use worki_isolation::{host_which, Backend, BuiltInAgent, LaunchRequest};
@@ -282,10 +282,10 @@ pub async fn sign_in_codex(
                     url,
                     code,
                 };
-                crate::rpc::emit(&app, events::AGENT_SIGN_IN, event);
+                app.emit(events::AGENT_SIGN_IN, event);
             }
         });
-        crate::rpc::emit(&app, events::AGENT_SIGNED_IN, SignInEnded { worktree_path });
+        app.emit(events::AGENT_SIGNED_IN, SignInEnded { worktree_path });
         match code? {
             Exit::Code(0) => Ok(()),
             Exit::Killed => anyhow::bail!("Codex sign-in was cancelled."),

@@ -4,7 +4,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
 use crate::ws::Stream;
-use tauri::{Manager, State};
 use worki_core::launch::{
     acp_mcp_server, chat_history_command, chat_prompt, chat_request, continue_command,
     delete_conversation_command, record_acp_session_command, resumes, session_env, session_request,
@@ -24,7 +23,7 @@ use worki_pty::{ChatSpec, OnConversation, SessionInfo, SessionState, SpawnSpec};
 
 use crate::activity::{track, Log, Scope};
 use crate::delegate::{start_link, McpLinks};
-use crate::{blocking, err, err_chain, AppState, CmdResult};
+use crate::{blocking, err, err_chain, App, AppState, CmdResult, State};
 
 #[worki_macros::command]
 pub fn list_sessions(state: State<'_, AppState>) -> Vec<SessionInfo> {
@@ -298,7 +297,7 @@ fn check_account(state: &AppState, id: &str, check: AccountCheck) {
 }
 
 /// Checks the running sessions that sign in with the account login folder `dir` again.
-pub fn recheck_account(app: &tauri::AppHandle, dir: &Path) {
+pub fn recheck_account(app: &App, dir: &Path) {
     let running: Vec<String> = app
         .state::<AppState>()
         .sessions
@@ -322,9 +321,9 @@ pub fn recheck_account(app: &tauri::AppHandle, dir: &Path) {
     }
 }
 
-fn run_check(app: &tauri::AppHandle, id: &str, check: AccountCheck) {
+fn run_check(app: &App, id: &str, check: AccountCheck) {
     let (app, id) = (app.clone(), id.to_owned());
-    tauri::async_runtime::spawn(async move {
+    crate::runtime::spawn(async move {
         match read_account(&check.isolation, &check.req, check.token_name).await {
             Ok(account) => {
                 app.state::<AppState>()
@@ -475,7 +474,7 @@ async fn ready_agent(
             worktree_path: worktree.to_owned(),
             agent: agent.clone(),
         };
-        crate::rpc::emit(&state.app, events::AGENT_INSTALLED, event);
+        state.app.emit(events::AGENT_INSTALLED, event);
     }
     if isolation.is_container() {
         projects
@@ -688,7 +687,7 @@ async fn prepare_steps(
 /// their conversations.
 #[worki_macros::command]
 pub async fn restore_agent_sessions(
-    app: tauri::AppHandle,
+    app: App,
     state: State<'_, AppState>,
 ) -> CmdResult<RestoreReport> {
     static RESTORED: AtomicBool = AtomicBool::new(false);
@@ -737,7 +736,7 @@ pub async fn restore_agent_sessions(
         }
         let label = format!("{agent} in {place}");
         let app = app.clone();
-        tasks.push(tauri::async_runtime::spawn(async move {
+        tasks.push(crate::runtime::spawn(async move {
             let state = app.state::<AppState>();
             let id = s.id.clone();
             let started = if s.chat {
@@ -1292,7 +1291,7 @@ fn record_acp_session(
             record_acp_session_command(agent, &id, acp_session),
         );
         let (isolation, id) = (isolation.clone(), id.clone());
-        tauri::async_runtime::spawn(async move {
+        crate::runtime::spawn(async move {
             if let Err(e) = run_captured_in(&isolation, req).await {
                 tracing::warn!("recording the chat session of {id}: {e}");
             }
