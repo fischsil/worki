@@ -496,6 +496,13 @@ fn claude_mcp_config() -> String {
 /// Codex refuses MCP tools that need approval when it runs without approvals, so a caller that
 /// never asks has `run_agent` approved up front; the others ask before each run.
 fn codex_mcp_flags(approved: bool) -> String {
+    codex_mcp_settings(approved)
+        .iter()
+        .map(|setting| format!(" -c {}", shell_quote(setting)))
+        .collect()
+}
+
+fn codex_mcp_settings(approved: bool) -> Vec<String> {
     let args = toml::Value::Array(vec!["-c".into(), MCP_SERVER_COMMAND.into()]);
     let mut settings = vec![
         "mcp_servers.worki.command=\"sh\"".to_owned(),
@@ -507,9 +514,6 @@ fn codex_mcp_flags(approved: bool) -> String {
         settings.push("mcp_servers.worki.default_tools_approval_mode=\"approve\"".to_owned());
     }
     settings
-        .iter()
-        .map(|setting| format!(" -c {}", shell_quote(setting)))
-        .collect()
 }
 
 fn codex_never_asks(command: &str) -> bool {
@@ -1064,6 +1068,20 @@ mod tests {
         let setting: toml::Table = toml::from_str(&super::codex_notify_setting()).unwrap();
         let notify = setting["notify"].as_array().unwrap();
         assert_eq!(notify[2].as_str(), Some(super::CODEX_NOTIFY));
+    }
+
+    #[test]
+    fn codex_gets_its_mcp_settings_as_valid_toml() {
+        let settings: toml::Table =
+            toml::from_str(&super::codex_mcp_settings(true).join("\n")).unwrap();
+        let worki = &settings["mcp_servers"]["worki"];
+        assert_eq!(worki["command"].as_str(), Some("sh"));
+        let args = worki["args"].as_array().unwrap();
+        assert_eq!(args[1].as_str(), Some(super::MCP_SERVER_COMMAND));
+        assert_eq!(
+            worki["default_tools_approval_mode"].as_str(),
+            Some("approve")
+        );
     }
 
     #[test]
