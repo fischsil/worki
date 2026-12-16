@@ -101,6 +101,26 @@ pub struct SavedSession {
     pub chat: bool,
 }
 
+/// An agent conversation worki started, and where the agent saved it.
+#[derive(Debug, Clone)]
+pub struct Conversation {
+    pub session_id: String,
+    pub project_id: String,
+    pub worktree: PathBuf,
+    pub profile_id: String,
+}
+
+impl From<SavedSession> for Conversation {
+    fn from(s: SavedSession) -> Self {
+        Self {
+            session_id: s.id,
+            project_id: s.project_id,
+            worktree: s.worktree_path,
+            profile_id: s.profile_id,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ProjectPatch {

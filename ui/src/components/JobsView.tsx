@@ -1,3 +1,4 @@
+import { ask as confirm } from "@tauri-apps/plugin-dialog";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { BellRing, ChevronRight, Clock, MoreHorizontal, Pause, Pencil, Play, Plus, Search, Trash2 } from "lucide-react";
@@ -6,6 +7,7 @@ import { useState } from "react";
 import { api, errorMessage, type JobOverview, type JobRun, type Project, runNeedsUser } from "../lib/api";
 import { placeLabel, scheduleLabel, STATUS_CLASS, STATUS_LABEL, useDismissRun, useOpenRun, whenLabel } from "../lib/jobs";
 import { plural } from "../lib/text";
+import { elapsed, useNow } from "../lib/time";
 import { keys, useAgentSettings, useJobs, useProjects } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { toast } from "../lib/toast";
@@ -140,6 +142,13 @@ function JobRow({
     onError,
   });
   const remove = useMutation({ mutationFn: () => api.deleteJob(job.id), onSuccess: refresh, onError });
+  async function confirmDelete() {
+    const ok = await confirm(
+      `Delete "${job.name}"?\n\nIts runs and the agents' conversations from them are deleted for good. Running runs stop. Worktrees the job made stay.`,
+      { title: "Delete job", kind: "warning", okLabel: "Delete" },
+    );
+    if (ok) remove.mutate();
+  }
 
   return (
     <div className={clsx(open && "bg-hover/40")}>
@@ -158,7 +167,10 @@ function JobRow({
         </span>
         <span className="truncate text-muted">{scheduleLabel(job.schedule)}</span>
         <span className="truncate text-muted">{job.enabled && job.nextRunAt ? whenLabel(job.nextRunAt) : "—"}</span>
-        <span>{last ? <StatusPill run={last} /> : <span className="text-faint">never</span>}</span>
+        <span className="flex min-w-0 flex-col items-start gap-0.5">
+          {last ? <StatusPill run={last} /> : <span className="text-faint">never</span>}
+          {last && <RunDuration run={last} className="text-[11px]" />}
+        </span>
         <span onClick={(e) => e.stopPropagation()}>
           <Switch checked={job.enabled} onChange={() => toggle.mutate()} label={job.enabled ? "Pause job" : "Turn job on"} />
         </span>
@@ -181,7 +193,7 @@ function JobRow({
                 icon: job.enabled ? <Pause size={13} /> : <Play size={13} />,
                 onSelect: () => toggle.mutate(),
               },
-              { label: "Delete job", icon: <Trash2 size={13} />, danger: true, onSelect: () => remove.mutate() },
+              { label: "Delete job", icon: <Trash2 size={13} />, danger: true, onSelect: () => void confirmDelete() },
             ]}
           />
         </span>
@@ -203,6 +215,7 @@ function Runs({ job, onRun }: { job: JobOverview; onRun: () => void }) {
       {runs.map((run) => (
         <RunRow key={run.id} job={job} run={run} />
       ))}
+      {all && allRuns && <p className="text-[11px] text-faint">worki keeps the last 200 runs of the past 90 days.</p>}
       <div className="mt-1 flex gap-2">
         <Button onClick={onRun}>
           <Play size={12} /> Run now
@@ -212,7 +225,7 @@ function Runs({ job, onRun }: { job: JobOverview; onRun: () => void }) {
         </Button>
         {!all && (
           <Button variant="ghost" onClick={() => setAll(true)}>
-            All runs
+            Earlier runs
           </Button>
         )}
       </div>
@@ -224,11 +237,12 @@ function RunRow({ job, run }: { job: JobOverview; run: JobRun }) {
   const openRun = useOpenRun();
   const dismissRun = useDismissRun();
   return (
-    <div className="grid grid-cols-[120px_110px_minmax(0,1fr)_auto] items-center gap-3 py-0.5 text-xs">
+    <div className="grid grid-cols-[120px_110px_64px_minmax(0,1fr)_auto] items-center gap-3 py-0.5 text-xs">
       <span>{whenLabel(run.startedAt)}</span>
       <span>
         <StatusPill run={run} />
       </span>
+      <RunDuration run={run} />
       <span className="truncate text-muted" title={run.message ?? undefined}>
         {run.message ?? ""}
       </span>
@@ -245,6 +259,16 @@ function RunRow({ job, run }: { job: JobOverview; run: JobRun }) {
         )}
       </span>
     </div>
+  );
+}
+
+function RunDuration({ run, className }: { run: JobRun; className?: string }) {
+  const now = useNow(run.finishedAt === null);
+  if (run.status === "skipped") return <span />;
+  return (
+    <span className={clsx("text-muted tabular-nums", className)} title="Duration">
+      {elapsed(run.startedAt * 1000, run.finishedAt === null ? now : run.finishedAt * 1000)}
+    </span>
   );
 }
 

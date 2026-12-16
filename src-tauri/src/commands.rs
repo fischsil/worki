@@ -1,4 +1,5 @@
-use std::path::PathBuf;
+use std::collections::HashSet;
+use std::path::{Path, PathBuf};
 
 use tauri::State;
 use worki_core::service::{CreatedWorktree, SetupScripts};
@@ -6,6 +7,7 @@ use worki_core::*;
 use worki_isolation::ssh;
 
 use crate::activity::{track, Scope};
+use crate::sessions::discard_conversations;
 use crate::{blocking, err, err_chain, AppState, CmdResult};
 
 #[tauri::command]
@@ -604,6 +606,7 @@ pub async fn remove_worktree(
     project_id: String,
     req: RemoveWorktree,
 ) -> CmdResult<()> {
+    let conversations = conversations_in(&state, &project_id, &req.path);
     state.close_sessions(|s| s.worktree_path == req.path);
     let scope = Scope::worktree(&req.path).in_project(&project_id);
     track(
@@ -611,6 +614,8 @@ pub async fn remove_worktree(
         "Remove worktree",
         scope,
         |log| async move {
+            log.step("Deleting the agents' conversations…");
+            discard_conversations(&state, conversations).await;
             log.step("Removing the worktree and its environment…");
             state
                 .projects
@@ -620,6 +625,31 @@ pub async fn remove_worktree(
         },
     )
     .await
+}
+
+/// Every agent conversation worki knows of in `worktree`: open, reopened at start, or a job run's.
+fn conversations_in(state: &AppState, project_id: &str, worktree: &Path) -> Vec<Conversation> {
+    let open = state
+        .sessions
+        .list()
+        .into_iter()
+        .filter(|s| s.worktree_path == worktree)
+        .filter_map(|s| {
+            Some(Conversation {
+                session_id: s.id,
+                project_id: project_id.into(),
+                worktree: s.worktree_path,
+                profile_id: s.profile_id?,
+            })
+        });
+    let known = state
+        .projects
+        .conversations_in(worktree)
+        .unwrap_or_default();
+    let mut seen = HashSet::new();
+    open.chain(known)
+        .filter(|c| seen.insert(c.session_id.clone()))
+        .collect()
 }
 
 #[tauri::command]

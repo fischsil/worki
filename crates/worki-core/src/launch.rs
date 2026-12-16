@@ -239,6 +239,28 @@ pub fn continue_command(
     }
 }
 
+/// Each agent's home folder, quoted for the shell.
+macro_rules! claude_home {
+    () => {
+        "\"${CLAUDE_CONFIG_DIR:-$HOME/.claude}\""
+    };
+}
+macro_rules! codex_home {
+    () => {
+        "\"${CODEX_HOME:-$HOME/.codex}\""
+    };
+}
+macro_rules! antigravity_home {
+    () => {
+        "\"${WORKI_AGY_DIR:-$HOME/.gemini/antigravity-cli}\""
+    };
+}
+macro_rules! grok_home {
+    () => {
+        "\"${GROK_HOME:-$HOME/.grok}\""
+    };
+}
+
 /// Prints the transcript the agent saved for the conversation `session_id` (nothing when it has
 /// none), run where the agent runs so it finds the agent's own files.
 pub fn chat_history_command(agent: ChatAgent, session_id: &str) -> String {
@@ -260,6 +282,53 @@ pub fn chat_history_command(agent: ChatAgent, session_id: &str) -> String {
     }
 }
 
+/// Deletes what the agent saved for the conversation `session_id`, run where the agent runs.
+/// Search indexes the agents keep beside it are left alone.
+pub fn delete_conversation_command(agent: ChatAgent, session_id: &str) -> String {
+    if !is_plain_id(session_id) {
+        return "true".into();
+    }
+    let id = shell_quote(session_id);
+    let pointed = |sessions: &str, delete: &str| {
+        format!(
+            "f={sessions}/{id}; t=\"$(cat \"$f\" 2>/dev/null)\"; \
+             case \"$t\" in ''|*[!A-Za-z0-9-]*) ;; *) {delete} ;; esac; rm -f \"$f\"; true"
+        )
+    };
+    match agent {
+        ChatAgent::Claude => format!(
+            "d={}; rm -rf \"$d\"/projects/*/{id}.jsonl \"$d\"/projects/*/{id} \
+             \"$d\"/file-history/{id} \"$d\"/session-env/{id} \"$d\"/todos/{id}-*; true",
+            claude_home!()
+        ),
+        ChatAgent::Codex => pointed(
+            CODEX_SESSIONS,
+            concat!(
+                "rm -f ",
+                codex_home!(),
+                "/sessions/*/*/*/rollout-*-\"$t\".jsonl"
+            ),
+        ),
+        ChatAgent::Antigravity => pointed(
+            ANTIGRAVITY_SESSIONS,
+            concat!(
+                "d=",
+                antigravity_home!(),
+                "; rm -rf \"$d\"/conversations/\"$t\".db \"$d\"/brain/\"$t\""
+            ),
+        ),
+        ChatAgent::Grok => pointed(
+            GROK_SESSIONS,
+            concat!("rm -rf ", grok_home!(), "/sessions/*/\"$t\""),
+        ),
+    }
+}
+
+/// Guards the globs in [`delete_conversation_command`]: an empty or odd id must never widen one.
+fn is_plain_id(id: &str) -> bool {
+    !id.is_empty() && id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+}
+
 /// Records the ACP agent's id for the conversation behind worki chat `session_id`, where it runs:
 /// worki can't choose that id the way it does Claude's (see [`chat_history_command`]).
 pub fn record_acp_session_command(agent: ChatAgent, session_id: &str, acp_session: &str) -> String {
@@ -273,14 +342,13 @@ pub fn record_acp_session_command(agent: ChatAgent, session_id: &str, acp_sessio
 
 /// Where the Codex thread of each worki session is recorded (by worki's chat, or by the
 /// `notify` program in a terminal), named by the worki session id.
-const CODEX_SESSIONS: &str = "\"${CODEX_HOME:-$HOME/.codex}/worki-sessions\"";
+const CODEX_SESSIONS: &str = concat!(codex_home!(), "/worki-sessions");
 
 /// Where the Antigravity conversation of each worki chat is recorded, named by the worki session id.
-const ANTIGRAVITY_SESSIONS: &str =
-    "\"${WORKI_AGY_DIR:-$HOME/.gemini/antigravity-cli}/worki-sessions\"";
+const ANTIGRAVITY_SESSIONS: &str = concat!(antigravity_home!(), "/worki-sessions");
 
 /// Where the Grok conversation of each worki chat is recorded, named by the worki session id.
-const GROK_SESSIONS: &str = "\"${GROK_HOME:-$HOME/.grok}/worki-sessions\"";
+const GROK_SESSIONS: &str = concat!(grok_home!(), "/worki-sessions");
 
 fn acp_sessions(agent: ChatAgent) -> &'static str {
     match agent {
@@ -1061,6 +1129,98 @@ mod tests {
         std::fs::create_dir_all(&project).unwrap();
         std::fs::write(project.join("abc.jsonl"), "{\"type\":\"user\"}\n").unwrap();
         assert_eq!(run(), (true, "{\"type\":\"user\"}\n".into()));
+    }
+
+    /// Seeds conversations "abc" and "keep" as `files` lays them out (`{id}` is worki's session
+    /// id, `{t}` the agent's own), deletes "abc" and returns the files left.
+    fn delete_leaves(agent: ChatAgent, home_env: &str, files: &[&str]) -> Vec<String> {
+        let home = tempfile::tempdir().unwrap();
+        for (id, t) in [("abc", "t-1"), ("keep", "t-2")] {
+            for file in files {
+                let path = home.path().join(file.replace("{id}", id).replace("{t}", t));
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(&path, t).unwrap();
+            }
+        }
+        let out = sh_c(&delete_conversation_command(agent, "abc"))
+            .env("HOME", home.path())
+            .env_remove(home_env)
+            .env_remove("WORKI_AGY_DIR")
+            .output()
+            .unwrap();
+        assert!(out.status.success());
+        let mut left: Vec<String> = walkdir(home.path())
+            .into_iter()
+            .map(|p| p.strip_prefix(home.path()).unwrap().display().to_string())
+            .collect();
+        left.sort();
+        left
+    }
+
+    fn walkdir(dir: &Path) -> Vec<std::path::PathBuf> {
+        std::fs::read_dir(dir)
+            .unwrap()
+            .flatten()
+            .flat_map(|e| match e.path() {
+                p if p.is_dir() => walkdir(&p),
+                p => vec![p],
+            })
+            .collect()
+    }
+
+    #[test]
+    fn deleting_a_conversation_keeps_the_others() {
+        let cases: &[(ChatAgent, &str, &[&str])] = &[
+            (
+                ChatAgent::Claude,
+                "CLAUDE_CONFIG_DIR",
+                &[
+                    ".claude/projects/-w/{id}.jsonl",
+                    ".claude/projects/-w/{id}/subagents/a.jsonl",
+                    ".claude/file-history/{id}/v1",
+                ],
+            ),
+            (
+                ChatAgent::Codex,
+                "CODEX_HOME",
+                &[
+                    ".codex/worki-sessions/{id}",
+                    ".codex/sessions/2026/12/16/rollout-2026-12-16T10-00-00-{t}.jsonl",
+                ],
+            ),
+            (
+                ChatAgent::Antigravity,
+                "WORKI_AGY_DIR",
+                &[
+                    ".gemini/antigravity-cli/worki-sessions/{id}",
+                    ".gemini/antigravity-cli/conversations/{t}.db",
+                    ".gemini/antigravity-cli/brain/{t}/notes.md",
+                ],
+            ),
+            (
+                ChatAgent::Grok,
+                "GROK_HOME",
+                &[
+                    ".grok/worki-sessions/{id}",
+                    ".grok/sessions/%2Fw/{t}/updates.jsonl",
+                ],
+            ),
+        ];
+        for (agent, home_env, files) in cases {
+            let mut kept: Vec<String> = files
+                .iter()
+                .map(|f| f.replace("{id}", "keep").replace("{t}", "t-2"))
+                .collect();
+            kept.sort();
+            assert_eq!(delete_leaves(*agent, home_env, files), kept, "{agent:?}");
+        }
+    }
+
+    #[test]
+    fn deleting_a_conversation_ignores_ids_that_could_widen_a_glob() {
+        for id in ["", "*", "../x", "a b"] {
+            assert_eq!(delete_conversation_command(ChatAgent::Claude, id), "true");
+        }
     }
 
     #[test]

@@ -1,7 +1,7 @@
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter, Manager, State};
 use worki_core::jobs::{self, Due, Job, JobOverview, JobRun, JobSpec, Place, RunStatus, Schedule};
@@ -11,17 +11,26 @@ use worki_pty::chat::ChatSetting;
 use worki_pty::{Activity, SessionState};
 
 use crate::commands::create_worktree_tracked;
-use crate::sessions::start_chat;
+use crate::sessions::{discard_conversations, start_chat};
 use crate::{err, AppState, CmdResult};
 
 const TICK: Duration = Duration::from_secs(10);
 const CHANGED: &str = "jobs-changed";
 const NEVER_STARTED: &str = "worki stopped before the run started";
+/// How long a finished run's chat stays open; "Open session" resumes it later.
+const KEEP_CHAT: Duration = Duration::from_secs(60 * 60);
 
-/// Runs whose session is still being started.
 #[derive(Default)]
 pub struct JobRuns {
+    /// Runs whose session is still being started.
     starting: Mutex<HashSet<String>>,
+    /// Chats of finished runs, by session id.
+    ended: Mutex<HashMap<String, Ended>>,
+}
+
+struct Ended {
+    at: Instant,
+    turns: u32,
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -58,6 +67,7 @@ pub fn start_scheduler(app: AppHandle) {
 async fn tick(app: &AppHandle) {
     let state = app.state::<AppState>();
     let mut changed = refresh_runs(app, &state);
+    close_ended_chats(app, &state);
     match state.projects.take_due_jobs(jobs::now()) {
         Ok(due) => {
             for (job, due) in due {
@@ -122,7 +132,8 @@ fn refresh_runs(app: &AppHandle, state: &AppState) -> bool {
             }
             continue;
         };
-        let (status, message) = match sessions.iter().find(|s| s.id == session_id) {
+        let session = sessions.iter().find(|s| s.id == session_id);
+        let (status, message) = match session {
             None => (RunStatus::Done, Some("The session was closed".into())),
             Some(s) => match (&s.state, s.activity) {
                 (SessionState::Exited { code }, _) if *code != 0 => (
@@ -153,11 +164,45 @@ fn refresh_runs(app: &AppHandle, state: &AppState) -> bool {
                 );
             }
         } else {
+            if let Some(s) = session {
+                lock(&runs.ended).insert(
+                    s.id.clone(),
+                    Ended {
+                        at: Instant::now(),
+                        turns: s.turns_ended,
+                    },
+                );
+            }
             finish(state, run, status, message);
             changed = true;
         }
     }
     changed
+}
+
+/// Closes a finished run's chat once it has sat idle for [`KEEP_CHAT`]. A chat the user went on
+/// with after the run is theirs and stays.
+fn close_ended_chats(app: &AppHandle, state: &AppState) {
+    let runs = app.state::<JobRuns>();
+    let mut ended = lock(&runs.ended);
+    if ended.is_empty() {
+        return;
+    }
+    let sessions = state.sessions.list();
+    ended.retain(|id, ended| {
+        let Some(s) = sessions.iter().find(|s| &s.id == id) else {
+            return false;
+        };
+        if s.turns_ended > ended.turns {
+            return false;
+        }
+        let busy = s.state == SessionState::Running && s.activity != Activity::Idle;
+        if busy || ended.at.elapsed() < KEEP_CHAT {
+            return true;
+        }
+        state.sessions.close(id).ok();
+        false
+    });
 }
 
 /// Ends a run. Its chat stays open, but is no longer reopened when worki starts again.
@@ -376,8 +421,10 @@ pub fn save_job(
 }
 
 #[tauri::command]
-pub fn delete_job(state: State<'_, AppState>, id: String) -> CmdResult<()> {
-    state.projects.delete_job(&id).map_err(err)
+pub async fn delete_job(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    let conversations = state.projects.delete_job(&id).map_err(err)?;
+    discard_conversations(&state, conversations).await;
+    Ok(())
 }
 
 #[tauri::command]

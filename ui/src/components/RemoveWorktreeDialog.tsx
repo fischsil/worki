@@ -71,6 +71,7 @@ function RemoveWorktreeForm({
         <span className="font-semibold">{project.name}</span>?
         <span className="selectable mt-1 block font-mono text-xs text-muted">{worktree.path}</span>
       </p>
+      <p className="text-xs text-muted">The agents' conversations that worki knows in it are deleted too.</p>
       {dirty > 0 && (
         <WarnText>
           This worktree has {dirty} uncommitted {dirty === 1 ? "change" : "changes"} that will be lost.

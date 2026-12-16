@@ -994,9 +994,17 @@ impl ProjectService {
 
     /// Forgets the sessions saved for `worktree`, so a new worktree at the same path starts fresh.
     pub fn forget_sessions_in(&self, worktree: &Path) -> Result<()> {
+        self.forget_saved(|s| s.worktree_path == worktree)
+    }
+
+    pub fn forget_sessions(&self, ids: &[&str]) -> Result<()> {
+        self.forget_saved(|s| ids.contains(&s.id.as_str()))
+    }
+
+    fn forget_saved(&self, forget: impl Fn(&SavedSession) -> bool) -> Result<()> {
         let mut saved = self.saved_sessions()?;
         let before = saved.len();
-        saved.retain(|s| s.worktree_path != worktree);
+        saved.retain(|s| !forget(s));
         if saved.len() == before {
             return Ok(());
         }

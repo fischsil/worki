@@ -287,17 +287,18 @@ const heroSteps: [number, object[]][] = [
   [24, bash("h7", "Run the checkout tests with timings", "pnpm vitest run src/checkout --reporter=verbose", null)],
 ];
 
-const chatEvents: object[] = [
-  {
-    type: "options",
-    permissionModes: ["default", "acceptEdits", "plan", "auto"],
-    models: [
+const claudeOptions = {
+  permissionModes: ["default", "acceptEdits", "plan", "auto"],
+  models: [
       { value: "default", model: "claude-opus-5-5", label: "Default (recommended)", description: "Opus 5.5", effortLevels: ["low", "medium", "high", "xhigh", "max"] },
       { value: "opus", model: "claude-opus-5-5", label: "Opus 5.5", description: "For complex work", effortLevels: ["low", "medium", "high", "xhigh", "max"] },
       { value: "sonnet", model: "claude-sonnet-5-5", label: "Sonnet 5.5", description: "Fast everyday coding", effortLevels: ["low", "medium", "high", "xhigh", "max"] },
       { value: "haiku", model: "claude-haiku-5-5", label: "Haiku 5.5", description: "Fastest", effortLevels: ["low", "medium", "high"] },
-    ],
-  },
+  ],
+};
+
+const chatEvents: object[] = [
+  { type: "options", ...claudeOptions },
   {
     type: "commands",
     commands: [
@@ -1151,6 +1152,7 @@ const ui = {
   reopenSessions: true,
   agentView: "chat",
   activeSession: { [checkout]: scene === "chat" || scene === "hero" || scene === "agents" ? "s5" : "s1" },
+  agentOptions: { claude: claudeOptions },
 };
 localStorage.setItem("worki-ui", JSON.stringify({ state: ui, version: 0 }));
 localStorage.removeItem("worki-review");

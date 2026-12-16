@@ -1,7 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ChevronRight, Clock } from "lucide-react";
-import { useState } from "react";
+import { Check, ChevronRight, Clock } from "lucide-react";
+import { type KeyboardEvent, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 import {
   api,
@@ -204,8 +205,8 @@ export function JobDialog({
             </option>
           ))}
         </select>{" "}
-        <ChipInput value={model} onChange={setModel} placeholder="default model" label="Model" list={models.map((m) => m.value)} />{" "}
-        <ChipInput value={effort} onChange={setEffort} placeholder="default effort" label="Effort" list={effortLevels} />
+        <ChipInput value={model} onChange={setModel} placeholder="default model" label="Model" options={models} />{" "}
+        <ChipInput value={effort} onChange={setEffort} placeholder="default effort" label="Effort" options={effortLevels} />
         {" works in "}
         <select className={chip} value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project">
           {projects.map((p) => (
@@ -261,7 +262,7 @@ export function JobDialog({
               onChange={setPermissionMode}
               placeholder="default"
               label="Permission mode"
-              list={options?.permissionModes ?? []}
+              options={options?.permissionModes ?? []}
               className={clsx(fieldClass, "h-8 w-full")}
             />
           </Field>
@@ -294,39 +295,99 @@ function BaseField({ project, base, onChange }: { project: Project; base: string
   );
 }
 
+type Suggestion = { value: string; label?: string };
+
 /** Free text with suggestions: models and effort levels are known only from an agent's last chat. */
 function ChipInput({
   value,
   onChange,
   placeholder,
   label,
-  list,
-  className = clsx(chip, "w-32 placeholder:text-accent/60"),
+  options,
+  className,
 }: {
   value: string;
   onChange: (v: string) => void;
   placeholder: string;
   label: string;
-  list: string[];
+  options: (string | Suggestion)[];
   className?: string;
 }) {
-  const id = `job-${label.replace(/\s/g, "-").toLowerCase()}`;
+  const input = useRef<HTMLInputElement>(null);
+  const [at, setAt] = useState<DOMRect | null>(null);
+  const [cursor, setCursor] = useState(0);
+  const query = value.trim().toLowerCase();
+  const all = options.map((o) => (typeof o === "string" ? { value: o } : o));
+  const picked = all.some((o) => o.value === value);
+  const shown = picked || !query ? all : all.filter((o) => `${o.value} ${o.label ?? ""}`.toLowerCase().includes(query));
+  const chars = Math.min(Math.max((value || placeholder).length, 6), 40);
+
+  const pick = (v: string) => {
+    onChange(v);
+    setAt(null);
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
+    if (!at || shown.length === 0) return;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      setCursor((c) => (c + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % shown.length);
+    } else if (e.key === "Enter") {
+      e.preventDefault();
+      pick(shown[Math.min(cursor, shown.length - 1)].value);
+    } else if (e.key === "Escape") {
+      e.stopPropagation();
+      setAt(null);
+    }
+  };
+
   return (
     <>
       <input
-        list={id}
+        ref={input}
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={(e) => {
+          onChange(e.target.value);
+          setCursor(0);
+        }}
+        onFocus={() => setAt(input.current?.getBoundingClientRect() ?? null)}
+        onBlur={() => setAt(null)}
+        onKeyDown={onKeyDown}
         placeholder={placeholder}
         aria-label={label}
         spellCheck={false}
-        className={className}
+        className={className ?? clsx(chip, "placeholder:text-accent/60")}
+        style={className ? undefined : { width: `calc(${chars}ch + 2.5rem)` }}
       />
-      <datalist id={id}>
-        {list.map((v) => (
-          <option key={v} value={v} />
-        ))}
-      </datalist>
+      {at &&
+        shown.length > 0 &&
+        createPortal(
+          <div
+            role="listbox"
+            aria-label={label}
+            className="fixed z-[60] max-h-64 overflow-y-auto rounded-lg border border-line bg-elevated p-1 text-[13px] shadow-xl"
+            style={{ left: at.left, top: at.bottom + 4, minWidth: Math.max(at.width, 260) }}
+          >
+            {shown.map((o, i) => (
+              <button
+                key={o.value}
+                role="option"
+                aria-selected={o.value === value}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => pick(o.value)}
+                onMouseEnter={() => setCursor(i)}
+                className={clsx(
+                  "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left",
+                  i === cursor && "bg-selected",
+                )}
+              >
+                <Check size={13} className={clsx("shrink-0 text-accent", o.value !== value && "invisible")} />
+                <span className="truncate">{o.label ?? o.value}</span>
+                {o.label && o.label !== o.value && <span className="ml-auto pl-3 font-mono text-[11px] text-faint">{o.value}</span>}
+              </button>
+            ))}
+          </div>,
+          document.body,
+        )}
     </>
   );
 }

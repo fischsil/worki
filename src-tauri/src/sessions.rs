@@ -1,4 +1,4 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
@@ -7,7 +7,8 @@ use tauri::ipc::{Channel, InvokeResponseBody};
 use tauri::{Emitter, Manager, State};
 use worki_core::launch::{
     acp_mcp_server, chat_history_command, chat_prompt, chat_request, continue_command,
-    record_acp_session_command, resumes, session_env, session_request, ChatAgent, ClaudeOptions,
+    delete_conversation_command, record_acp_session_command, resumes, session_env, session_request,
+    ChatAgent, ClaudeOptions,
 };
 use worki_core::{
     secrets, AccountSignIn, AgentProfile, AgentSettings, Host, Isolation, JsonObject, Project,
@@ -355,6 +356,17 @@ async fn read_account(
     Ok(account)
 }
 
+fn captured(cwd: impl Into<PathBuf>, command: impl Into<String>) -> LaunchRequest {
+    LaunchRequest {
+        cwd: cwd.into(),
+        command: Some(command.into()),
+        interactive: false,
+        stdin: false,
+        env: Vec::new(),
+        session: None,
+    }
+}
+
 /// Runs `req` in `isolation` and returns what it printed.
 async fn run_captured_in(isolation: &Isolation, req: LaunchRequest) -> CmdResult<String> {
     let isolation = isolation.clone();
@@ -371,14 +383,7 @@ async fn verify_login(
     worktree: &Path,
     account: &str,
 ) -> CmdResult<()> {
-    let req = LaunchRequest {
-        cwd: worktree.to_owned(),
-        command: Some(worki_core::agents::LOGIN_PROFILE_SCRIPT.to_owned()),
-        interactive: false,
-        stdin: false,
-        env: Vec::new(),
-        session: None,
-    };
+    let req = captured(worktree, worki_core::agents::LOGIN_PROFILE_SCRIPT);
     let profile = match run_captured_in(isolation, req).await {
         Ok(out) => serde_json::from_str(out.trim()).unwrap_or_default(),
         Err(e) => {
@@ -1196,14 +1201,10 @@ fn record_acp_session(
     id: String,
 ) -> OnConversation {
     Box::new(move |acp_session| {
-        let req = LaunchRequest {
-            cwd: worktree.clone(),
-            command: Some(record_acp_session_command(agent, &id, acp_session)),
-            interactive: false,
-            stdin: false,
-            env: Vec::new(),
-            session: None,
-        };
+        let req = captured(
+            worktree.clone(),
+            record_acp_session_command(agent, &id, acp_session),
+        );
         let (isolation, id) = (isolation.clone(), id.clone());
         tauri::async_runtime::spawn(async move {
             if let Err(e) = run_captured_in(&isolation, req).await {
@@ -1211,6 +1212,50 @@ fn record_acp_session(
             }
         });
     })
+}
+
+/// Closes and forgets each conversation's session, then deletes what its agent saved, where it
+/// ran: one command per worktree. A conversation whose environment is gone can't be reached
+/// and stays.
+pub(crate) async fn discard_conversations(
+    state: &AppState,
+    conversations: Vec<worki_core::Conversation>,
+) {
+    state.close_sessions(|s| conversations.iter().any(|c| c.session_id == s.id));
+    let ids: Vec<&str> = conversations
+        .iter()
+        .map(|c| c.session_id.as_str())
+        .collect();
+    if let Err(e) = state.projects.forget_sessions(&ids) {
+        tracing::warn!("forgetting deleted conversations: {e:#}");
+    }
+    let Ok(settings) = state.projects.agent_settings() else {
+        return;
+    };
+    let mut by_place: BTreeMap<(&str, &Path), Vec<String>> = BTreeMap::new();
+    for c in &conversations {
+        if let Some(agent) = settings.profile(&c.profile_id).and_then(ChatAgent::of) {
+            by_place
+                .entry((&c.project_id, &c.worktree))
+                .or_default()
+                .push(delete_conversation_command(agent, &c.session_id));
+        }
+    }
+    for ((project_id, worktree), commands) in by_place {
+        let isolation = state
+            .projects
+            .project(project_id)
+            .and_then(|p| state.projects.isolation_for_worktree(&p, worktree));
+        let result = match isolation {
+            Ok(isolation) => run_captured_in(&isolation, captured(worktree, commands.join("; ")))
+                .await
+                .map(drop),
+            Err(e) => Err(format!("{e:#}")),
+        };
+        if let Err(e) = result {
+            tracing::warn!("deleting conversations in {}: {e}", worktree.display());
+        }
+    }
 }
 
 /// The transcript the agent saved for a conversation, read where the agent runs. Empty when
@@ -1221,14 +1266,7 @@ async fn read_transcript(
     agent: ChatAgent,
     id: &str,
 ) -> String {
-    let req = worki_isolation::LaunchRequest {
-        cwd: worktree.into(),
-        command: Some(chat_history_command(agent, id)),
-        interactive: false,
-        stdin: false,
-        env: Vec::new(),
-        session: None,
-    };
+    let req = captured(worktree, chat_history_command(agent, id));
     let isolation = isolation.clone();
     let launch = match blocking(move || isolation.backend().launch(&req)).await {
         Ok(launch) => launch,

@@ -1,9 +1,12 @@
-use std::path::PathBuf;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
 
 use chrono::{Datelike, Duration, Local, NaiveTime, TimeZone};
 use serde::{Deserialize, Serialize};
 
-use crate::{Error, Isolation, ProjectIsolation, ProjectKind, ProjectService, Result};
+use crate::{
+    Conversation, Error, Isolation, ProjectIsolation, ProjectKind, ProjectService, Result,
+};
 
 /// A run due longer ago than this counts as missed while worki was closed.
 const GRACE_SECS: i64 = 5 * 60;
@@ -152,6 +155,15 @@ pub enum Due {
     Run,
     /// Due while worki was closed, and the job doesn't catch up.
     Missed,
+}
+
+fn run_conversation(job: &Job, run: JobRun) -> Option<Conversation> {
+    Some(Conversation {
+        session_id: run.session_id?,
+        project_id: job.project_id.clone(),
+        worktree: run.worktree_path?,
+        profile_id: job.spec.profile_id.clone(),
+    })
 }
 
 pub fn now() -> i64 {
@@ -333,8 +345,34 @@ impl ProjectService {
         Ok(job)
     }
 
-    pub fn delete_job(&self, id: &str) -> Result<()> {
-        self.store.delete_job(id)
+    pub fn delete_job(&self, id: &str) -> Result<Vec<Conversation>> {
+        let job = self.job(id)?;
+        let conversations = self
+            .store
+            .job_runs_with_sessions(id)?
+            .into_iter()
+            .filter_map(|run| run_conversation(&job, run))
+            .collect();
+        self.store.delete_job(id)?;
+        Ok(conversations)
+    }
+
+    /// The conversations saved to reopen at start, or started by a job run, in `worktree`.
+    pub fn conversations_in(&self, worktree: &Path) -> Result<Vec<Conversation>> {
+        let mut conversations: Vec<Conversation> = self
+            .saved_sessions()?
+            .into_iter()
+            .filter(|s| s.worktree_path == worktree)
+            .map(Conversation::from)
+            .collect();
+        let mut jobs = HashMap::new();
+        for run in self.store.job_runs_in(worktree)? {
+            if !jobs.contains_key(&run.job_id) {
+                jobs.insert(run.job_id.clone(), self.job(&run.job_id)?);
+            }
+            conversations.extend(run_conversation(&jobs[&run.job_id], run));
+        }
+        Ok(conversations)
     }
 
     pub fn set_job_enabled(&self, id: &str, enabled: bool) -> Result<Job> {

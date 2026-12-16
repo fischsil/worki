@@ -50,8 +50,22 @@ worktrees, isolation and secrets.
   - `skipped`: see above.
   A run that ends is forgotten from the saved sessions, so worki doesn't reopen every old run at
   start; "Open session" resumes its chat by the session id instead. The next run of the job
-  closes the last run's chat while it is idle, so one idle agent stays per job. Runs still active
-  when worki starts lost their session at quit and are marked failed, keeping the session id.
+  closes the last run's chat while it is idle, so one idle agent stays per job. A finished
+  run's chat also closes once it has been idle for an hour, unless the user went on with it
+  (it finished more turns since); this is kept in memory, which is enough because worki
+  doesn't reopen those chats at start. Runs still active when worki starts lost their session
+  at quit and are marked failed, keeping the session id.
+- **Deleting conversations**: deleting a job closes every chat its runs started, working or
+  not, and deletes what the agent saved for each. Removing a worktree does the same for every
+  session worki knows there: open, reopened at start, or a job run's. worki deletes the agent's
+  files itself, run where the agent ran and before the worktree's environment goes, because
+  only Codex has a CLI to delete one session (`claude purge` takes a whole folder; Antigravity
+  and Grok have none): Claude's `projects/*/<id>.jsonl` and `<id>/`, `file-history/<id>`,
+  `session-env/<id>` and `todos/<id>-*`; Codex's rollout; Antigravity's `conversations/<id>.db`
+  and `brain/<id>`; Grok's `sessions/*/<id>`. Search indexes beside them (Antigravity's
+  summaries, Grok's FTS index) keep a title and preview. Copies on the providers' servers stay.
+  Plain chats worki already forgot are not found. An idle close never deletes, since "Open
+  session" needs the transcript.
 - **UI**: a Jobs entry at the top of the sidebar opens the table of all jobs (latest 5 runs per job,
   plus older runs that still need the user); each project lists its jobs, and their runs'
   worktrees, in a "Jobs" section. Models and effort levels are free text with suggestions the

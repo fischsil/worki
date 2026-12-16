@@ -284,6 +284,20 @@ impl Store {
         )
     }
 
+    pub fn job_runs_with_sessions(&self, job_id: &str) -> Result<Vec<JobRun>> {
+        self.query_runs(
+            &format!("{SELECT_RUN} WHERE job_id = ?1 AND session_id IS NOT NULL"),
+            [job_id],
+        )
+    }
+
+    pub fn job_runs_in(&self, worktree: &Path) -> Result<Vec<JobRun>> {
+        self.query_runs(
+            &format!("{SELECT_RUN} WHERE worktree_path = ?1 AND session_id IS NOT NULL"),
+            [worktree.to_string_lossy()],
+        )
+    }
+
     pub fn last_job_session(&self, job_id: &str) -> Result<Option<String>> {
         Ok(self
             .conn()
