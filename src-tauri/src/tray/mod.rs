@@ -1,3 +1,4 @@
+use tauri::image::Image;
 use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
 use tauri::tray::TrayIconBuilder;
 use tauri::{AppHandle, Manager, Wry};
@@ -52,7 +53,9 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             QUIT => crate::quit(app),
             _ => {}
         });
-    if let Some(icon) = app.default_window_icon() {
+    if let Some(bytes) = platform::TEMPLATE_ICON {
+        tray = tray.icon_templated(Image::from_bytes(bytes)?);
+    } else if let Some(icon) = app.default_window_icon() {
         tray = tray.icon(icon.clone());
     }
     tray.build(app)?;

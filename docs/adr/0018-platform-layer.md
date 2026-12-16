@@ -50,7 +50,8 @@ OS in several ways: `not(target_os = "macos")` meaning Linux, `cfg` blocks insid
     thread that keeps `SetThreadExecutionState` until the `Hold` is dropped.
   - `src-tauri::dictation`: picked by path in `lib.rs`.
   - `src-tauri::tray`: `HIDE_ON_CLOSE`, whether closing the window keeps worki running in the
-    tray. Off on Linux, where some desktops show no tray icon.
+    tray. Off on Linux, where some desktops show no tray icon. `TEMPLATE_ICON`: macOS gets a
+    black template glyph (`icons/tray-template.png`); the others the color app icon.
 - **Isolation availability** is `Isolation::available()`; `validate` refuses what it rejects.
   `PLATFORMS[*].unavailableIsolations` in the UI says the same for the picker.
 - **UI**: `ui/src/lib/platform.ts` has one entry per OS in `PLATFORMS`; components read
