@@ -45,7 +45,7 @@ OS in several ways: `not(target_os = "macos")` meaning Linux, `cfg` blocks insid
   - `worki-isolation::acl`, `mac_user`: User Isolation ([0003](0003-user-isolation.md)). `acl`
     is `cfg(unix)`; `mac_user` is `unavailable.rs` on Windows.
   - `worki-core::openers` and `src-tauri::openers`: "Open in".
-  - `src-tauri::awake`: each OS file gives the `command()` that holds the computer awake;
+  - `worki-app::awake`: each OS file gives the `command()` that holds the computer awake;
     `unix.rs` runs it as a `Hold`, released on drop. `windows.rs` gives its own `hold()`, a
     thread that keeps `SetThreadExecutionState` until the `Hold` is dropped.
   - `src-tauri::dictation`: picked by path in `lib.rs`.

@@ -1,7 +1,8 @@
 # worki
 
 Tauri 2 app for macOS and Linux (Rust + React) that runs coding agents in git worktrees, each in an
-isolated environment. Linux specifics: ADR 0016.
+isolated environment. The backend is `crates/worki-app`; `src-tauri` is the desktop window and
+`crates/worki-server` serves the same UI to a browser (ADR 0021). Linux specifics: ADR 0016.
 
 ## Architecture
 

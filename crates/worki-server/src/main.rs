@@ -71,7 +71,7 @@ fn write_private(path: &std::path::Path, text: &str) -> std::io::Result<()> {
         .write_all(text.as_bytes())
 }
 
-#[cfg(not(unix))]
+#[cfg(windows)]
 fn write_private(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     std::fs::write(path, text)
 }
@@ -86,6 +86,6 @@ async fn stopped() {
             _ = term.recv() => {}
         }
     }
-    #[cfg(not(unix))]
+    #[cfg(windows)]
     tokio::signal::ctrl_c().await.ok();
 }
