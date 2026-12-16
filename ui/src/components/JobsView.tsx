@@ -9,7 +9,7 @@ import { plural } from "../lib/text";
 import { keys, useAgentSettings, useJobs, useProjects } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { toast } from "../lib/toast";
-import { Button, IconButton, Input, Menu, Select } from "./ui";
+import { Button, IconButton, Input, Menu, Select, Switch } from "./ui";
 
 type StatusFilter = "all" | "needsYou" | "active" | "paused";
 
@@ -38,8 +38,8 @@ export function JobsView() {
   const projectCount = new Set(jobs.map((j) => j.projectId)).size;
 
   return (
-    <div className="flex h-full flex-col">
-      <header data-tauri-drag-region className="flex h-13 shrink-0 items-center gap-3 border-b border-line bg-bar px-5">
+    <div className="main-view flex h-full flex-col">
+      <header data-tauri-drag-region className="main-view-header flex h-13 shrink-0 items-center gap-3 border-b border-line bg-bar px-5">
         <Clock size={15} className="text-muted" />
         <h1 className="text-[14px] font-semibold">Jobs</h1>
         <span className="text-xs text-muted">
@@ -49,7 +49,7 @@ export function JobsView() {
           <Plus size={13} /> New job
         </Button>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4 text-[13px]">
+      <div className="pane flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4 text-[13px]">
         {needsYou.length > 0 && <NeedsYou items={needsYou} />}
         <div className="flex flex-wrap items-center gap-2">
           <div className="relative w-56">
@@ -79,8 +79,8 @@ export function JobsView() {
         {isFetched && jobs.length === 0 ? (
           <Empty onCreate={() => openDialog({ kind: "job", jobId: null, projectId: null })} />
         ) : (
-          <div role="table" className="flex flex-col">
-            <div role="row" className={clsx(ROW, "text-[11px] font-medium text-faint")}>
+          <div role="table" className="flex flex-col divide-y divide-line overflow-hidden rounded-lg border border-line">
+            <div role="row" className={clsx(ROW, "bg-panel/60 text-[11px] font-medium text-faint")}>
               <span />
               <span>Job</span>
               <span>Project</span>
@@ -110,7 +110,7 @@ export function JobsView() {
 }
 
 const ROW =
-  "grid grid-cols-[18px_minmax(0,1.6fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_96px_40px_28px] items-center gap-3 border-b border-line px-1 py-2";
+  "grid grid-cols-[18px_minmax(0,1.6fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_96px_40px_28px] items-center gap-3 px-3 py-2";
 
 function JobRow({
   job,
@@ -142,7 +142,7 @@ function JobRow({
   const remove = useMutation({ mutationFn: () => api.deleteJob(job.id), onSuccess: refresh, onError });
 
   return (
-    <div className={clsx(open && "bg-hover/50")}>
+    <div className={clsx(open && "bg-hover/40")}>
       <div role="row" className={clsx(ROW, "cursor-pointer hover:bg-hover")} onClick={onToggle}>
         <ChevronRight size={13} className={clsx("text-faint transition-transform", open && "rotate-90")} />
         <span className={clsx("truncate", job.enabled ? "font-medium" : "text-muted")}>{job.name}</span>
@@ -160,14 +160,7 @@ function JobRow({
         <span className="truncate text-muted">{job.enabled && job.nextRunAt ? whenLabel(job.nextRunAt) : "—"}</span>
         <span>{last ? <StatusPill run={last} /> : <span className="text-faint">never</span>}</span>
         <span onClick={(e) => e.stopPropagation()}>
-          <input
-            type="checkbox"
-            role="switch"
-            aria-label={job.enabled ? "Pause job" : "Turn job on"}
-            className="accent-[var(--accent)]"
-            checked={job.enabled}
-            onChange={() => toggle.mutate()}
-          />
+          <Switch checked={job.enabled} onChange={() => toggle.mutate()} label={job.enabled ? "Pause job" : "Turn job on"} />
         </span>
         <span onClick={(e) => e.stopPropagation()}>
           <Menu
@@ -204,7 +197,7 @@ function Runs({ job, onRun }: { job: JobOverview; onRun: () => void }) {
   const { data: allRuns } = useQuery({ queryKey: keys.jobRuns(job.id), queryFn: () => api.jobRuns(job.id), enabled: all });
   const runs = all && allRuns ? allRuns : job.runs;
   return (
-    <div className="flex flex-col gap-1 border-b border-line py-2 pr-2 pl-8">
+    <div className="mx-3 mb-3 flex flex-col gap-1 rounded-md border border-line bg-panel p-3">
       <p className="mb-1 line-clamp-2 text-xs text-muted">{job.prompt}</p>
       {runs.length === 0 && <p className="text-xs text-faint">No runs yet.</p>}
       {runs.map((run) => (

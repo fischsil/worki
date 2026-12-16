@@ -67,8 +67,8 @@ export function WorktreeView({ project, worktree }: { project: Project; worktree
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
 
   return (
-    <div className="worktree-view flex h-full flex-col">
-      <header data-tauri-drag-region className="worktree-header flex h-13 shrink-0 items-center gap-3.5 border-b border-line bg-bar px-5">
+    <div className="main-view flex h-full flex-col">
+      <header data-tauri-drag-region className="main-view-header flex h-13 shrink-0 items-center gap-3.5 border-b border-line bg-bar px-5">
         {git ? (
           <Hint title={worktree.branch ? `Branch ${worktree.branch}` : "Detached HEAD: no branch checked out"} className="text-muted">
             <GitBranch size={15} />
@@ -115,7 +115,7 @@ export function WorktreeView({ project, worktree }: { project: Project; worktree
         )}
       </header>
 
-      <div className="worktree-panes flex min-h-0 flex-1 overflow-hidden">
+      <div className="main-view-panes flex min-h-0 flex-1 overflow-hidden">
         <section className={clsx("pane min-h-0 min-w-[240px] flex-1 flex-col", expanded ? "hidden" : "flex")}>
           <div className="min-h-0 flex-1">
             <SessionArea project={project} worktree={worktree} />

@@ -303,6 +303,38 @@ export function ListCard({
   );
 }
 
+export function Switch({
+  checked,
+  onChange,
+  label,
+}: {
+  checked: boolean;
+  onChange: (v: boolean) => void;
+  label: string;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      title={label}
+      onClick={() => onChange(!checked)}
+      className={clsx(
+        "relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors",
+        checked ? "bg-accent" : "bg-faint/40",
+      )}
+    >
+      <span
+        className={clsx(
+          "inline-block size-3 rounded-full bg-white shadow transition-transform",
+          checked ? "translate-x-3.5" : "translate-x-0.5",
+        )}
+      />
+    </button>
+  );
+}
+
 export function Checkbox({
   checked,
   onChange,
