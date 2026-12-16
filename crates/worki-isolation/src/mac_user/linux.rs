@@ -22,7 +22,12 @@ const ADMIN_SCRIPT: &str = include_str!("../worki-admin-linux.sh");
 pub(super) fn sandbox(user: &str, cwd: &Path) -> Vec<String> {
     let home = std::env::var_os("HOME").map(PathBuf::from);
     let mut args = vec![BWRAP.to_owned()];
-    args.extend(bwrap_args(cwd, home.as_deref(), &shared(user)));
+    args.extend(bwrap_args(
+        cwd,
+        home.as_deref(),
+        &read_record(&shared_record(user)),
+        &read_record(&folders_record(user)),
+    ));
     args
 }
 
@@ -33,6 +38,7 @@ pub(super) fn revoke_legacy_grants(_user: &str, _ws: &Workspace) -> Result<()> {
 pub(super) fn remove_account(user: &str, _exists: impl Fn() -> bool) -> Result<()> {
     run_admin(&["remove", user], "")?;
     std::fs::remove_file(shared_record(user)).ok();
+    std::fs::remove_file(folders_record(user)).ok();
     Ok(())
 }
 
@@ -91,7 +97,14 @@ fn linked_worktree_of(cwd: &Path) -> Option<(PathBuf, PathBuf, PathBuf)> {
     Some((worktree.to_path_buf(), admin, git_dir))
 }
 
-fn bwrap_args(cwd: &Path, human_home: Option<&Path>, shared: &[PathBuf]) -> Vec<String> {
+/// `folders` are the plain-folder projects granted to the agent. A launch in one binds that
+/// folder, decided from the record rather than from a `.git` the agent could have planted there.
+fn bwrap_args(
+    cwd: &Path,
+    human_home: Option<&Path>,
+    shared: &[PathBuf],
+    folders: &[PathBuf],
+) -> Vec<String> {
     let mut args: Vec<String> = ["--die-with-parent", "--dev-bind", "/", "/"]
         .map(String::from)
         .into();
@@ -106,7 +119,12 @@ fn bwrap_args(cwd: &Path, human_home: Option<&Path>, shared: &[PathBuf]) -> Vec<
         ]);
     };
     let mut read_only = Vec::new();
-    if let Some((worktree, admin, git_dir)) = linked_worktree_of(cwd) {
+    let folder = folders
+        .iter()
+        .find(|f| cwd.starts_with(f) && !human_home.is_some_and(|h| h.starts_with(f)));
+    if let Some(folder) = folder {
+        bind("--bind", folder);
+    } else if let Some((worktree, admin, git_dir)) = linked_worktree_of(cwd) {
         bind("--bind", &git_dir);
         bind("--bind", &worktree);
         read_only.extend([
@@ -132,9 +150,15 @@ fn shared_record(user: &str) -> PathBuf {
         .join(format!("{user}.shared"))
 }
 
-/// Host paths bound read-only into `user`'s launches: installs shared with "Use my installation".
-fn shared(user: &str) -> Vec<PathBuf> {
-    std::fs::read_to_string(shared_record(user))
+/// Plain-folder projects `user` was granted, bound writable into launches in them.
+fn folders_record(user: &str) -> PathBuf {
+    crate::data_dir()
+        .join("user-isolation")
+        .join(format!("{user}.folders"))
+}
+
+fn read_record(record: &Path) -> Vec<PathBuf> {
+    std::fs::read_to_string(record)
         .unwrap_or_default()
         .lines()
         .filter(|l| !l.is_empty())
@@ -142,18 +166,41 @@ fn shared(user: &str) -> Vec<PathBuf> {
         .collect()
 }
 
-pub(super) fn shared_install(user: &str, paths: &[PathBuf]) -> Result<()> {
-    let mut all = shared(user);
+fn write_record(record: &Path, paths: &[PathBuf]) -> Result<()> {
+    std::fs::create_dir_all(record.parent().unwrap_or(Path::new("/")))?;
+    let text: String = paths.iter().map(|p| format!("{}\n", p.display())).collect();
+    std::fs::write(record, text)?;
+    Ok(())
+}
+
+fn add_to_record(record: &Path, paths: &[PathBuf]) -> Result<()> {
+    let mut all = read_record(record);
+    let known = all.len();
     for path in paths {
         if !all.contains(path) {
             all.push(path.clone());
         }
     }
-    let record = shared_record(user);
-    std::fs::create_dir_all(record.parent().unwrap_or(Path::new("/")))?;
-    let text: String = all.iter().map(|p| format!("{}\n", p.display())).collect();
-    std::fs::write(record, text)?;
-    Ok(())
+    if all.len() == known {
+        return Ok(());
+    }
+    write_record(record, &all)
+}
+
+/// Host paths bound read-only into `user`'s launches: installs shared with "Use my installation".
+pub(super) fn shared_install(user: &str, paths: &[PathBuf]) -> Result<()> {
+    add_to_record(&shared_record(user), paths)
+}
+
+pub(super) fn record_folder(user: &str, folder: &Path) -> Result<()> {
+    add_to_record(&folders_record(user), &[folder.to_path_buf()])
+}
+
+pub(super) fn forget_folders_in(user: &str, dir: &Path) -> Result<()> {
+    let record = folders_record(user);
+    let mut all = read_record(&record);
+    all.retain(|f| !f.starts_with(dir));
+    write_record(&record, &all)
 }
 
 #[cfg(test)]
@@ -188,7 +235,7 @@ mod tests {
         let sub = wt.join("src");
         std::fs::create_dir_all(&sub).unwrap();
 
-        let args = bwrap_args(&sub, Some(&home), &[PathBuf::from("/opt/tool")]);
+        let args = bwrap_args(&sub, Some(&home), &[PathBuf::from("/opt/tool")], &[]);
         let s = |p: &Path| p.display().to_string();
         let pos = |a: &[&str]| {
             args.windows(a.len())
@@ -207,6 +254,35 @@ mod tests {
             args[args.len() - 3..],
             ["--chdir".to_owned(), s(&sub), "--".into()]
         );
+    }
+
+    #[test]
+    fn binds_a_plain_folder_back_into_the_hidden_home() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().canonicalize().unwrap();
+        let folder = home.join("notes");
+        std::fs::create_dir_all(&folder).unwrap();
+
+        std::fs::create_dir_all(folder.join("x")).unwrap();
+        std::fs::write(
+            folder.join(".git"),
+            format!("gitdir: {}\n", folder.join("x").display()),
+        )
+        .unwrap();
+        let folders = [folder.clone()];
+
+        let args = bwrap_args(&folder.join("x"), Some(&home), &[], &folders);
+        let s = folder.display().to_string();
+        let binds: Vec<&[String]> = args.windows(3).filter(|w| w[0] == "--bind").collect();
+        assert_eq!(binds, [[String::from("--bind"), s.clone(), s.clone()]]);
+        let tmpfs = args.iter().position(|a| a == "--tmpfs").unwrap();
+        let bound = args.iter().position(|a| a == "--bind").unwrap();
+        assert!(tmpfs < bound);
+
+        let elsewhere = bwrap_args(&home, Some(&home), &[], &folders);
+        assert!(!elsewhere.iter().any(|a| a == "--bind"));
+        let around_home = bwrap_args(&home, Some(&home), &[], &[PathBuf::from("/")]);
+        assert!(!around_home.iter().any(|a| a == "--bind"));
     }
 
     #[test]

@@ -11,7 +11,7 @@ serde.workspace = true
 serde_json.workspace = true
 portable-pty.workspace = true
 uuid.workspace = true
+worki-isolation = { path = "../worki-isolation" }
 
 [dev-dependencies]
 tempfile.workspace = true
-worki-isolation = { path = "../worki-isolation" }

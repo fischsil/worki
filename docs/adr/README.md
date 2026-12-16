@@ -30,5 +30,7 @@ under a "Changed" heading, or add a new ADR and mark the old one superseded.
 | [0016](0016-release-and-ci.md) | Release, versioning and CI | Tag = version in three files; macOS and Linux packages; fmt, clippy `-D warnings`, tests, typecheck |
 | [0017](0017-agents-delegate-through-worki-mcp.md) | Agents delegate through worki's MCP server | Per-session pipes joined by worki's own process; delegates via `prepare` + `Backend::launch`; other projects opt in |
 | [0018](0018-platform-layer.md) | Platform layer | One `platform` module per OS concern, picked by `cfg_attr(path)`; no `not(macos)`; UI reads `PLATFORMS` |
+| [0019](0019-plain-folder-projects.md) | Plain-folder projects | Kind stored at add time; never run git in a folder; every isolation, one workspace |
+| [0020](0020-scheduled-jobs.md) | Scheduled jobs | worki schedules, runs are ordinary chats via `start_chat`; `jobs`/`job_runs` tables; app-only, no daemon |
 
 ADRs marked **work in progress** describe uncommitted code and may still change.

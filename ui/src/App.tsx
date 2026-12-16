@@ -4,6 +4,8 @@ import { type ReactNode, useEffect, useState } from "react";
 
 import { AddRemoteProjectDialog } from "./components/AddRemoteProjectDialog";
 import { CommandPalette } from "./components/CommandPalette";
+import { JobDialog } from "./components/JobDialog";
+import { JobsView } from "./components/JobsView";
 import { NewWorktreeDialog } from "./components/NewWorktreeDialog";
 import { ProjectSettingsDialog } from "./components/ProjectSettingsDialog";
 import { QuittingOverlay } from "./components/QuittingOverlay";
@@ -17,7 +19,7 @@ import { Button } from "./components/ui";
 import { WorktreeView } from "./components/WorktreeView";
 import { WorktreeEnvironmentDialog } from "./components/WorktreeIsolation";
 import { useActivityEvents } from "./lib/activities";
-import { api, errorMessage, isolationLabel, type SessionInfo } from "./lib/api";
+import { api, errorMessage, isGit, isolationLabel, type SessionInfo } from "./lib/api";
 import { notify, useAttention } from "./lib/attention";
 import { keys, useAddProject, useIsolationSettings, useProjects, useWorktrees } from "./lib/queries";
 import { useUi } from "./lib/store";
@@ -30,7 +32,7 @@ import { kbd, modKey, platform } from "./lib/platform";
 
 export function App() {
   const { data: projects = [], isFetched } = useProjects();
-  const { selectedProjectId, selectedWorktreePath, select, dialog, openDialog, closeDialog, rounded } = useUi();
+  const { selectedProjectId, selectedWorktreePath, select, dialog, openDialog, closeDialog, rounded, showJobs } = useUi();
   const project = projects.find((p) => p.id === selectedProjectId) ?? projects[0];
   const { data: worktrees = [] } = useWorktrees(project?.id ?? "");
   const worktree = worktrees.find((w) => w.path === selectedWorktreePath) ?? worktrees[0];
@@ -52,6 +54,7 @@ export function App() {
 
   useFollowSignIns();
   useActivityEvents();
+  useTauriEvent("jobs-changed", () => qc.invalidateQueries({ queryKey: keys.jobs }));
   useTauriEvent("open-settings", () => openDialog({ kind: "settings", tab: "general" }));
 
   useTauriEvent("agent-installed", ({ projectId, worktreePath, agent }) =>
@@ -102,13 +105,13 @@ export function App() {
         useUi.getState().toggleTerminal();
         return;
       }
-      if (modKey(e) && !e.shiftKey && e.key.toLowerCase() === "j") {
+      if (modKey(e) && !e.shiftKey && e.key.toLowerCase() === "j" && (!project || isGit(project))) {
         e.preventDefault();
         useUi.getState().toggleChanges();
         return;
       }
       if (!modKey(e) || !project) return;
-      if (e.shiftKey && e.key.toLowerCase() === "n") {
+      if (e.shiftKey && e.key.toLowerCase() === "n" && isGit(project)) {
         e.preventDefault();
         openDialog({ kind: "newWorktree", projectId: project.id });
       } else if (!e.shiftKey && /^[1-9]$/.test(e.key)) {
@@ -131,7 +134,9 @@ export function App() {
       <div data-tauri-drag-region className="flex min-h-0 flex-1">
         <Sidebar />
         <main className="app-main min-w-0 flex-1 border-l border-line bg-panel">
-          {project && worktree ? (
+          {showJobs ? (
+            <JobsView />
+          ) : project && worktree ? (
             <WorktreeView key={worktree.path} project={project} worktree={worktree} />
           ) : isFetched && projects.length === 0 ? (
             <Welcome />
@@ -152,6 +157,9 @@ export function App() {
         <ProjectSettingsDialog project={dialogProject} onClose={closeDialog} />
       )}
       {dialog?.kind === "addRemoteProject" && <AddRemoteProjectDialog onClose={closeDialog} />}
+      {dialog?.kind === "job" && (
+        <JobDialog jobId={dialog.jobId} projectId={dialog.projectId} onClose={closeDialog} />
+      )}
       {palette && <CommandPalette onClose={() => setPalette(false)} />}
       <Toaster />
       <Tooltips />
@@ -190,10 +198,10 @@ function Welcome() {
             Choose isolation…
           </Button>
         </Step>
-        <Step n={2} title="Add a repository">
+        <Step n={2} title="Add a repository or a folder">
           <div className="flex gap-2">
             <Button variant="primary" onClick={() => addProject.mutate()}>
-              Add repository…
+              Add repository or folder…
             </Button>
             <Button onClick={() => openDialog({ kind: "addRemoteProject" })}>Add remote (SSH)…</Button>
           </div>

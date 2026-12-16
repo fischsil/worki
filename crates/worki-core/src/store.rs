@@ -3,7 +3,8 @@ use std::sync::Mutex;
 
 use rusqlite::{params, Connection, OptionalExtension, Row};
 
-use crate::model::Project;
+use crate::jobs::{Job, JobRun, RunStatus};
+use crate::model::{Project, ProjectKind};
 use crate::{Error, Result};
 
 const MIGRATIONS: &[&str] = &[
@@ -42,10 +43,46 @@ const MIGRATIONS: &[&str] = &[
     DROP TABLE projects;
     ALTER TABLE projects_v2 RENAME TO projects;
 "#,
+    r#"
+    ALTER TABLE projects ADD COLUMN kind TEXT NOT NULL DEFAULT 'git';
+"#,
+    r#"
+    CREATE TABLE jobs (
+        id            TEXT PRIMARY KEY,
+        project_id    TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        spec          TEXT NOT NULL,
+        enabled       INTEGER NOT NULL,
+        next_run_at   INTEGER,
+        worktree_path TEXT,
+        created_at    INTEGER NOT NULL
+    );
+    CREATE TABLE job_runs (
+        id            TEXT PRIMARY KEY,
+        job_id        TEXT NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+        started_at    INTEGER NOT NULL,
+        finished_at   INTEGER,
+        status        TEXT NOT NULL,
+        message       TEXT,
+        session_id    TEXT,
+        worktree_path TEXT,
+        seen          INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX job_runs_by_job ON job_runs (job_id, started_at);
+    CREATE INDEX job_runs_active ON job_runs (status) WHERE status IN ('running', 'waiting');
+"#,
+    r#"
+    ALTER TABLE jobs ADD COLUMN key TEXT NOT NULL DEFAULT '';
+    UPDATE jobs SET key = substr(id, 1, 8);
+    CREATE UNIQUE INDEX jobs_by_key ON jobs (project_id, key);
+"#,
 ];
 
+const SELECT_JOB: &str =
+    "SELECT id, project_id, spec, enabled, next_run_at, worktree_path, created_at, key FROM jobs";
+const SELECT_RUN: &str = "SELECT id, job_id, started_at, finished_at, status, message, session_id, worktree_path, seen FROM job_runs";
+
 const SELECT_PROJECT: &str =
-    "SELECT id, name, repo_path, worktree_root, default_base, run_as, setup_script, remote FROM projects";
+    "SELECT id, name, repo_path, worktree_root, default_base, run_as, setup_script, remote, kind FROM projects";
 
 pub struct Store {
     conn: Mutex<Connection>,
@@ -112,8 +149,8 @@ impl Store {
 
     pub fn insert_project(&self, p: &Project) -> Result<()> {
         self.conn().execute(
-            "INSERT INTO projects (id, name, repo_path, worktree_root, default_base, run_as, setup_script, remote, position)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, (SELECT COALESCE(MAX(position), -1) + 1 FROM projects))",
+            "INSERT INTO projects (id, name, repo_path, worktree_root, default_base, run_as, setup_script, remote, kind, position)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, (SELECT COALESCE(MAX(position), -1) + 1 FROM projects))",
             params![
                 p.id,
                 p.name,
@@ -123,6 +160,7 @@ impl Store {
                 serde_json::to_string(&p.isolation)?,
                 p.setup_script,
                 p.remote.as_ref().map(serde_json::to_string).transpose()?,
+                p.kind.as_str(),
             ],
         )?;
         Ok(())
@@ -173,6 +211,148 @@ impl Store {
         Ok(())
     }
 
+    pub fn list_jobs(&self) -> Result<Vec<Job>> {
+        self.query_all(&format!("{SELECT_JOB} ORDER BY created_at"), [], row_to_job)
+    }
+
+    pub fn get_job(&self, id: &str) -> Result<Job> {
+        self.conn()
+            .query_row(&format!("{SELECT_JOB} WHERE id = ?1"), [id], row_to_job)
+            .optional()?
+            .ok_or_else(|| Error::Job(format!("job not found: {id}")))
+    }
+
+    pub fn put_job(&self, job: &Job) -> Result<()> {
+        self.conn().execute(
+            "INSERT INTO jobs (id, project_id, spec, enabled, next_run_at, worktree_path, created_at, key)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+             ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id, spec = excluded.spec,
+             enabled = excluded.enabled, next_run_at = excluded.next_run_at,
+             worktree_path = excluded.worktree_path, key = excluded.key",
+            params![
+                job.id,
+                job.project_id,
+                serde_json::to_string(&job.spec)?,
+                job.enabled,
+                job.next_run_at,
+                job.worktree_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
+                job.created_at,
+                job.key,
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn delete_job(&self, id: &str) -> Result<()> {
+        self.conn()
+            .execute("DELETE FROM jobs WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    /// Newest first.
+    pub fn job_runs(&self, job_id: &str, limit: usize) -> Result<Vec<JobRun>> {
+        self.query_runs(
+            &format!(
+                "{SELECT_RUN} WHERE job_id = ?1 ORDER BY started_at DESC, rowid DESC LIMIT ?2"
+            ),
+            params![job_id, limit],
+        )
+    }
+
+    pub fn get_job_run(&self, id: &str) -> Result<JobRun> {
+        self.conn()
+            .query_row(&format!("{SELECT_RUN} WHERE id = ?1"), [id], row_to_run)
+            .optional()?
+            .ok_or_else(|| Error::Job(format!("run not found: {id}")))
+    }
+
+    pub fn active_job_runs(&self) -> Result<Vec<JobRun>> {
+        self.query_runs(
+            &format!("{SELECT_RUN} WHERE status IN ('running', 'waiting')"),
+            [],
+        )
+    }
+
+    /// Failed or waiting runs the user hasn't opened or dismissed, newest first.
+    pub fn runs_needing_user(&self, job_id: &str) -> Result<Vec<JobRun>> {
+        self.query_runs(
+            &format!(
+                "{SELECT_RUN} WHERE job_id = ?1 AND seen = 0 AND status IN ('failed', 'waiting')
+                 ORDER BY started_at DESC, rowid DESC"
+            ),
+            [job_id],
+        )
+    }
+
+    pub fn last_job_session(&self, job_id: &str) -> Result<Option<String>> {
+        Ok(self
+            .conn()
+            .query_row(
+                "SELECT session_id FROM job_runs WHERE job_id = ?1 AND session_id IS NOT NULL
+                 AND status NOT IN ('running', 'waiting') ORDER BY started_at DESC, rowid DESC LIMIT 1",
+                [job_id],
+                |r| r.get(0),
+            )
+            .optional()?)
+    }
+
+    pub fn due_jobs(&self, now: i64) -> Result<Vec<Job>> {
+        self.query_all(
+            &format!("{SELECT_JOB} WHERE enabled = 1 AND next_run_at <= ?1 ORDER BY next_run_at"),
+            [now],
+            row_to_job,
+        )
+    }
+
+    fn query_runs(&self, sql: &str, params: impl rusqlite::Params) -> Result<Vec<JobRun>> {
+        self.query_all(sql, params, row_to_run)
+    }
+
+    fn query_all<T>(
+        &self,
+        sql: &str,
+        params: impl rusqlite::Params,
+        map: fn(&Row) -> rusqlite::Result<T>,
+    ) -> Result<Vec<T>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(sql)?;
+        let rows = stmt.query_map(params, map)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn put_job_run(&self, run: &JobRun) -> Result<()> {
+        self.conn().execute(
+            "INSERT INTO job_runs (id, job_id, started_at, finished_at, status, message, session_id, worktree_path, seen)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
+             ON CONFLICT(id) DO UPDATE SET finished_at = excluded.finished_at, status = excluded.status,
+             message = excluded.message, session_id = excluded.session_id,
+             worktree_path = excluded.worktree_path, seen = excluded.seen",
+            params![
+                run.id,
+                run.job_id,
+                run.started_at,
+                run.finished_at,
+                run.status.as_str(),
+                run.message,
+                run.session_id,
+                run.worktree_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
+                run.seen,
+            ],
+        )?;
+        Ok(())
+    }
+
+    /// Keeps the newest `keep` runs of a job that started after `since`, and every active run.
+    pub fn prune_job_runs(&self, job_id: &str, keep: usize, since: i64) -> Result<()> {
+        self.conn().execute(
+            "DELETE FROM job_runs WHERE job_id = ?1 AND status NOT IN ('running', 'waiting') AND (
+                started_at < ?3 OR id NOT IN (
+                    SELECT id FROM job_runs WHERE job_id = ?1 ORDER BY started_at DESC, rowid DESC LIMIT ?2))",
+            params![job_id, keep, since],
+        )?;
+        Ok(())
+    }
+
     pub fn reorder_projects(&self, ids: &[String]) -> Result<()> {
         let mut conn = self.conn();
         let tx = conn.transaction()?;
@@ -207,15 +387,47 @@ fn row_to_project(r: &Row) -> rusqlite::Result<Project> {
         isolation,
         setup_script: r.get(6)?,
         remote: json_column(r, 7)?,
+        kind: ProjectKind::parse(&r.get::<_, String>(8)?),
+    })
+}
+
+fn row_to_job(r: &Row) -> rusqlite::Result<Job> {
+    Ok(Job {
+        id: r.get(0)?,
+        project_id: r.get(1)?,
+        spec: json_column(r, 2)?.ok_or(rusqlite::Error::InvalidColumnType(
+            2,
+            "spec".into(),
+            rusqlite::types::Type::Null,
+        ))?,
+        enabled: r.get(3)?,
+        next_run_at: r.get(4)?,
+        worktree_path: r.get::<_, Option<String>>(5)?.map(PathBuf::from),
+        created_at: r.get(6)?,
+        key: r.get(7)?,
+    })
+}
+
+fn row_to_run(r: &Row) -> rusqlite::Result<JobRun> {
+    Ok(JobRun {
+        id: r.get(0)?,
+        job_id: r.get(1)?,
+        started_at: r.get(2)?,
+        finished_at: r.get(3)?,
+        status: RunStatus::parse(&r.get::<_, String>(4)?),
+        message: r.get(5)?,
+        session_id: r.get(6)?,
+        worktree_path: r.get::<_, Option<String>>(7)?.map(PathBuf::from),
+        seen: r.get(8)?,
     })
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use worki_isolation::ProjectIsolation;
 
-    fn project(id: &str, repo: &str) -> Project {
+    pub(crate) fn project(id: &str, repo: &str) -> Project {
         Project {
             id: id.into(),
             name: id.into(),
@@ -227,6 +439,7 @@ mod tests {
             },
             setup_script: Some("echo hi".into()),
             remote: None,
+            kind: ProjectKind::Git,
         }
     }
 
@@ -244,6 +457,12 @@ mod tests {
             host_id: None,
         });
         store.insert_project(&remote).unwrap();
+        let mut folder = project("d", "/r/d");
+        folder.kind = ProjectKind::Folder;
+        store.insert_project(&folder).unwrap();
+        assert_eq!(store.get_project("d").unwrap().kind, ProjectKind::Folder);
+        assert_eq!(store.get_project("a").unwrap().kind, ProjectKind::Git);
+        store.delete_project("d").unwrap();
         assert_eq!(
             store
                 .find_by_repo(Path::new("/r/a"), Some("devbox"))

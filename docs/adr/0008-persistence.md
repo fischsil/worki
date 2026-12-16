@@ -11,12 +11,15 @@ settings simple to evolve.
 
 - **SQLite** (`rusqlite` bundled, WAL, foreign keys) at
   `~/Library/Application Support/worki/worki.db` (`worki-core/src/store.rs`, `paths.rs`).
-- Two tables only: `projects` (with `run_as` = `ProjectIsolation` JSON and `remote` JSON) and
-  `settings` (key → JSON). Everything else is a JSON value under a key listed in `service.rs`
+- Tables: `projects` (with `run_as` = `ProjectIsolation` JSON and `remote` JSON), `settings`
+  (key → JSON), and `jobs` and `job_runs` for scheduled jobs ([0020](0020-scheduled-jobs.md)). Everything else is a JSON value under a key listed in `service.rs`
   (`agents`, `isolation`, `openers`, `sshHosts`, `agentSessions`, `worktreeIsolation`,
   `snapshots`, `keepAwake`, `snapshotCleanup`, `projectEnvironments`, …).
 - **Migrations**: append-only `MIGRATIONS` array applied by `PRAGMA user_version`.
-- **Worktrees are discovered**, not stored: `git worktree list --porcelain`. Extra facts live in
+- `projects.kind` (`git` or `folder`, [0019](0019-plain-folder-projects.md)) is stored, since
+  worki must not run git in a folder to find out.
+- **Worktrees are discovered**, not stored: `git worktree list --porcelain`; a plain folder is
+  its own only workspace. Extra facts live in
   git or the filesystem — base in `branch.<b>.workibase`, creation time from the admin dir's
   `commondir` mtime. Order: main checkout, then newest first.
 - **Paths**: data dir `~/Library/Application Support/worki`; per project `projects/<slug>/`
@@ -28,6 +31,11 @@ settings simple to evolve.
   doesn't fail worktree creation.
 - UI-only preferences live in the frontend's persisted zustand store, not in SQLite
   ([0015](0015-frontend-ipc-and-state.md)).
+
+## Changed
+
+- Migration 4 added `jobs` and `job_runs`: runs grow with every scheduled run, which a JSON
+  setting rewritten on each change handles badly ([0020](0020-scheduled-jobs.md)).
 
 ## Don't break
 

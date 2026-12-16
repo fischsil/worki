@@ -105,6 +105,8 @@ export interface Project {
   id: string;
   name: string;
   repoPath: string;
+  /** A plain folder has no git: one workspace, the folder itself, and no branches or pull requests. */
+  kind: "git" | "folder";
   worktreeRoot: string;
   defaultBase: string;
   isolation: ProjectIsolation;
@@ -678,6 +680,59 @@ export interface Account {
   tokenName: string | null;
 }
 
+/** When a job runs: every `minutes`, or at `at` (HH:MM, local time) on `days` (0 = Monday). */
+export type JobSchedule = { kind: "interval"; minutes: number } | { kind: "days"; days: number[]; at: string };
+
+/** Where a run of a job in a git project works; a folder project has only the folder. */
+export type JobPlace = { kind: "fresh"; base: string | null } | { kind: "same" } | { kind: "main" };
+
+export interface JobSpec {
+  name: string;
+  prompt: string;
+  profileId: string;
+  model: string | null;
+  effort: string | null;
+  permissionMode: string | null;
+  schedule: JobSchedule;
+  place: JobPlace;
+  isolation: ProjectIsolation;
+  /** Run once at start when the run was due while worki was closed. */
+  catchUp: boolean;
+}
+
+export interface Job extends JobSpec {
+  id: string;
+  /** Unique in its project; the job's branches start with `job/<key>/`. */
+  key: string;
+  projectId: string;
+  enabled: boolean;
+  nextRunAt: number | null;
+  worktreePath: string | null;
+  createdAt: number;
+}
+
+export type RunStatus = "running" | "waiting" | "done" | "failed" | "skipped";
+
+export interface JobRun {
+  id: string;
+  jobId: string;
+  startedAt: number;
+  finishedAt: number | null;
+  status: RunStatus;
+  message: string | null;
+  sessionId: string | null;
+  worktreePath: string | null;
+  seen: boolean;
+}
+
+export interface JobOverview extends Job {
+  runs: JobRun[];
+}
+
+export function runNeedsUser(run: JobRun): boolean {
+  return !run.seen && (run.status === "waiting" || run.status === "failed");
+}
+
 export const api = {
   listProjects: () => invoke<Project[]>("list_projects"),
   reorderProjects: (ids: string[]) => invoke<void>("reorder_projects", { ids }),
@@ -756,6 +811,16 @@ export const api = {
   setClaudeSettings: (settings: JsonObject) => invoke<void>("set_claude_settings", { settings }),
   hostClaudeSettings: () => invoke<JsonObject>("host_claude_settings"),
   defaultClaudeSettings: () => invoke<JsonObject>("default_claude_settings"),
+
+  listJobs: () => invoke<JobOverview[]>("list_jobs"),
+  jobRuns: (jobId: string) => invoke<JobRun[]>("job_runs", { jobId }),
+  saveJob: (id: string | null, projectId: string, spec: JobSpec, enabled: boolean) =>
+    invoke<Job>("save_job", { id, projectId, spec, enabled }),
+  deleteJob: (id: string) => invoke<void>("delete_job", { id }),
+  setJobEnabled: (id: string, enabled: boolean) => invoke<Job>("set_job_enabled", { id, enabled }),
+  runJobNow: (id: string) => invoke<JobRun>("run_job_now", { id }),
+  dismissJobRun: (id: string) => invoke<void>("dismiss_job_run", { id }),
+  nextJobRun: (schedule: JobSchedule) => invoke<number | null>("next_job_run", { schedule }),
 
   listSessions: () => invoke<SessionInfo[]>("list_sessions"),
   /** Starts an agent as a chat; `attachSession` then streams one `ChatEvent` as JSON per line. */
@@ -894,8 +959,13 @@ export const branchName = (ref: string) => ref.replace(/^origin\//, "");
 /** The project's default branch on the remote, which new worktrees start from and target. */
 export const remoteDefaultBase = (project: Project) => `origin/${branchName(project.defaultBase)}`;
 
+export const isGit = (project: Project) => project.kind !== "folder";
+
+export const FOLDER_ADDED = "Added as a folder without git: agents work in the folder itself, with no worktrees, changes or pull requests.";
+
 export function worktreeLabel(wt: Worktree): string {
-  return wt.branch ?? `detached @ ${wt.head.slice(0, 7)}`;
+  if (wt.branch) return wt.branch;
+  return wt.head ? `detached @ ${wt.head.slice(0, 7)}` : (wt.path.split("/").pop() ?? wt.path);
 }
 
 export function errorMessage(e: unknown): string {

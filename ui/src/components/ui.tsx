@@ -65,7 +65,7 @@ export function IconButton({
   );
 }
 
-const fieldClass =
+export const fieldClass =
   "w-full rounded-md border border-line bg-panel px-2.5 text-[13px] text-fg placeholder:text-faint focus:border-accent focus:outline-none";
 
 export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {

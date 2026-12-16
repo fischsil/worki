@@ -8,8 +8,10 @@ import {
   CircleX,
   Coffee,
   ChevronRight,
+  Clock,
   X,
   MessageSquare,
+  Folder,
   FolderGit2,
   FolderOpen,
   GitBranch,
@@ -26,7 +28,7 @@ import {
   Settings,
   Settings2,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   type AccountAgent,
@@ -35,14 +37,17 @@ import {
   api,
   builtInAgents,
   errorMessage,
+  type JobOverview,
   type OpenPullRequest,
   type Project,
   projectAccounts,
   projectOfWorktree,
   type PullRequest,
   type Worktree,
+  isGit,
   worktreeLabel,
 } from "../lib/api";
+import { isJobWorktree, jobDot, jobStatusText, needsUserCount, runningJobCount } from "../lib/jobs";
 import { useWorktreeComments } from "../lib/review";
 import {
   keys,
@@ -51,6 +56,7 @@ import {
   useFetchingProject,
   useFetchProject,
   useIsolationSettings,
+  useJobs,
   useOpenPullRequests,
   useProjects,
   usePullRequest,
@@ -112,9 +118,9 @@ export function Sidebar() {
               </IconButton>
             )}
             items={[
-              { label: "Add local repository…", icon: <FolderGit2 size={13} />, onSelect: () => addProject.mutate() },
+              { label: "Add local repository or folder…", icon: <FolderGit2 size={13} />, onSelect: () => addProject.mutate() },
               {
-                label: "Add remote repository (SSH)…",
+                label: "Add remote repository or folder (SSH)…",
                 icon: <Server size={13} />,
                 onSelect: () => openDialog({ kind: "addRemoteProject" }),
               },
@@ -128,6 +134,7 @@ export function Sidebar() {
         </div>
       )}
       <nav ref={navRef} className="flex-1 overflow-y-auto px-2 pb-3">
+        <JobsEntry />
         <NeedsYou projects={allProjects} shown={projects} />
         {projects.map((p, i) => (
           <ProjectNode
@@ -363,12 +370,29 @@ function ProjectNode({
   const accounts = useProjectAccounts(project);
   const showPullRequests = useUi((s) => s.showPullRequests);
   const onlyRequestedReviews = useUi((s) => s.onlyRequestedReviews);
-  const { data: prs = [] } = useOpenPullRequests(project.id, onlyRequestedReviews, showPullRequests);
-  const openPrs = showPullRequests ? prs : [];
+  const git = isGit(project);
+  const showPrs = showPullRequests && git;
+  const { data: prs = [] } = useOpenPullRequests(project.id, onlyRequestedReviews, showPrs);
+  const openPrs = showPrs ? prs : [];
   const prBranches = new Set(openPrs.map((pr) => pr.branch));
-  const unassigned = worktrees.filter((w) => w.isMain || !w.branch || !prBranches.has(w.branch));
+  const { data: allJobs = [] } = useJobs();
+  const jobs = useMemo(() => allJobs.filter((j) => j.projectId === project.id), [allJobs, project.id]);
+  const jobOf = useMemo(() => {
+    const owner = new Map<string, string>();
+    for (const w of worktrees) {
+      const job = !w.isMain && jobs.find((j) => isJobWorktree(j, w.path, w.branch));
+      if (job) owner.set(w.path, job.id);
+    }
+    return owner;
+  }, [jobs, worktrees]);
+  const unassigned = worktrees.filter(
+    (w) => w.isMain || ((!w.branch || !prBranches.has(w.branch)) && !jobOf.has(w.path)),
+  );
   const fetchProject = useFetchProject();
   const fetching = useFetchingProject(project.id);
+  const select = useUi((s) => s.select);
+  const folder = worktrees.find((w) => w.isMain);
+  const folderSelected = useUi((s) => !git && !s.showJobs && !!folder && s.selectedWorktreePath === folder.path);
 
   return (
     <div data-project={project.id} className={clsx("relative mb-4", dragging && "opacity-50")}>
@@ -376,17 +400,31 @@ function ProjectNode({
       {dropAfter && <DropLine className="-bottom-2" />}
       <div
         {...dragProps}
-        className="group relative flex h-7 items-center gap-1 rounded-md pr-1 pl-1 select-none hover:bg-hover"
+        className={clsx(
+          "group relative flex h-7 items-center gap-1 rounded-md pr-1 pl-1 select-none",
+          folderSelected ? "bg-selected" : "hover:bg-hover",
+        )}
       >
         <ProjectCard
           path={project.remote ? `${project.remote.host}:${project.repoPath}` : project.repoPath}
           accounts={accounts}
         />
-        <button className="flex min-w-0 flex-1 items-center gap-1" onClick={() => toggle(project.id)}>
-          <ChevronRight size={13} className={clsx("shrink-0 text-faint transition-transform", !collapsed && "rotate-90")} />
+        <button
+          className="flex min-w-0 flex-1 items-center gap-1"
+          onClick={() => (git ? toggle(project.id) : folder && select(project.id, folder.path))}
+        >
+          {git ? (
+            <ChevronRight size={13} className={clsx("shrink-0 text-faint transition-transform", !collapsed && "rotate-90")} />
+          ) : (
+            <span className="w-[13px] shrink-0" />
+          )}
           {project.remote ? (
-            <Hint title={`Remote repository on ${project.remote.host}`} className="text-muted">
+            <Hint title={`Remote ${git ? "repository" : "folder"} on ${project.remote.host}`} className="text-muted">
               <Server size={14} />
+            </Hint>
+          ) : !git ? (
+            <Hint title={`Folder on this ${platform.host}, without git`} className="text-muted">
+              <Folder size={14} />
             </Hint>
           ) : (
             <Hint title={`Repository on this ${platform.host}`} className="text-muted">
@@ -395,15 +433,18 @@ function ProjectNode({
           )}
           <span className="min-w-0 truncate font-semibold">{project.name}</span>
         </button>
+        {!git && folder && <FolderActivity path={folder.path} />}
         {fetching && (
           <Hint title={`Fetching ${project.name}…`} className="text-faint">
             <RefreshCw size={12} className="animate-spin" />
           </Hint>
         )}
         <div className="flex opacity-0 group-hover:opacity-100 has-[[data-open]]:opacity-100">
-          <IconButton label={kbd("New worktree (⌘⇧N)")} onClick={() => openDialog({ kind: "newWorktree", projectId: project.id })}>
-            <Plus size={14} />
-          </IconButton>
+          {git && (
+            <IconButton label={kbd("New worktree (⌘⇧N)")} onClick={() => openDialog({ kind: "newWorktree", projectId: project.id })}>
+              <Plus size={14} />
+            </IconButton>
+          )}
           <Menu
             trigger={(toggle) => (
               <IconButton label="Project actions" onClick={toggle}>
@@ -414,19 +455,24 @@ function ProjectNode({
           />
         </div>
       </div>
-      {!collapsed && (
-        <div className="mt-1 flex flex-col gap-0.5">
+      {(!git || !collapsed) && (
+        <div className={clsx("flex flex-col gap-0.5", git && "mt-1")}>
           {error && <p className="px-7 py-1 fs-sidebar-xs text-removed">{String(error)}</p>}
-          {unassigned.map((wt) => (
-            <WorktreeRow key={wt.path} project={project} worktree={wt} />
-          ))}
-          <button
-            onClick={() => openDialog({ kind: "newWorktree", projectId: project.id })}
-            className="flex h-7 items-center gap-2 rounded-md pl-7 text-left text-muted hover:bg-hover hover:text-fg"
-          >
-            <Plus size={13} />
-            New worktree
-          </button>
+          {git && (
+            <>
+              {unassigned.map((wt) => (
+                <WorktreeRow key={wt.path} project={project} worktree={wt} />
+              ))}
+              <button
+                onClick={() => openDialog({ kind: "newWorktree", projectId: project.id })}
+                className="flex h-7 items-center gap-2 rounded-md pl-7 text-left text-muted hover:bg-hover hover:text-fg"
+              >
+                <Plus size={13} />
+                New worktree
+              </button>
+            </>
+          )}
+          <JobsSection project={project} jobs={jobs} worktrees={worktrees} jobOf={jobOf} />
           <PullRequestSection
             id="mine"
             title="My pull requests"
@@ -479,16 +525,9 @@ function PullRequestSection({
   if (prs.length === 0) return null;
   return (
     <>
-      <div className="group/prs mt-3 flex items-center pr-1 pb-1">
-        <button
-          onClick={() => toggle(key)}
-          className="flex flex-1 items-center gap-1 pl-3.5 text-left fs-sidebar-xs font-semibold tracking-wide text-faint uppercase hover:text-muted"
-        >
-          <ChevronRight size={11} className={clsx("shrink-0 transition-transform", !collapsed && "rotate-90")} />
-          {title} ({prs.length})
-        </button>
-        <RefreshPullRequests projectId={project.id} />
-      </div>
+      <SectionHeader open={!collapsed} onToggle={() => toggle(key)} action={<RefreshPullRequests projectId={project.id} />}>
+        {title} ({prs.length})
+      </SectionHeader>
       {!collapsed &&
         prs.map((pr) => {
           const worktree = worktrees.find((w) => !w.isMain && w.branch === pr.branch);
@@ -512,7 +551,7 @@ function RefreshPullRequests({ projectId }: { projectId: string }) {
       label="Refresh pull requests"
       onClick={refresh}
       disabled={isFetching}
-      className={clsx("size-5", !isFetching && "opacity-0 group-hover/prs:opacity-100")}
+      className={clsx("size-5", !isFetching && "opacity-0 group-hover/section:opacity-100")}
     >
       <RefreshCw size={11} className={clsx(isFetching && "animate-spin")} />
     </IconButton>
@@ -596,14 +635,25 @@ function PrNumberLink({ pr }: { pr: OpenPullRequest }) {
   );
 }
 
-function WorktreeRow({ project, worktree, openPr }: { project: Project; worktree: Worktree; openPr?: OpenPullRequest }) {
-  const selected = useUi((s) => s.selectedWorktreePath === worktree.path);
+function WorktreeRow({
+  project,
+  worktree,
+  openPr,
+  indent,
+}: {
+  project: Project;
+  worktree: Worktree;
+  openPr?: OpenPullRequest;
+  indent?: boolean;
+}) {
+  const selected = useUi((s) => !s.showJobs && s.selectedWorktreePath === worktree.path);
   const select = useUi((s) => s.select);
   const openDialog = useUi((s) => s.openDialog);
   const qc = useQueryClient();
-  const { data: status } = useWorktreeStatus(worktree.path, 30_000);
+  const git = isGit(project);
+  const { data: status } = useWorktreeStatus(git ? worktree.path : null, 30_000);
   const { data: sessions = [] } = useSessions();
-  const { data: pr } = usePullRequest(worktree.path, !worktree.isMain && !!worktree.branch);
+  const { data: pr } = usePullRequest(worktree.path, git && !worktree.isMain && !!worktree.branch);
   const comments = useWorktreeComments(worktree.path).length;
   const busy = useWorktreeActivity(worktree.path);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
@@ -652,11 +702,12 @@ function WorktreeRow({ project, worktree, openPr }: { project: Project; worktree
       title={prTitle ? `${prTitle}\n${worktree.path}` : worktree.path}
       data-open={menuAt ? "" : undefined}
       className={clsx(
-        "group/row flex h-7 items-center gap-2 rounded-md pr-1 pl-7",
+        "group/row flex h-7 items-center gap-2 rounded-md pr-1",
+        indent ? "pl-11" : "pl-7",
         selected ? "bg-selected" : "hover:bg-hover",
       )}
     >
-      <WorktreeIcon worktree={worktree} pr={pr} />
+      <WorktreeIcon worktree={worktree} pr={pr} git={git} />
       <span className={clsx("min-w-0 flex-1 truncate", worktree.prunable && "text-faint line-through")}>
         {worktreeLabel(worktree)}
       </span>
@@ -682,17 +733,150 @@ function projectActions(
   fetching: boolean,
 ) {
   return [
-    { label: "New worktree…", icon: <GitBranchPlus size={13} />, detail: kbd("⌘⇧N"), onSelect: () => openDialog({ kind: "newWorktree", projectId: project.id }) },
-    ...(fetching ? [] : [{ label: "Fetch from remote", icon: <RefreshCw size={13} />, onSelect: fetch }]),
+    ...(isGit(project)
+      ? [
+          { label: "New worktree…", icon: <GitBranchPlus size={13} />, detail: kbd("⌘⇧N"), onSelect: () => openDialog({ kind: "newWorktree", projectId: project.id }) },
+          ...(fetching ? [] : [{ label: "Fetch from remote", icon: <RefreshCw size={13} />, onSelect: fetch }]),
+        ]
+      : []),
     ...(project.remote
       ? []
       : [{ label: platform.revealLabel, icon: <FolderOpen size={13} />, onSelect: () => revealItemInDir(project.repoPath) }]),
+    { label: "Schedule job…", icon: <Clock size={13} />, onSelect: () => openDialog({ kind: "job", jobId: null, projectId: project.id }) },
     { label: "Project settings…", icon: <Settings2 size={13} />, onSelect: () => openDialog({ kind: "projectSettings", projectId: project.id }) },
   ];
 }
 
+function SectionHeader({
+  open,
+  onToggle,
+  action,
+  children,
+}: {
+  open: boolean;
+  onToggle: () => void;
+  action: ReactNode;
+  children: ReactNode;
+}) {
+  return (
+    <div className="group/section mt-3 flex items-center pr-1 pb-1">
+      <button
+        onClick={onToggle}
+        className="flex flex-1 items-center gap-1 pl-3.5 text-left fs-sidebar-xs font-semibold tracking-wide text-faint uppercase hover:text-muted"
+      >
+        <ChevronRight size={11} className={clsx("shrink-0 transition-transform", open && "rotate-90")} />
+        {children}
+      </button>
+      {action}
+    </div>
+  );
+}
+
+function FolderActivity({ path }: { path: string }) {
+  const { data: sessions = [] } = useSessions();
+  const state = summarize(sessions.filter((s) => s.worktreePath === path));
+  return state && state !== "exited" ? <ActivityDot state={state} /> : null;
+}
+
+function JobsEntry() {
+  const { data: jobs = [] } = useJobs();
+  const showJobs = useUi((s) => s.showJobs);
+  const openJobs = useUi((s) => s.openJobs);
+  const needs = needsUserCount(jobs);
+  const running = runningJobCount(jobs);
+  return (
+    <button
+      onClick={() => openJobs()}
+      className={clsx(
+        "mb-2 flex h-7 w-full items-center gap-2 rounded-md px-2 text-left",
+        showJobs ? "bg-selected" : "text-muted hover:bg-hover hover:text-fg",
+      )}
+    >
+      <Clock size={14} />
+      <span className="flex-1">Jobs</span>
+      {running > 0 && <ActivityDot state="working" title={`${plural(running, "job")} running`} />}
+      {needs > 0 && (
+        <span className="rounded-full bg-removed/15 px-1.5 fs-sidebar-xs text-removed" title={`${plural(needs, "run")} ${needs === 1 ? "needs" : "need"} you`}>
+          {needs}
+        </span>
+      )}
+    </button>
+  );
+}
+
+function JobsSection({
+  project,
+  jobs,
+  worktrees,
+  jobOf,
+}: {
+  project: Project;
+  jobs: JobOverview[];
+  worktrees: Worktree[];
+  jobOf: Map<string, string>;
+}) {
+  const key = `${project.id}:jobsOpen`;
+  const expanded = useUi((s) => !!s.collapsed[key]);
+  const toggle = useUi((s) => s.toggleCollapsed);
+  const openJobs = useUi((s) => s.openJobs);
+  const openDialog = useUi((s) => s.openDialog);
+  if (jobs.length === 0) return null;
+  const needs = needsUserCount(jobs);
+  const open = expanded || needs > 0;
+  return (
+    <>
+      <SectionHeader
+        open={open}
+        onToggle={() => toggle(key)}
+        action={
+          <IconButton
+            label="Schedule a job"
+            className="opacity-0 group-hover/section:opacity-100"
+            onClick={() => openDialog({ kind: "job", jobId: null, projectId: project.id })}
+          >
+            <Plus size={12} />
+          </IconButton>
+        }
+      >
+        Jobs ({jobs.length})
+        {needs > 0 && <span className="ml-1 rounded-full bg-removed/15 px-1.5 text-removed normal-case">{needs}</span>}
+      </SectionHeader>
+      {open &&
+        jobs.map((job) => {
+          return (
+            <div key={job.id}>
+              <button
+                onClick={() => openJobs(job.id)}
+                title={job.prompt}
+                className="flex h-7 w-full items-center gap-2 rounded-md pr-2 pl-7 text-left hover:bg-hover"
+              >
+                <span className={clsx("size-1.5 shrink-0 rounded-full", jobDot(job))} />
+                <span className={clsx("min-w-0 flex-1 truncate", !job.enabled && "text-muted")}>{job.name}</span>
+                <span className="shrink-0 fs-sidebar-xs text-faint">
+                  {jobStatusText(job)}
+                </span>
+              </button>
+              {worktrees
+                .filter((w) => jobOf.get(w.path) === job.id)
+                .map((wt) => (
+                  <WorktreeRow key={wt.path} project={project} worktree={wt} indent />
+                ))}
+            </div>
+          );
+        })}
+    </>
+  );
+}
+
 /** The main checkout's house, the pull request's state, or a plain branch. */
-function WorktreeIcon({ worktree, pr }: { worktree: Worktree; pr: PullRequest | null | undefined }) {
+function WorktreeIcon({ worktree, pr, git }: { worktree: Worktree; pr: PullRequest | null | undefined; git: boolean }) {
+  if (!git) {
+    return (
+      <Hint title="The project folder itself" className="text-faint">
+        <Folder size={13} />
+      </Hint>
+    );
+  }
   if (worktree.isMain) {
     return (
       <Hint title="Main checkout: the repository folder itself" className="text-faint">

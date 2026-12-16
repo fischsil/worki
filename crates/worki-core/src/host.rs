@@ -36,9 +36,8 @@ impl Host {
     async fn output(&self, program: &str, args: &[String], env: &[(&str, &str)]) -> Result<Output> {
         match self {
             Self::Local => {
-                let mut cmd = Command::new(program);
-                cmd.args(worki_isolation::os::args_for(program, args))
-                    .envs(env.iter().copied());
+                let mut cmd = Command::from(worki_isolation::os::command(program, args));
+                cmd.envs(env.iter().copied());
                 run(cmd).await
             }
             Self::Ssh(host) => {
@@ -108,10 +107,8 @@ impl Host {
                     cmd.args(args).current_dir(dir);
                     return run(cmd).await;
                 }
-                let shell = worki_isolation::os::user_shell();
-                let mut cmd = Command::new(&shell);
-                cmd.args(worki_isolation::os::args_for(
-                    &shell,
+                let cmd = Command::from(worki_isolation::os::command(
+                    &worki_isolation::os::user_shell(),
                     ["-lc", script, "_"].iter().chain(&full),
                 ));
                 run(cmd).await

@@ -2,9 +2,10 @@ import { useQueryClient } from "@tanstack/react-query";
 import { LoaderCircle } from "lucide-react";
 import { useState } from "react";
 
-import { api } from "../lib/api";
+import { api, FOLDER_ADDED, isGit } from "../lib/api";
 import { keys } from "../lib/queries";
 import { useUi } from "../lib/store";
+import { toast } from "../lib/toast";
 import { useAsyncAction } from "../lib/useAsyncAction";
 import { parseRemote, RemoteFields, remoteForm } from "./RemoteFields";
 import { Button, Dialog, ErrorText, Field, Input } from "./ui";
@@ -23,13 +24,14 @@ export function AddRemoteProjectDialog({ onClose }: { onClose: () => void }) {
       const project = await api.addRemoteProject(remote, path.trim(), form.password || null);
       await qc.invalidateQueries({ queryKey: keys.projects });
       select(project.id, project.repoPath);
+      if (!isGit(project)) toast(FOLDER_ADDED);
       onClose();
     });
   }
 
   return (
     <Dialog
-      title="Add remote repository"
+      title="Add remote repository or folder"
       onClose={onClose}
       width={500}
       footer={
@@ -45,10 +47,11 @@ export function AddRemoteProjectDialog({ onClose }: { onClose: () => void }) {
       }
     >
       <p className="text-xs leading-relaxed text-muted">
-        The repository stays on the other machine: worki creates worktrees there and runs agents there over SSH.
+        The files stay on the other machine: worki runs agents there over SSH and, for a git repository, creates
+        worktrees there. A folder without git is one workspace.
       </p>
       <RemoteFields value={form} onChange={setForm} />
-      <Field label="Repository path on the host">
+      <Field label="Repository or folder path on the host">
         <Input
           value={path}
           onChange={(e) => setPath(e.target.value)}

@@ -64,12 +64,34 @@ fn open_target(app: &Path, host: &Host, target: &Path, file: Option<&Path>) -> C
 mod platform;
 
 /// Editors that open worktrees on another machine through their own SSH support.
+/// Starts `program` from `cwd` without waiting for the app to quit; a thread reaps it when it does.
+#[cfg_attr(target_os = "macos", allow(dead_code))]
+fn spawn(program: &std::ffi::OsStr, args: &[String], cwd: &Path) -> CmdResult<()> {
+    let mut child = std::process::Command::new(program)
+        .args(args)
+        .current_dir(cwd)
+        .spawn()
+        .map_err(|e| format!("could not start {}: {e}", program.to_string_lossy()))?;
+    std::thread::spawn(move || child.wait());
+    Ok(())
+}
+
 enum RemoteEditor {
     VsCode,
     Zed,
 }
 
 impl RemoteEditor {
+    /// The remote support of the editor whose binary is `binary`.
+    #[cfg_attr(target_os = "macos", allow(dead_code))]
+    fn of(binary: &str) -> Option<Self> {
+        match binary {
+            "code" | "cursor" => Some(Self::VsCode),
+            "zed" | "zeditor" => Some(Self::Zed),
+            _ => None,
+        }
+    }
+
     /// Arguments for the editor's CLI that open `target`, and `file` in it, on `ssh`'s host.
     fn args(self, ssh: &SshTarget, target: &Path, file: Option<&Path>) -> Vec<String> {
         let host = ssh.display();

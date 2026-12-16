@@ -58,10 +58,11 @@ OS in several ways: `not(target_os = "macos")` meaning Linux, `cfg` blocks insid
 ## Consequences
 
 - Adding an OS means one `cfg_attr` line and one file per concern, plus one `PLATFORMS` entry.
-- Every module has a `windows.rs`, so the workspace compiles for Windows. Still missing there:
-  app icons, and nothing Win32 has run outside CI's build. Still Unix-only:
-  `acl`, `mac_user` (`unavailable.rs` stands in), `vault/file.rs`, tests that run `/bin/sh`,
-  fixed `/usr/bin/tar` and `/usr/bin/ssh`.
+- Every module has a `windows.rs`, so the workspace compiles for Windows, and the tests run
+  there in CI. Shell code and Unix tools run through Git Bash (`os::sh`, `os::tool`). Still
+  missing there: app icons, and the Win32 services (vault, keep awake, openers) have not run
+  on a real machine. Still Unix-only: `acl`, `mac_user` (`unavailable.rs` stands in) and
+  `vault/file.rs`.
 
 ## Don't break
 

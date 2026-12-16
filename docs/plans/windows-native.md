@@ -110,8 +110,9 @@ Consequences.
 
 ### 3. Runtime primitives (Phase 2: spike first, redesign only what fails)
 
-Each spike is an `#[ignore]` test in `worki-pty/tests/` that runs Git Bash under `portable-pty`
-(ConPTY), plus a CI step on `windows-latest`.
+Each spike was an `#[ignore]` test in `worki-pty/tests/windows_spikes.rs` that ran Git Bash
+under `portable-pty` (ConPTY), in a CI step on `windows-latest`. All four passed, and they were
+removed; git history keeps them.
 
 1. **Status markers** ([0009](../adr/0009-agent-status-in-band.md)): does `$(tty)` give a path
    a hook (a child of `claude.exe`) can open, and does an `OSC 777` written there reach worki's
@@ -133,9 +134,36 @@ the delegate wrapper, `kill` of a native child and its children, Ctrl+C and resi
 no change. `$(tty)` gives `/dev/cons0`; whether a hook under a native agent can write there is
 still open.
 
-Full suite (CI run 49587506439): the MCP link test hangs when it runs among the other tests,
-though it passes alone, so CI runs it in its own step. Whether FIFOs hang when other Git Bash
-processes run at the same time decides if the MCP link needs the named pipe after all.
+Full suite (CI runs 49587506439, 49615417880): all four spikes now pass, so status markers
+reach the PTY through `$(tty)` and need no named pipe. Found and fixed:
+
+- Git Bash is a Cygwin program and reads its Windows command line by Cygwin's rules: inside
+  quotes `\\` becomes `\`, and outside them `"`, `'`, `*`, `{a,b}` and a leading `~` are
+  special. `os::command` writes the command line of a Git Bash program itself, in Cygwin's
+  quoting. portable-pty can't take a written command line, so `os::args_for` doubles the
+  backslashes it would let Cygwin halve; an argument it passes unquoted (no space, tab, newline
+  or `"`) still must not hold `'` or a glob character. worki's PTY launches pass none.
+- ConPTY keeps a program's output open after it ends, so `run_interactive` (sign-ins) closes the
+  terminal once the program exits instead of waiting for the end of its output.
+- Codex quotes the notify payload by the native rules, which Git Bash misreads, so the notify
+  script finds `thread-id` and its id without relying on quotes or backslashes.
+- A plain folder's path came back from Git Bash as `/c/…` and is now stored in Windows
+  spelling; the agy wrapper writes its `HOME` in Git Bash spelling.
+- Killing a Git Bash program kills only the stub of its `exec`, not the program it became or its
+  children. A stopped MCP server left its reader of the `down` FIFO behind, which took the next
+  server's answers (the hung link test). The server now stops that reader when its stdin ends,
+  and no longer depends on `exec`; FIFOs work as they are.
+
+Open:
+
+- Known limit: Codex passes a notify payload without spaces unquoted, and Git Bash drops it as a
+  `{a,b}` pattern that names no file (`MSYS=noglob` would keep it but breaks `\"` escapes). That
+  turn then records no conversation and gives no notification. Real payloads hold the agent's
+  last message, which almost always has spaces. A full fix would relay the payload through a
+  native program (PowerShell, in an environment variable), at about 0.3 s per turn.
+- Hooks and the status line are run by the agents, which quote by the native rules: a script
+  with `\\` not before a `"` would lose a backslash there too. The ones worki writes avoid that,
+  except the tmux branch, which Windows doesn't take.
 
 ### 4. SSH projects ([0007](../adr/0007-remote-projects-over-ssh.md), Phase 3)
 
@@ -184,7 +212,7 @@ pre-release installed and updated on a Windows machine.
 | 0 (done, [0018](../adr/0018-platform-layer.md)) | Platform layer on macOS and Linux only: one module pattern, `os`, `Isolation::available`, `platform.ts` table. No behaviour change | Existing tests and CI on macOS and Ubuntu |
 | 0b (done) | `windows.rs` stubs, compile gates, Windows CI job (build only) | `cargo check --target x86_64-pc-windows-msvc` here, CI on `windows-latest` |
 | 1 (done) | Bash locator, path conversion, vault, keep awake, openers, UI strings | Cross-clippy for `x86_64-pc-windows-gnu` (mingw) in a container, path tests on every OS. Not yet run on Windows |
-| 2 (spikes written) | Spikes for tty, FIFOs, kill; redesign of what fails | `worki-pty/tests/windows_spikes.rs` and the real MCP link and delegate tests through Git Bash, in CI steps that don't fail the job; redesign waits for their results |
+| 2 (done) | Spikes for tty, FIFOs, kill; redesign of what fails | The spikes passed and were removed; the real MCP link and delegate tests run through Git Bash in CI, and Windows test failures fail the job |
 | 3 (code done) | SSH projects | Manual, against a Linux host |
 | 4 (code done) | Containers with path mapping, rewritten worktree pointers, sbx off | Unit tests on every OS (mapping tests on Windows); `containers` tests with Docker Desktop and Podman on a Windows machine still to run |
 | 5 (code done) | Release job, signing, updater | A tagged pre-release installed on a Windows machine |

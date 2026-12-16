@@ -95,31 +95,33 @@ async fn project_and_worktree_lifecycle() {
         svc.isolation_for_worktree(&project, &wt_path).unwrap(),
         Isolation::None
     );
-    let agent_user = ProjectIsolation::MacUser {
-        user: "_worki_test".into(),
-    };
-    let effective = svc
-        .set_worktree_isolation(&project.id, &wt_path, agent_user.clone())
-        .await
-        .unwrap();
-    assert_eq!(
-        effective,
-        Isolation::MacUser {
-            user: "_worki_test".into()
-        }
-    );
-    assert_eq!(svc.worktree_isolation_choice(&wt_path).unwrap(), agent_user);
-    assert_eq!(
-        svc.isolation_for_worktree(&project, &main_path).unwrap(),
-        Isolation::None,
-        "other worktrees keep the default"
-    );
-    assert!(svc
-        .isolations_in_use()
-        .unwrap()
-        .contains(&Isolation::MacUser {
-            user: "_worki_test".into()
-        }));
+    if worki_isolation::os::USER_ISOLATION {
+        let agent_user = ProjectIsolation::MacUser {
+            user: "_worki_test".into(),
+        };
+        let effective = svc
+            .set_worktree_isolation(&project.id, &wt_path, agent_user.clone())
+            .await
+            .unwrap();
+        assert_eq!(
+            effective,
+            Isolation::MacUser {
+                user: "_worki_test".into()
+            }
+        );
+        assert_eq!(svc.worktree_isolation_choice(&wt_path).unwrap(), agent_user);
+        assert_eq!(
+            svc.isolation_for_worktree(&project, &main_path).unwrap(),
+            Isolation::None,
+            "other worktrees keep the default"
+        );
+        assert!(svc
+            .isolations_in_use()
+            .unwrap()
+            .contains(&Isolation::MacUser {
+                user: "_worki_test".into()
+            }));
+    }
 
     let dup = CreateWorktree {
         name: "feature/Login".into(),
@@ -244,12 +246,66 @@ async fn project_and_worktree_lifecycle() {
 }
 
 #[tokio::test]
-async fn rejects_non_repo() {
+async fn adds_a_plain_folder_and_never_runs_git_in_it() {
+    let tmp = tempfile::tempdir().unwrap();
+    let folder = tmp.path().join("notes");
+    std::fs::create_dir(&folder).unwrap();
+    let svc = ProjectService::new(Store::in_memory().unwrap());
+    let project = svc.add_project(&folder).await.unwrap();
+    assert_eq!(project.kind, ProjectKind::Folder);
+    assert_eq!(
+        project.repo_path.canonicalize().unwrap(),
+        folder.canonicalize().unwrap()
+    );
+
+    let worktrees = svc.list_worktrees(&project.id).await.unwrap();
+    assert_eq!(worktrees.len(), 1);
+    assert!(worktrees[0].is_main && worktrees[0].branch.is_none());
+    assert_eq!(worktrees[0].path, project.repo_path);
+
+    sh(&project.repo_path, &["init", "-q", "-b", "main"]);
+    assert!(matches!(
+        svc.worktree_status(&project.repo_path).await,
+        Err(Error::NotGit(_))
+    ));
+    assert!(matches!(
+        svc.list_branches(&project.id).await,
+        Err(Error::NotGit(_))
+    ));
+    assert!(svc
+        .open_pull_requests(&project.id, false)
+        .await
+        .unwrap()
+        .is_empty());
+    let create = CreateWorktree {
+        name: "x".into(),
+        base: "main".into(),
+        run_setup: false,
+        isolation: Default::default(),
+    };
+    assert!(matches!(
+        svc.create_worktree(&project.id, create, |_| {}).await,
+        Err(Error::NotGit(_))
+    ));
+    assert_eq!(svc.list_worktrees(&project.id).await.unwrap().len(), 1);
+}
+
+#[tokio::test]
+async fn rejects_a_missing_folder_the_home_folder_and_a_broken_repository() {
     let tmp = tempfile::tempdir().unwrap();
     let svc = ProjectService::new(Store::in_memory().unwrap());
+    assert!(svc.add_project(&tmp.path().join("gone")).await.is_err());
     assert!(matches!(
-        svc.add_project(tmp.path()).await,
-        Err(Error::NotARepo(_))
+        svc.add_project(dirs::home_dir().unwrap().ancestors().last().unwrap())
+            .await,
+        Err(Error::HoldsHome(_))
+    ));
+    let broken = tmp.path().join("broken");
+    std::fs::create_dir_all(&broken).unwrap();
+    std::fs::write(broken.join(".git"), "gitdir: /nowhere\n").unwrap();
+    assert!(matches!(
+        svc.add_project(&broken).await,
+        Err(Error::NotARepo(_) | Error::Git { .. })
     ));
 }
 
@@ -260,6 +316,7 @@ fn saved_ssh_hosts_follow_into_projects() {
         id: id.into(),
         name: id.into(),
         repo_path: "/src/app".into(),
+        kind: ProjectKind::Git,
         worktree_root: "/src/wt".into(),
         default_base: "main".into(),
         isolation: Default::default(),

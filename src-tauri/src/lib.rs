@@ -9,6 +9,7 @@ mod delegate;
 #[cfg_attr(windows, path = "dictation_unsupported.rs")]
 mod dictation;
 mod isolation;
+mod jobs;
 mod logging;
 mod openers;
 mod sessions;
@@ -33,7 +34,7 @@ pub struct AppState {
 }
 
 impl AppState {
-    fn close_sessions(&self, matches: impl Fn(&SessionInfo) -> bool) {
+    pub(crate) fn close_sessions(&self, matches: impl Fn(&SessionInfo) -> bool) {
         for session in self.sessions.list().iter().filter(|s| matches(s)) {
             self.sessions.close(&session.id).ok();
         }
@@ -187,12 +188,15 @@ pub fn run() {
             app.manage(accounts::Logins::default());
             app.manage(sessions::AccountChecks::default());
             app.manage(snippets::Snippets::default());
+            app.manage(jobs::JobRuns::default());
             app.manage(AppState {
                 projects: Arc::new(projects),
                 sessions: Arc::new(sessions),
                 awake,
                 app: app.handle().clone(),
             });
+
+            jobs::start_scheduler(app.handle().clone());
 
             if let Some(window) = app.get_webview_window("main") {
                 fit_to_screen(&window);
@@ -332,6 +336,14 @@ pub fn run() {
             commands::pr_review_comments,
             commands::pr_failed_checks,
             commands::github_image,
+            jobs::list_jobs,
+            jobs::job_runs,
+            jobs::save_job,
+            jobs::delete_job,
+            jobs::set_job_enabled,
+            jobs::run_job_now,
+            jobs::dismiss_job_run,
+            jobs::next_job_run,
         ])
         .build(tauri::generate_context!())
         .expect("error while building worki");

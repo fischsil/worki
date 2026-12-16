@@ -17,6 +17,7 @@ use chat::Chat;
 pub use chat::{ChatSpec, OnConversation};
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use serde::Serialize;
+use worki_isolation::os::args_for;
 
 const REPLAY_BYTES: usize = 4 * 1024 * 1024;
 
@@ -78,6 +79,8 @@ pub struct SessionInfo {
     pub activity: Activity,
     /// Text of the last desktop-notification escape, while the agent waits.
     pub attention: Option<String>,
+    /// Turns a chat agent finished; always 0 for a terminal.
+    pub turns_ended: u32,
     /// Tokens the agent's current conversation used, per model; empty until it reports any.
     pub usage: Vec<ModelUsage>,
     /// Model, effort, context and the like, as the agent last reported them.
@@ -150,7 +153,7 @@ impl SessionHost {
             .context("open pty")?;
 
         let mut cmd = CommandBuilder::new(&spec.program);
-        cmd.args(&spec.args);
+        cmd.args(args_for(&spec.program, &spec.args));
         cmd.cwd(spec.cwd.as_ref().unwrap_or(&spec.worktree_path));
         if spec.clear_env {
             cmd.env_clear();
@@ -178,6 +181,7 @@ impl SessionHost {
             state: SessionState::Running,
             activity: Activity::Idle,
             attention: None,
+            turns_ended: 0,
             usage: Vec::new(),
             agent: AgentState::default(),
             account: None,
@@ -404,22 +408,25 @@ fn pump_output(mut reader: Box<dyn Read + Send>, session: &Session, on_change: &
 
 /// Recomputes a running session's activity and reports it when it changed.
 fn refresh(session: &Session, on_change: &OnChange) {
-    let (activity, attention) = match session.io.chat() {
+    let (activity, attention, turns_ended) = match session.io.chat() {
         Some(chat) => chat.activity(),
         None => {
             let tracker = lock(&session.tracker);
-            (tracker.activity(Instant::now()), tracker.message())
+            (tracker.activity(Instant::now()), tracker.message(), 0)
         }
     };
     let info = {
         let mut info = lock(&session.info);
         if info.state != SessionState::Running
-            || (info.activity == activity && info.attention == attention)
+            || (info.activity == activity
+                && info.attention == attention
+                && info.turns_ended == turns_ended)
         {
             return;
         }
         info.activity = activity;
         info.attention = attention;
+        info.turns_ended = turns_ended;
         info.clone()
     };
     on_change(&info);
@@ -505,7 +512,7 @@ pub fn run_interactive(
         pixel_height: 0,
     })?;
     let mut cmd = CommandBuilder::new(spec.program);
-    cmd.args(spec.args);
+    cmd.args(args_for(spec.program, spec.args));
     cmd.cwd(spec.cwd);
     cmd.env("TERM", "xterm-256color");
     for (key, value) in spec.env {
@@ -568,8 +575,8 @@ pub fn run_interactive(
             }
             // ConPTY keeps the output open after the program ends, until the terminal closes.
             Err(RecvTimeoutError::Timeout) => {
-                if master.is_some() && child.try_wait()?.is_some() {
-                    master = None;
+                if child.try_wait()?.is_some() {
+                    drop(master.take());
                 }
             }
         }
@@ -668,7 +675,9 @@ mod tests {
     #[test]
     fn streams_input_and_output() {
         let host = SessionHost::new(Arc::new(|_: &SessionInfo| {}));
-        let info = host.spawn(spec("/bin/cat", &[])).unwrap();
+        let info = host
+            .spawn(spec(&worki_isolation::os::sh(), &["-c", "exec cat"]))
+            .unwrap();
         let (sink, rx) = channel_sink();
         let sink_id = host.attach(&info.id, sink).unwrap();
         host.resize(&info.id, 120, 40).unwrap();
@@ -676,6 +685,53 @@ mod tests {
         collect_until(&rx, "ping");
         host.detach(&info.id, sink_id);
         host.kill(&info.id).unwrap();
+    }
+
+    #[test]
+    fn git_bash_reads_its_arguments_unchanged() {
+        let sh = worki_isolation::os::sh();
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("out");
+        let both = [
+            r"printf '\\033' a\\b",
+            r"\\srv\share x",
+            r#"say \"hi\" "q" \\""#,
+            "ends in \\",
+            "it's * ? [a] {b,c} ~",
+            "two\nlines",
+            r#"{"type":"x","cwd":"C:\\a"}"#,
+            r"a\\b\",
+        ];
+        let unquoted_by_the_pty = ["*", "it's", "{b,c}", "~"];
+        for (value, pty) in both
+            .map(|v| (v, true))
+            .into_iter()
+            .chain(unquoted_by_the_pty.map(|v| (v, false)))
+        {
+            let args: Vec<String> = [
+                "-c",
+                r#"printf '%s' "$1" > "$2""#,
+                "_",
+                value,
+                &worki_isolation::os::shell_path(&out),
+            ]
+            .map(String::from)
+            .into();
+            let read_back = |spawner| {
+                assert_eq!(std::fs::read_to_string(&out).unwrap(), value, "{spawner}");
+                std::fs::remove_file(&out).unwrap();
+            };
+            let status = worki_isolation::os::command(&sh, &args).status().unwrap();
+            assert!(status.success());
+            read_back("std");
+            if !pty {
+                continue;
+            }
+            let code =
+                run_captured(&sh, &args, dir.path(), 80, Duration::from_secs(10), |_| {}).unwrap();
+            assert_eq!(code, Exit::Code(0));
+            read_back("pty");
+        }
     }
 
     #[test]

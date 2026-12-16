@@ -95,8 +95,8 @@ pub async fn spawn_worktree_shell(
             worktree_path,
             profile_id: None,
             title: "Terminal".into(),
-            args: launch.spawn_args(),
             program: launch.program,
+            args: launch.args,
             env: launch.env,
             clear_env: launch.clear_env,
             run_as: project.remote.as_ref().map(|r| r.target().display()),
@@ -206,8 +206,8 @@ async fn start_session(
             worktree_path: worktree_path.clone(),
             profile_id,
             title,
-            args: launch.spawn_args(),
             program: launch.program,
+            args: launch.args,
             env: launch.env,
             clear_env: launch.clear_env,
             run_as: (isolation != Isolation::None).then(|| isolation.label()),
@@ -712,7 +712,7 @@ pub async fn restore_agent_sessions(
                 continue;
             }
         };
-        let main = worki_isolation::same_dir(&s.worktree_path, &project.repo_path);
+        let main = project.is_main_checkout(&s.worktree_path);
         let agent = profiles
             .iter()
             .find(|p| p.id == s.profile_id)
@@ -720,8 +720,7 @@ pub async fn restore_agent_sessions(
         let place = if main {
             format!("{} (main checkout)", project.name)
         } else {
-            let folder = s.worktree_path.file_name().unwrap_or_default();
-            format!("{}/{}", project.name, folder.to_string_lossy())
+            session_name(&project, &s.worktree_path)
         };
         let user_isolation = matches!(
             state
@@ -818,8 +817,8 @@ fn attach_spec(
         worktree_path: info.worktree_path,
         profile_id: info.profile_id,
         title: info.title,
-        args: launch.spawn_args(),
         program: launch.program,
+        args: launch.args,
         env: launch.env,
         clear_env: false,
         run_as: project.remote.as_ref().map(|r| r.target().display()),
@@ -955,6 +954,7 @@ pub async fn restore_remote_sessions(state: State<'_, AppState>) -> CmdResult<us
                 state: SessionState::Running,
                 activity: worki_pty::Activity::Idle,
                 attention: None,
+                turns_ended: 0,
                 usage: Vec::new(),
                 agent: Default::default(),
                 account: None,
@@ -1007,7 +1007,7 @@ pub async fn spawn_chat_session(
 }
 
 /// Starts a chat, under `id` when it continues a conversation worki ran before.
-async fn start_chat(
+pub(crate) async fn start_chat(
     state: &AppState,
     project_id: String,
     worktree_path: PathBuf,
@@ -1107,8 +1107,8 @@ async fn start_chat(
             worktree_path: worktree_path.clone(),
             profile_id: Some(profile_id.clone()),
             title,
-            args: launch.spawn_args(),
             program: launch.program,
+            args: launch.args,
             env: launch.env,
             clear_env: launch.clear_env,
             run_as: (isolation != Isolation::None).then(|| isolation.label()),

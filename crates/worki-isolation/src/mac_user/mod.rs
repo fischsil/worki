@@ -36,6 +36,7 @@ fn canonical(path: &Path) -> anyhow::Result<PathBuf> {
 }
 
 const SYSTEM_PATH: &str = "/usr/bin:/bin:/usr/sbin:/sbin";
+const SYSTEM_GIT: &str = "/usr/bin/git";
 
 /// Sourced from the agent's [`PROFILE_FILE`]; rewritten by every `prepare`, so it can evolve.
 const AGENT_PROFILE: &str = r#"# Managed by worki; rewritten on setup.
@@ -98,16 +99,19 @@ impl MacUser {
     }
 
     fn agent_git(&self, args: &[&str]) -> Option<String> {
-        let mut full = vec!["/usr/bin/git", "config", "--global"];
+        let mut full = vec![SYSTEM_GIT, "config", "--global"];
         full.extend_from_slice(args);
         self.sudo_output(&full)
             .filter(|o| o.status.success())
             .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_owned())
     }
 
+    /// A machine without git has no git config to set up; only plain-folder projects work there.
     fn is_prepared(&self) -> bool {
-        self.agent_git(&["--get-all", "safe.directory"])
-            .is_some_and(|v| v.lines().any(|l| l == "*"))
+        !Path::new(SYSTEM_GIT).exists()
+            || self
+                .agent_git(&["--get-all", "safe.directory"])
+                .is_some_and(|v| v.lines().any(|l| l == "*"))
     }
 
     /// Earlier versions kept a keychain password for the agent user here; removal still clears it.
@@ -167,6 +171,62 @@ fn write_private(path: &Path, contents: &str) -> Result<PathBuf> {
     Ok(path.to_path_buf())
 }
 
+impl MacUser {
+    /// A plain folder has no `.git` to layer read-only parts onto, so the agent gets all of it.
+    /// worki never runs git there, so nothing the agent writes runs as you through worki.
+    fn grant_folder(&self, folder: &Path) -> Result<()> {
+        let folder = canonical(folder)?;
+        if !folder.is_dir() {
+            bail!("{} is not a folder", folder.display());
+        }
+        if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+            if canonical(&home).is_ok_and(|h| h.starts_with(&folder)) {
+                bail!("{} holds your home folder", folder.display());
+            }
+        }
+        ACL.confine(std::slice::from_ref(&folder), &self.user)?;
+        ACL.grant_tree(&folder, &[&self.user, &self.human], Access::Full)?;
+        platform::record_folder(&self.user, &folder)
+    }
+
+    fn folder_checks(&self, folder: &Path) -> Vec<Check> {
+        vec![
+            Check::new(
+                "access",
+                self.can_write(folder),
+                format!("{} can work in this folder", self.user),
+                format!("{} can't work in this folder", self.user),
+            )
+            .fix_if_failed(Fix::GrantAccess),
+            self.confined_check(
+                &[folder.parent().unwrap_or(Path::new(""))],
+                "the project folder is",
+            ),
+        ]
+    }
+
+    /// Fails when the agent can list any of `outside`; `reachable` says what it may reach.
+    fn confined_check(&self, outside: &[&Path], reachable: &str) -> Check {
+        let leaks: Vec<String> = outside
+            .iter()
+            .filter(|p| !p.as_os_str().is_empty() && self.can_list(p))
+            .map(|p| p.display().to_string())
+            .collect();
+        Check::new(
+            "confined",
+            leaks.is_empty(),
+            format!("Your other files are hidden from {}", self.user),
+            format!("Your other files are not hidden from {}", self.user),
+        )
+        .detail(if leaks.is_empty() {
+            format!("Only {reachable} reachable.")
+        } else {
+            format!("{} can list: {}", self.user, leaks.join(", "))
+        })
+        .fix_if_failed(Fix::GrantAccess)
+    }
+}
+
 /// The `.git/worktrees/<name>` folder a linked worktree's `.git` file points to.
 fn worktree_admin_dir(worktree: &Path) -> Result<PathBuf> {
     let gitfile = std::fs::read_to_string(worktree.join(".git"))
@@ -214,6 +274,9 @@ impl Backend for MacUser {
     /// admin folder. `config` and `hooks` stay read-only so nothing the agent writes runs as you.
     fn grant_access(&self, ws: &Workspace) -> Result<()> {
         let user = &self.user;
+        if ws.is_folder() {
+            return self.grant_folder(&ws.repo);
+        }
         let git_dir = canonical(&ws.repo.join(".git"))?;
         if !git_dir.is_dir() {
             bail!("{} has no .git folder", ws.repo.display());
@@ -268,8 +331,13 @@ impl Backend for MacUser {
             self.agent_git(&["--add", "safe.directory", "*"])
                 .context("configure git safe.directory for the agent user")?;
         }
-        for key in ["user.name", "user.email"] {
-            let mine = Command::new("/usr/bin/git")
+        let keys: &[&str] = if Path::new(SYSTEM_GIT).exists() {
+            &["user.name", "user.email"]
+        } else {
+            &[]
+        };
+        for &key in keys {
+            let mine = Command::new(SYSTEM_GIT)
                 .args(["config", "--global", "--get", key])
                 .traced()
                 .output()?;
@@ -343,6 +411,7 @@ impl Backend for MacUser {
                 ACL.purge(dir, &self.user, false)?;
             }
         }
+        platform::forget_folders_in(&self.user, &ws.repo)?;
         Ok(())
     }
 
@@ -509,10 +578,12 @@ impl Backend for MacUser {
         );
         checks.extend(platform::checks(self));
 
-        if let Some(ws) = ws {
-            let objects = ws.repo.join(".git/objects");
-            let ok = self.can_write(&objects) && !self.can_write(&ws.repo.join(".git/config"));
-            checks.push(
+        match ws {
+            Some(ws) if ws.is_folder() => checks.extend(self.folder_checks(&ws.repo)),
+            Some(ws) => {
+                let objects = ws.repo.join(".git/objects");
+                let ok = self.can_write(&objects) && !self.can_write(&ws.repo.join(".git/config"));
+                checks.push(
                 Check::new(
                     "access",
                     ok,
@@ -524,28 +595,12 @@ impl Backend for MacUser {
                 )
                 .fix_if_failed(Fix::GrantAccess),
             );
-            let leaks: Vec<String> = [
-                ws.repo.clone(),
-                ws.repo.parent().map(Path::to_path_buf).unwrap_or_default(),
-            ]
-            .iter()
-            .filter(|p| !p.as_os_str().is_empty() && self.can_list(p))
-            .map(|p| p.display().to_string())
-            .collect();
-            checks.push(
-                Check::new(
-                    "confined",
-                    leaks.is_empty(),
-                    format!("Your other files are hidden from {}", self.user),
-                    format!("Your other files are not hidden from {}", self.user),
-                )
-                .detail(if leaks.is_empty() {
-                    "Only assigned worktrees and the repository's .git are reachable.".to_string()
-                } else {
-                    format!("{} can list: {}", self.user, leaks.join(", "))
-                })
-                .fix_if_failed(Fix::GrantAccess),
-            );
+                checks.push(self.confined_check(
+                    &[ws.repo.as_path(), ws.repo.parent().unwrap_or(Path::new(""))],
+                    "assigned worktrees and the repository's .git are",
+                ));
+            }
+            None => {}
         }
         if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
             let exposed: Vec<&str> = [".gitconfig", ".zshrc", ".bashrc", ".npmrc", ".config"]

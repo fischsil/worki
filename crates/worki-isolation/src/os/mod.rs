@@ -28,8 +28,19 @@ pub use platform::{
     USER_ISOLATION,
 };
 pub use shared::{
-    args_for, checks, link, native_path, set_mode, sh, shell_path, tool, unlink, user_shell,
+    args_for, checks, command, link, native_path, set_mode, sh, shell_path, tool, unlink,
+    user_shell,
 };
+
+/// `path` in Git Bash spelling, quoted for a shell script.
+pub fn quoted_path(path: &std::path::Path) -> String {
+    crate::ssh::shell_quote(&shell_path(path))
+}
+
+/// `sh -c script`, through [`command`].
+pub fn sh_c(script: &str) -> std::process::Command {
+    command(&sh(), ["-c", script])
+}
 
 /// Who may use a file or folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

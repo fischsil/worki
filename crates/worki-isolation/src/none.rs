@@ -1,7 +1,7 @@
 use crate::os::{self, Mode};
 use crate::trace::Traced;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use serde::{Deserialize, Serialize};
 
@@ -14,13 +14,15 @@ use crate::{
 /// Resolves `command` the way the human's own terminal would (login + interactive shell, so
 /// version managers initialised in rc files are honoured).
 pub fn host_which(command: &str) -> Option<String> {
-    let out = Command::new(os::user_shell())
-        .args(["-l", "-i", "-c", "command -v \"$1\"", "_", command])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .traced()
-        .output()
-        .ok()?;
+    let out = os::command(
+        &os::user_shell(),
+        ["-l", "-i", "-c", "command -v \"$1\"", "_", command],
+    )
+    .stdin(Stdio::null())
+    .stderr(Stdio::null())
+    .traced()
+    .output()
+    .ok()?;
     command_path(&out).map(|path| os::native_path(&path))
 }
 
@@ -135,7 +137,7 @@ fn remove(removed: std::io::Result<()>) -> anyhow::Result<()> {
 /// finds the agent itself.
 fn wrapper_script(agent: &BuiltInAgent, bin: &Path, dir: &Path) -> String {
     let prefix = shell_quote(&format!("{}:", os::shell_path(bin)));
-    let home = shell_quote(&mac_agent_home(dir, agent.executable).to_string_lossy());
+    let home = os::quoted_path(&mac_agent_home(dir, agent.executable));
     let file_login = agent
         .file_login_env()
         .map(|(var, value)| format!("export {var}={value}\n"))
@@ -162,7 +164,7 @@ fn with_mac_agents(store: &Path, req: &LaunchRequest) -> Launch {
     if let (Some(bin), Some(command)) = (&bin, &req.command) {
         req.command = Some(format!(
             "export PATH={}:\"$PATH\"; {command}",
-            shell_quote(&os::shell_path(bin))
+            os::quoted_path(bin)
         ));
     }
     let mut env = agents.env;
@@ -212,6 +214,7 @@ mod tests {
         let store = tempfile::tempdir().unwrap();
         let ws = Workspace {
             repo: "/r".into(),
+            kind: crate::ProjectKind::Git,
             worktree_root: "/wt".into(),
             worktree: Some("/w".into()),
             agent_dirs: [
@@ -242,7 +245,7 @@ mod tests {
             ]
         );
         let bin = mac_agents_file(store.path(), Path::new("/w")).with_extension("bin");
-        assert!(l.args[2].starts_with(&format!("export PATH='{}':", bin.display())));
+        assert!(l.args[2].starts_with(&format!("export PATH='{}':", os::shell_path(&bin))));
         let wrapper = std::fs::read_to_string(bin.join("agy")).unwrap();
         assert!(wrapper.contains("export HOME='/p/agy-home'"));
         assert!(wrapper.contains("export AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1"));

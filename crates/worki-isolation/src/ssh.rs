@@ -181,10 +181,8 @@ pub struct SshCommand {
 
 impl SshCommand {
     pub fn std(&self) -> Command {
-        let ssh = crate::os::tool("ssh");
-        let mut cmd = Command::new(&ssh);
-        cmd.args(crate::os::args_for(&ssh, &self.args))
-            .envs(self.env.iter().map(|(k, v)| (k, v)));
+        let mut cmd = crate::os::command(&crate::os::tool("ssh"), &self.args);
+        cmd.envs(self.env.iter().map(|(k, v)| (k, v)));
         cmd
     }
 }
@@ -566,13 +564,15 @@ impl Backend for Ssh {
         if error.is_some() {
             return checks;
         }
-        let git = self.has("git");
-        checks.push(Check::new(
-            "git",
-            git,
-            format!("git is installed on {}", self.name()),
-            format!("git is not installed on {}", self.name()),
-        ));
+        let git = !ws.is_some_and(Workspace::is_folder) && self.has("git");
+        if !ws.is_some_and(Workspace::is_folder) {
+            checks.push(Check::new(
+                "git",
+                git,
+                format!("git is installed on {}", self.name()),
+                format!("git is not installed on {}", self.name()),
+            ));
+        }
         if self.keep_alive {
             let tmux = self.has("tmux");
             checks.push(
@@ -590,22 +590,37 @@ impl Backend for Ssh {
                 .fix_if_failed(Fix::Provision),
             );
         }
-        if let Some(ws) = ws {
-            let repo = ws.repo.to_string_lossy();
-            let found = git
-                && self
-                    .sh(
-                        "git -C \"$1\" rev-parse --git-dir >/dev/null 2>&1",
-                        &[&repo],
-                        None,
-                    )
+        match ws {
+            Some(ws) if ws.is_folder() => {
+                let path = ws.repo.to_string_lossy();
+                let found = self
+                    .sh("test -d \"$1\"", &[&path], None)
                     .is_ok_and(|o| o.status.success());
-            checks.push(Check::new(
-                "repo",
-                found,
-                format!("The repository exists at {repo}"),
-                format!("There is no repository at {repo}"),
-            ));
+                checks.push(Check::new(
+                    "repo",
+                    found,
+                    format!("The folder exists at {path}"),
+                    format!("There is no folder at {path}"),
+                ));
+            }
+            Some(ws) => {
+                let repo = ws.repo.to_string_lossy();
+                let found = git
+                    && self
+                        .sh(
+                            "git -C \"$1\" rev-parse --git-dir >/dev/null 2>&1",
+                            &[&repo],
+                            None,
+                        )
+                        .is_ok_and(|o| o.status.success());
+                checks.push(Check::new(
+                    "repo",
+                    found,
+                    format!("The repository exists at {repo}"),
+                    format!("There is no repository at {repo}"),
+                ));
+            }
+            None => {}
         }
         checks
     }
@@ -637,17 +652,16 @@ impl Backend for Ssh {
         for p in paths {
             ensure_relative(p)?;
         }
-        let tar = Command::new(crate::os::tool("tar"))
-            .arg("-C")
-            .arg(from_home)
-            .arg("-cf")
-            .arg("-")
-            .args(paths)
-            .env("COPYFILE_DISABLE", "1")
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .traced()
-            .output()?;
+        let args = [Path::new("-C"), from_home, Path::new("-cf"), Path::new("-")];
+        let tar = crate::os::command(
+            &crate::os::tool("tar"),
+            args.into_iter().chain(paths.iter().map(PathBuf::as_path)),
+        )
+        .env("COPYFILE_DISABLE", "1")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .traced()
+        .output()?;
         let tar = check_output(tar, "packing files")?;
         self.checked(
             "tar -xf - -C \"$HOME\" 2>&1 | grep -v 'Ignoring unknown extended header' >&2; exit 0",
@@ -689,10 +703,7 @@ mod tests {
     #[test]
     fn quotes_for_the_remote_shell() {
         let cmd = remote_sh("printf '%s|' \"$@\"", &["a b", "it's", "$HOME"]);
-        let out = Command::new(crate::os::sh())
-            .args(["-c", &cmd])
-            .output()
-            .unwrap();
+        let out = crate::os::sh_c(&cmd).output().unwrap();
         assert_eq!(String::from_utf8_lossy(&out.stdout), "a b|it's|$HOME|");
     }
 
@@ -703,10 +714,7 @@ mod tests {
             ("bad name".into(), "v".into()),
         ];
         let script = format!("{}printf %s \"$A\"", env_file(&env));
-        let out = Command::new(crate::os::sh())
-            .args(["-c", &script])
-            .output()
-            .unwrap();
+        let out = crate::os::sh_c(&script).output().unwrap();
         assert_eq!(String::from_utf8_lossy(&out.stdout), "x'y $z");
         assert!(!env_file(&env).contains("bad name"));
     }

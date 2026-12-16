@@ -26,12 +26,18 @@ pub fn from_msys(msys: &str) -> String {
     }
 }
 
-/// `arg` such that Git Bash reads it back unchanged from a Windows command line quoted by the
-/// usual rules (Rust's, portable-pty's). Inside quotes Cygwin also turns `\\` into `\`, which those
-/// rules leave as it is, so each backslash run not followed by `"` or the end is doubled. Only
-/// arguments with a space or tab get quoted, and only those are changed.
+/// `arg` as Git Bash reads it back unchanged from a Windows command line: in double quotes, where
+/// Cygwin takes `\\` and `\"` as escapes and every other character as it is.
+pub fn quote(arg: &str) -> String {
+    format!("\"{}\"", arg.replace('\\', "\\\\").replace('"', "\\\""))
+}
+
+/// `arg` such that Git Bash reads it back unchanged from a command line that portable-pty quotes
+/// by the native rules. Inside quotes Cygwin also turns `\\` into `\`, which those rules leave as
+/// it is, so each backslash run not followed by `"` or the end is doubled. portable-pty passes an
+/// argument without these characters unquoted, where Cygwin expands `*`, `{a,b}` and quotes.
 pub fn command_line_arg(arg: &str) -> String {
-    if !arg.contains([' ', '\t']) {
+    if !arg.contains([' ', '\t', '\n', '\x0b', '"']) {
         return arg.to_owned();
     }
     let mut out = String::with_capacity(arg.len() + 8);
@@ -75,10 +81,18 @@ mod tests {
     }
 
     #[test]
+    fn quotes_by_cygwin_rules() {
+        assert_eq!(quote(r#"{"a":"b\c"}"#), r#""{\"a\":\"b\\c\"}""#);
+        assert_eq!(quote(""), r#""""#);
+    }
+
+    #[test]
     fn doubles_backslashes_that_quoting_would_halve() {
         assert_eq!(command_line_arg(r"a\\b"), r"a\\b");
         assert_eq!(command_line_arg(r"printf '\\033' x"), r"printf '\\\\033' x");
         assert_eq!(command_line_arg(r#"say \"hi\" \\"#), r#"say \"hi\" \\"#);
         assert_eq!(command_line_arg(r"a b\"), r"a b\");
+        assert_eq!(command_line_arg(r#"x\\"y""#), r#"x\\"y""#);
+        assert_eq!(command_line_arg("x\\\\\ny"), "x\\\\\\\\\ny");
     }
 }

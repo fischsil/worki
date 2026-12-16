@@ -183,11 +183,15 @@ mod tests {
 
     #[tokio::test]
     async fn stopping_ends_what_the_snippet_started() {
-        let marker = format!("worki-snippet-test-{}", std::process::id());
+        let dir = tempfile::tempdir().unwrap();
+        let marker = dir.path().join("still-running");
         let (_, log) = collect();
         let started = Instant::now();
         let code = run_streamed(
-            snippet(&format!("sh -c 'sleep 300; : {marker}' & sleep 300")),
+            snippet(&format!(
+                "sh -c 'sleep 1; touch \"$1\"' _ {} & sleep 300",
+                worki_isolation::os::quoted_path(&marker)
+            )),
             log,
             tokio::time::sleep(Duration::from_millis(500)),
         )
@@ -195,16 +199,8 @@ mod tests {
         .unwrap();
         assert_eq!(code, None);
         assert!(started.elapsed() < Duration::from_secs(4));
-        tokio::time::sleep(Duration::from_millis(300)).await;
-        let left = std::process::Command::new("pgrep")
-            .args(["-f", &marker])
-            .output()
-            .unwrap();
-        assert!(
-            left.stdout.is_empty(),
-            "still running: {}",
-            String::from_utf8_lossy(&left.stdout)
-        );
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert!(!marker.exists(), "what the snippet started still runs");
     }
 
     #[tokio::test]

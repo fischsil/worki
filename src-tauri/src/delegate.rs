@@ -467,6 +467,7 @@ mod tests {
             id: id.into(),
             name: id.to_uppercase(),
             repo_path: PathBuf::from(format!("/{id}")),
+            kind: Default::default(),
             worktree_root: PathBuf::from(format!("/{id}-wt")),
             default_base: "main".into(),
             isolation: Default::default(),
@@ -541,9 +542,13 @@ mod tests {
     }
 
     fn sh(script: &str, limit: Duration, cancel: &Cancel) -> ToolOutcome {
-        let mut command = Command::new(worki_isolation::os::sh());
-        command.args(["-c", script]);
-        run(command, limit, cancel, Some("signed out")).unwrap()
+        run(
+            worki_isolation::os::sh_c(script),
+            limit,
+            cancel,
+            Some("signed out"),
+        )
+        .unwrap()
     }
 
     const LONG: Duration = Duration::from_secs(30);

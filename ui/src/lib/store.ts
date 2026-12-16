@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { SessionKind } from "./api";
+import type { ModelChoice, SessionKind } from "./api";
 import type { AskPrompt } from "./askPrompts";
 
 export type DialogState =
@@ -10,6 +10,7 @@ export type DialogState =
   | { kind: "worktreeEnvironment"; projectId: string; path: string }
   | { kind: "projectSettings"; projectId: string }
   | { kind: "addRemoteProject" }
+  | { kind: "job"; jobId: string | null; projectId: string | null }
   | { kind: "settings"; tab: SettingsTab }
   | null;
 
@@ -18,6 +19,12 @@ export type SettingsTab = "general" | "appearance" | "openIn" | "agents" | "isol
 export interface PrDraft {
   title: string;
   body: string;
+}
+
+/** Models and permission modes an agent offered in its last chat, for the job dialog to suggest. */
+export interface AgentOptions {
+  models: ModelChoice[];
+  permissionModes: string[];
 }
 
 export type ChangesScope = "uncommitted" | "branch";
@@ -81,6 +88,14 @@ interface UiState {
   /** The branch's commit list is open, not folded to its heading. */
   commitListOpen: boolean;
   dialog: DialogState;
+  /** The main area shows the jobs table instead of the selected worktree. */
+  showJobs: boolean;
+  /** The job the jobs table opens, once. */
+  focusedJob: string | null;
+  focusJob: (jobId: string | null) => void;
+  agentOptions: Record<string, AgentOptions>;
+  openJobs: (jobId?: string | null) => void;
+  rememberAgentOptions: (profileId: string, options: AgentOptions) => void;
   select: (projectId: string, worktreePath: string | null) => void;
   toggleCollapsed: (projectId: string) => void;
   setActiveSession: (worktreePath: string, sessionId: string) => void;
@@ -147,7 +162,15 @@ export const useUi = create<UiState>()(
       accountFilter: null,
       commitListOpen: false,
       dialog: null,
-      select: (selectedProjectId, selectedWorktreePath) => set({ selectedProjectId, selectedWorktreePath }),
+      showJobs: false,
+      focusedJob: null,
+      agentOptions: {},
+      openJobs: (jobId = null) => set({ showJobs: true, focusedJob: jobId }),
+      focusJob: (focusedJob) => set({ focusedJob }),
+      rememberAgentOptions: (profileId, options) =>
+        set((s) => ({ agentOptions: { ...s.agentOptions, [profileId]: options } })),
+      select: (selectedProjectId, selectedWorktreePath) =>
+        set({ selectedProjectId, selectedWorktreePath, showJobs: false }),
       toggleCollapsed: (id) => set((s) => ({ collapsed: { ...s.collapsed, [id]: !s.collapsed[id] } })),
       setActiveSession: (path, id) => set((s) => ({ activeSession: { ...s.activeSession, [path]: id } })),
       setActiveTerminal: (path, id) => set((s) => ({ activeTerminal: { ...s.activeTerminal, [path]: id } })),
@@ -218,6 +241,7 @@ export const useUi = create<UiState>()(
         prDrafts,
         askPrompts,
         writerCommand,
+        agentOptions,
       }) => ({
         selectedProjectId,
         selectedWorktreePath,
@@ -244,6 +268,7 @@ export const useUi = create<UiState>()(
         prDrafts,
         askPrompts,
         writerCommand,
+        agentOptions,
       }),
       merge: (persisted, current) => {
         const saved = persisted as Partial<UiState>;

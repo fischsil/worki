@@ -1,3 +1,4 @@
+use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
@@ -38,20 +39,43 @@ fn find_git_bash() -> Option<PathBuf> {
         .find(|bash| bash.is_file())
 }
 
+fn git_root() -> Option<&'static Path> {
+    git_bash()?.parent()?.parent()
+}
+
 /// Git Bash and the programs next to it in `usr\bin` are Cygwin programs, which read a Windows
 /// command line by other rules than native ones.
-pub fn args_for<S: AsRef<str>>(program: &str, args: impl IntoIterator<Item = S>) -> Vec<String> {
-    let git_usr_bin = git_bash()
-        .and_then(|bash| bash.parent()?.parent())
-        .map(|git| git.join(r"usr\bin"));
+fn is_cygwin(program: &str) -> bool {
     let program = Path::new(program);
-    let cygwin =
-        git_bash() == Some(program) || git_usr_bin.is_some_and(|bin| program.starts_with(bin));
-    args.into_iter()
-        .map(|a| match cygwin {
-            true => msys::command_line_arg(a.as_ref()),
-            false => a.as_ref().to_owned(),
-        })
+    git_bash() == Some(program)
+        || git_root().is_some_and(|git| program.starts_with(git.join(r"usr\bin")))
+}
+
+pub fn command<S: AsRef<OsStr>>(
+    program: &str,
+    args: impl IntoIterator<Item = S>,
+) -> std::process::Command {
+    use std::os::windows::process::CommandExt;
+    let mut cmd = std::process::Command::new(program);
+    let cygwin = is_cygwin(program);
+    for arg in args {
+        match cygwin {
+            true => cmd.raw_arg(msys::quote(&arg.as_ref().to_string_lossy())),
+            false => cmd.arg(arg),
+        };
+    }
+    cmd
+}
+
+pub fn args_for<S: AsRef<OsStr>>(
+    program: &str,
+    args: impl IntoIterator<Item = S>,
+) -> Vec<OsString> {
+    let args = args.into_iter().map(|a| a.as_ref().to_owned());
+    if !is_cygwin(program) {
+        return args.collect();
+    }
+    args.map(|a| msys::command_line_arg(&a.to_string_lossy()).into())
         .collect()
 }
 
@@ -69,8 +93,8 @@ pub fn sh() -> String {
 /// A program of Git for Windows, which brings the Unix tools worki runs (`ssh`, `tar`, `id`,
 /// `curl`); else `name`, found on `PATH`.
 pub fn tool(name: &str) -> String {
-    let git = git_bash().and_then(|bash| bash.parent()?.parent());
-    git.into_iter()
+    git_root()
+        .into_iter()
         .flat_map(|git| [git.join(r"usr\bin"), git.join(r"mingw64\bin")])
         .map(|dir| dir.join(format!("{name}.exe")))
         .find(|exe| exe.is_file())

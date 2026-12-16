@@ -15,6 +15,7 @@ pub mod vault;
 
 use crate::trace::Traced;
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -66,6 +67,34 @@ pub enum Isolation {
         #[serde(default)]
         keep_alive: bool,
     },
+}
+
+/// What a project's folder is: a git repository with worktrees, or a plain folder that is its own
+/// only workspace and has no git data to protect.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum ProjectKind {
+    #[default]
+    Git,
+    Folder,
+}
+
+impl ProjectKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Git => "git",
+            Self::Folder => "folder",
+        }
+    }
+
+    /// Anything but `git` is a folder, so a kind this version doesn't know never gets git run in it.
+    pub fn parse(text: &str) -> Self {
+        if text == "git" {
+            Self::Git
+        } else {
+            Self::Folder
+        }
+    }
 }
 
 /// Per-project choice: follow the global default or pick a mechanism.
@@ -185,10 +214,7 @@ impl Isolation {
         match self {
             Self::None => Ok(()),
             Self::MacUser { user } => {
-                anyhow::ensure!(
-                    self.available(),
-                    "User Isolation is only available on macOS and Linux"
-                );
+                anyhow::ensure!(self.available(), USER_ISOLATION_UNAVAILABLE);
                 let valid = !user.is_empty()
                     && user.len() <= 31
                     && !user.starts_with('-')
@@ -313,15 +339,10 @@ pub struct Launch {
 }
 
 impl Launch {
-    /// `args` as the spawned program must get them, for a spawner other than [`Self::command`].
-    pub fn spawn_args(&self) -> Vec<String> {
-        os::args_for(&self.program, &self.args)
-    }
-
     /// The process to spawn, with its environment set up.
     pub fn command(&self) -> Command {
-        let mut cmd = Command::new(&self.program);
-        cmd.args(self.spawn_args()).current_dir(&self.cwd);
+        let mut cmd = os::command(&self.program, &self.args);
+        cmd.current_dir(&self.cwd);
         if self.clear_env {
             cmd.env_clear();
         }
@@ -329,6 +350,8 @@ impl Launch {
         cmd
     }
 }
+
+pub const USER_ISOLATION_UNAVAILABLE: &str = "User Isolation is only available on macOS and Linux.";
 
 pub fn main_checkout_refused(checkout: &Path) -> String {
     format!(
@@ -586,6 +609,7 @@ pub const PROJECT_FOLDER: &str = "/worki/project";
 #[derive(Debug, Clone)]
 pub struct Workspace {
     pub repo: PathBuf,
+    pub kind: ProjectKind,
     pub worktree_root: PathBuf,
     pub worktree: Option<PathBuf>,
     /// Folders of agents in [`BUILT_IN_AGENTS`], by executable: the project's or the worktree's
@@ -601,6 +625,12 @@ pub struct Workspace {
     /// What to do with an existing environment made with other Claude Code folders, project
     /// folder or resources than `ws` asks for.
     pub outdated: Outdated,
+}
+
+impl Workspace {
+    pub fn is_folder(&self) -> bool {
+        self.kind == ProjectKind::Folder
+    }
 }
 
 /// CPUs and memory a container or sandbox gets when it's created.
@@ -938,15 +968,14 @@ pub(crate) fn run_with_stdin(cmd: &mut Command, stdin: Option<&[u8]>) -> anyhow:
 /// `tar` writing an archive of `paths` (relative to `from_home`) to stdout, following symlinks
 /// and leaving out macOS-only metadata the other side can't restore.
 pub(crate) fn pack_home_files(from_home: &Path, paths: &[PathBuf]) -> Command {
-    let mut tar = Command::new(os::tool("tar"));
-    tar.args(["--no-acls", "--no-xattrs"]);
+    let mut args: Vec<&OsStr> = ["--no-acls", "--no-xattrs"].map(OsStr::new).to_vec();
     if cfg!(target_os = "macos") {
-        tar.args(["--no-mac-metadata", "--no-fflags"]);
+        args.extend(["--no-mac-metadata", "--no-fflags"].map(OsStr::new));
     }
-    tar.args(["-h", "-cf", "-", "-C"])
-        .arg(from_home)
-        .args(paths);
-    tar
+    args.extend(["-h", "-cf", "-", "-C"].map(OsStr::new));
+    args.push(from_home.as_os_str());
+    args.extend(paths.iter().map(|p| p.as_os_str()));
+    os::command(&os::tool("tar"), args)
 }
 
 pub fn current_user() -> String {
@@ -954,8 +983,7 @@ pub fn current_user() -> String {
         .into_iter()
         .find_map(|var| std::env::var(var).ok().filter(|u| !u.is_empty()))
         .or_else(|| {
-            Command::new(os::tool("id"))
-                .arg("-un")
+            os::command(&os::tool("id"), ["-un"])
                 .traced()
                 .output()
                 .ok()
@@ -974,6 +1002,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn links_agent_folders_the_agent_cant_be_told_in_place_of_its_own() {
         let dir = tempfile::tempdir().unwrap();
         let (home, agy) = (dir.path().join("home"), dir.path().join("agy"));
@@ -1003,7 +1032,7 @@ mod tests {
         let saved = Isolation::DockerSandbox {
             template: Some("worki-app:20261109-1200".into()),
         };
-        assert!(saved.validate().is_ok());
+        assert_eq!(saved.validate().is_ok(), os::DOCKER_SANDBOXES);
         assert!(Isolation::DockerSandbox {
             template: Some("--privileged".into()),
         }

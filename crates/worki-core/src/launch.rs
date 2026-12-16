@@ -448,10 +448,12 @@ const MCP_DIR: &str = "\"$HOME/.worki/mcp/$WORKI_SESSION_ID\"";
 
 /// The agent's side of the link: the MCP server the agent starts, joining its stdin and stdout to
 /// the session's pipes. The pipes exist only once worki's side runs (see [`mcp_link_command`]);
-/// without them it fails rather than writing a plain file.
+/// without them it fails rather than writing a plain file. The end of stdin stops the reader of
+/// `down` even when the shell itself was killed, as killing a Git Bash program on Windows leaves its
+/// children; a reader left behind would take the next server's answers.
 pub const MCP_SERVER_COMMAND: &str = "d=\"$HOME/.worki/mcp/$WORKI_SESSION_ID\"; \
 [ -p \"$d/up\" ] && [ -p \"$d/down\" ] || { echo 'worki is not connected' >&2; exit 1; }; \
-exec 3<&0; cat <&3 > \"$d/up\" & exec cat \"$d/down\"";
+exec 3<&0; cat \"$d/down\" & r=$!; { cat <&3 > \"$d/up\"; kill $r 2>/dev/null; } & wait $r";
 
 /// worki's side of the session's link to its MCP server, run where the agent runs and kept open by
 /// worki: makes the pipes (kept for a reconnect), prints `ready`, then passes what the agent sends
@@ -681,11 +683,17 @@ fn codex_notify_setting() -> String {
 
 /// Codex's `notify` program, called with a JSON payload after each turn and when it waits for an
 /// approval: it records the conversation (`thread-id`) for resuming and tells worki the agent
-/// needs the user, as a notification since Codex reports no start of work.
-const CODEX_NOTIFY: &str = r#"p="$1"
-id=$(printf '%s' "$p" | sed -n 's/.*"thread-id" *: *"\([^"]*\)".*/\1/p')
+/// needs the user, as a notification since Codex reports no start of work. Codex quotes the
+/// payload by the native rules, which Git Bash on Windows misreads, so it reads no quotes: the
+/// id is the first word of letters, digits and `-` after `thread-id`. A payload without spaces
+/// goes unquoted, and Git Bash drops it as a `{a,b}` pattern that names no file.
+const CODEX_NOTIFY: &str = r#"p="$*"
+id=${p#*thread-id}
+[ "$id" = "$p" ] && id=
+id=${id#"${id%%[0-9A-Za-z]*}"}
+id=${id%%[!0-9A-Za-z-]*}
 if [ -n "$id" ] && [ -n "$WORKI_SESSION_ID" ]; then
-  mkdir -p "$WORKI_CODEX_SESSIONS" && printf '%s' "$id" > "$WORKI_CODEX_SESSIONS/$WORKI_SESSION_ID"
+  { [ -d "$WORKI_CODEX_SESSIONS" ] || mkdir -p "$WORKI_CODEX_SESSIONS"; } && printf '%s' "$id" > "$WORKI_CODEX_SESSIONS/$WORKI_SESSION_ID"
 fi
 case "$p" in
   *approval-requested*) m="Codex needs your approval" ;;
@@ -994,16 +1002,18 @@ mod tests {
             continue_command(&Isolation::None, wt, ChatAgent::Claude, "abc"),
             in_dir
         );
-        let as_agent = continue_command(
-            &Isolation::MacUser {
-                user: "_worki".into(),
-            },
-            wt,
-            ChatAgent::Claude,
-            "abc",
-        );
-        assert!(as_agent.starts_with("'/usr/bin/sudo' '-n' '-u' '_worki' '-H' '--' "));
-        assert!(as_agent.ends_with(&format!("'-l' '-i' '-c' {}", shell_quote(in_dir))));
+        if worki_isolation::os::USER_ISOLATION {
+            let as_agent = continue_command(
+                &Isolation::MacUser {
+                    user: "_worki".into(),
+                },
+                wt,
+                ChatAgent::Claude,
+                "abc",
+            );
+            assert!(as_agent.starts_with("'/usr/bin/sudo' '-n' '-u' '_worki' '-H' '--' "));
+            assert!(as_agent.ends_with(&format!("'-l' '-i' '-c' {}", shell_quote(in_dir))));
+        }
         let sbx = continue_command(
             &Isolation::DockerSandbox { template: None },
             wt,
@@ -1058,28 +1068,37 @@ mod tests {
 
     #[test]
     fn codex_notify_records_the_conversation_and_tells_worki() {
-        let dir = tempfile::tempdir().unwrap();
-        let tty = dir.path().join("tty");
-        std::fs::write(&tty, "").unwrap();
-        let payload = r#"{"type":"agent-turn-complete","thread-id":"01a1cc36-bd4a","turn-id":"1"}"#;
-        let ok = sh_c(super::CODEX_NOTIFY)
-            .args(["worki", payload])
-            .env_remove("TMUX")
-            .env("WORKI_SESSION_ID", "s1")
-            .env("WORKI_CODEX_SESSIONS", dir.path().join("sessions"))
-            .env("WORKI_TTY", &tty)
-            .status()
-            .unwrap()
-            .success();
-        assert!(ok);
-        assert_eq!(
-            std::fs::read_to_string(dir.path().join("sessions/s1")).unwrap(),
-            "01a1cc36-bd4a"
-        );
-        assert_eq!(
-            std::fs::read_to_string(&tty).unwrap(),
-            "\x1b]777;notify;Codex;Codex finished\x07"
-        );
+        for payload in [
+            r#"{"type":"agent-turn-complete","thread-id":"01a1cc36-bd4a","turn-id":"1"}"#,
+            r#"{\type:agent-turn-complete,thread-id:01a1cc36-bd4a,turn-id:1}"#,
+            r#"{"type":"agent-turn-complete","thread-id":"01a1cc36-bd4a","cwd":"C:\\w","last-assistant-message":"Done, see \"a b\"."}"#,
+        ]
+        .into_iter()
+        .filter(|p| !cfg!(windows) || p.contains(' '))
+        {
+            let dir = tempfile::tempdir().unwrap();
+            let tty = dir.path().join("tty");
+            std::fs::write(&tty, "").unwrap();
+            let out = std::process::Command::new(worki_isolation::os::sh())
+                .args(["-c", super::CODEX_NOTIFY, "worki", payload])
+                .env_remove("TMUX")
+                .env("WORKI_SESSION_ID", "s1")
+                .env("WORKI_CODEX_SESSIONS", dir.path().join("sessions"))
+                .env("WORKI_TTY", &tty)
+                .output()
+                .unwrap();
+            assert!(out.status.success());
+            assert_eq!(
+                std::fs::read_to_string(dir.path().join("sessions/s1")).ok(),
+                Some("01a1cc36-bd4a".into()),
+                "{payload}: {}",
+                String::from_utf8_lossy(&out.stderr)
+            );
+            assert_eq!(
+                std::fs::read_to_string(&tty).unwrap(),
+                "\x1b]777;notify;Codex;Codex finished\x07"
+            );
+        }
     }
 
     /// Stands in for Codex: logs how it was started to `$LOG`.
@@ -1286,8 +1305,8 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
         assert_eq!(
             String::from_utf8(launched.stdout).unwrap(),
             format!(
-                "agy|acp|--dangerously-skip-permissions|--add-dir|{}|",
-                folder.display()
+                "agy|acp|--dangerously-skip-permissions|--add-dir|{}/.worki/mcp/s1/agy|",
+                shell_home(home.path())
             )
         );
         assert_eq!(
@@ -1540,42 +1559,75 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
             .unwrap()
     }
 
-    fn line(reader: &mut impl std::io::BufRead) -> String {
-        let mut line = String::new();
-        reader.read_line(&mut line).unwrap();
-        line
-    }
-
     #[test]
     fn mcp_link_joins_the_agent_to_worki_across_restarts() {
-        use std::io::{BufReader, Write};
+        use std::io::Write;
         let home = tempfile::tempdir().unwrap();
-        let unlinked = sh(MCP_SERVER_COMMAND, home.path())
-            .wait_with_output()
-            .unwrap();
-        assert!(!unlinked.status.success());
+        let unlinked = Running(sh(MCP_SERVER_COMMAND, home.path()));
+        assert!(!unlinked.wait("the unlinked server").success());
         assert!(!home.path().join(".worki/mcp/s1/up").exists());
 
-        let mut link = sh(&mcp_link_command("s1"), home.path());
-        let mut from_agent = BufReader::new(link.stdout.take().unwrap());
-        let mut to_agent = link.stdin.take().unwrap();
-        assert_eq!(line(&mut from_agent), "ready\n");
+        let mut link = Running(sh(&mcp_link_command("s1"), home.path()));
+        let from_agent = link.lines();
+        let mut to_agent = link.0.stdin.take().unwrap();
+        assert_eq!(next(&from_agent, "ready"), "ready");
         for round in ["1", "2"] {
-            let mut server = sh(MCP_SERVER_COMMAND, home.path());
-            let mut from_worki = BufReader::new(server.stdout.take().unwrap());
-            writeln!(server.stdin.as_mut().unwrap(), "ask {round}").unwrap();
-            assert_eq!(line(&mut from_agent), format!("ask {round}\n"));
+            let mut server = Running(sh(MCP_SERVER_COMMAND, home.path()));
+            let from_worki = server.lines();
+            writeln!(server.0.stdin.as_mut().unwrap(), "ask {round}").unwrap();
+            assert_eq!(next(&from_agent, "the ask"), format!("ask {round}"));
             writeln!(to_agent, "answer {round}").unwrap();
-            assert_eq!(line(&mut from_worki), format!("answer {round}\n"));
-            server.kill().unwrap();
-            server.wait().unwrap();
+            assert_eq!(next(&from_worki, "the answer"), format!("answer {round}"));
         }
 
-        let server = sh(MCP_SERVER_COMMAND, home.path());
+        let server = Running(sh(MCP_SERVER_COMMAND, home.path()));
         std::thread::sleep(std::time::Duration::from_millis(200));
         drop(to_agent);
-        assert!(link.wait().unwrap().success());
-        assert!(server.wait_with_output().unwrap().status.success());
+        assert!(link.wait("the link").success());
+        assert!(server.wait("the last server").success());
+    }
+
+    /// A child that is killed if the test ends first, so a hang fails in seconds.
+    struct Running(std::process::Child);
+
+    const HANG: std::time::Duration = std::time::Duration::from_secs(20);
+
+    impl Running {
+        fn lines(&mut self) -> std::sync::mpsc::Receiver<String> {
+            use std::io::BufRead;
+            let stdout = std::io::BufReader::new(self.0.stdout.take().unwrap());
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                for line in stdout.lines().map_while(Result::ok) {
+                    tx.send(line).ok();
+                }
+            });
+            rx
+        }
+
+        fn wait(mut self, what: &str) -> std::process::ExitStatus {
+            let deadline = std::time::Instant::now() + HANG;
+            while std::time::Instant::now() < deadline {
+                if let Some(status) = self.0.try_wait().unwrap() {
+                    return status;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(50));
+            }
+            panic!("{what} still runs after {HANG:?}");
+        }
+    }
+
+    impl Drop for Running {
+        fn drop(&mut self) {
+            self.0.kill().ok();
+            self.0.wait().ok();
+        }
+    }
+
+    fn next(lines: &std::sync::mpsc::Receiver<String>, what: &str) -> String {
+        lines
+            .recv_timeout(HANG)
+            .unwrap_or_else(|_| panic!("no {what} within {HANG:?}"))
     }
 
     #[test]
@@ -1593,7 +1645,10 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
         let dir = home.path().join(".worki/mcp/s1/agy");
         assert_eq!(
             String::from_utf8(out.stdout).unwrap(),
-            format!("agy|--model|m|--add-dir|{}|hi|", dir.display())
+            format!(
+                "agy|--model|m|--add-dir|{}/.worki/mcp/s1/agy|hi|",
+                shell_home(home.path())
+            )
         );
         let config: serde_json::Value = serde_json::from_str(
             &std::fs::read_to_string(dir.join(".agents/mcp_config.json")).unwrap(),
@@ -1662,10 +1717,14 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
         assert!(delegate_request(&profile("aider"), true, Path::new("/w"), vec![], "x").is_none());
     }
 
-    fn sh_c(script: &str) -> std::process::Command {
-        let mut cmd = std::process::Command::new(worki_isolation::os::sh());
-        cmd.args(["-c", script]);
-        cmd
+    use worki_isolation::os::sh_c;
+
+    fn shell_home(home: &Path) -> String {
+        let out = sh_c("printf %s \"$HOME\"")
+            .env("HOME", home)
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap()
     }
 
     fn path_with(dir: &Path) -> std::ffi::OsString {

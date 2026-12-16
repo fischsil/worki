@@ -23,6 +23,14 @@ pub(super) fn shared_install(_user: &str, _paths: &[PathBuf]) -> Result<()> {
     Ok(())
 }
 
+pub(super) fn record_folder(_user: &str, _folder: &Path) -> Result<()> {
+    Ok(())
+}
+
+pub(super) fn forget_folders_in(_user: &str, _dir: &Path) -> Result<()> {
+    Ok(())
+}
+
 pub(super) fn checks(_backend: &MacUser) -> Vec<Check> {
     Vec::new()
 }
