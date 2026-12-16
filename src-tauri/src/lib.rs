@@ -12,6 +12,7 @@ mod isolation;
 mod jobs;
 mod logging;
 mod openers;
+mod rpc;
 mod sessions;
 mod snippets;
 mod ws;
@@ -22,7 +23,7 @@ use std::sync::Arc;
 #[cfg(target_os = "macos")]
 use tauri::menu::{AboutMetadata, PredefinedMenuItem};
 use tauri::menu::{Menu, MenuItem};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
+use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 use tauri_plugin_opener::OpenerExt;
 use worki_core::ProjectService;
 use worki_pty::{SessionHost, SessionInfo, SessionState};
@@ -67,24 +68,6 @@ async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
 ) -> CmdResult<T> {
     spawn_traced(f).await.map_err(err)?.map_err(err_chain)
-}
-
-fn dispatch(app: tauri::AppHandle) -> ws::Dispatch {
-    std::sync::Arc::new(move |cmd, _args| {
-        let app = app.clone();
-        Box::pin(async move {
-            match cmd.as_str() {
-                "ping" => Ok("pong".into()),
-                "list_projects" => {
-                    let projects = spawn_traced(move || commands::list_projects(app.state()))
-                        .await
-                        .map_err(err)??;
-                    serde_json::to_value(projects).map_err(err)
-                }
-                _ => Err(format!("unknown command {cmd:?}")),
-            }
-        })
-    })
 }
 
 /// Opens the window at most of the screen's usable area, up to a size where more room stops
@@ -166,7 +149,9 @@ pub fn run() {
         );
     }
     let ws = ws::Server::bind(origins).expect("binding the websocket server");
+    let events = ws::Events::new();
     let app = tauri::Builder::default()
+        .manage(events.clone())
         .plugin(
             tauri::plugin::Builder::<tauri::Wry>::new("worki-ws")
                 .js_init_script(ws.init_script().expect("reading the websocket port"))
@@ -175,7 +160,7 @@ pub fn run() {
         .menu(app_menu)
         .on_menu_event(|app, event| {
             if event.id() == OPEN_SETTINGS {
-                app.emit(OPEN_SETTINGS, ()).ok();
+                crate::rpc::emit(app, OPEN_SETTINGS, ());
             } else if event.id() == SHOW_LOGS {
                 if let Ok(dir) = app.path().app_log_dir() {
                     std::fs::create_dir_all(&dir).ok();
@@ -221,7 +206,7 @@ pub fn run() {
                 if matches!(info.state, SessionState::Exited { .. }) {
                     handle.state::<delegate::McpLinks>().end(&info.id);
                 }
-                handle.emit("session-changed", info).ok();
+                crate::rpc::emit(&handle, "session-changed", info);
             }));
             app.manage(delegate::McpLinks::default());
             app.manage(activity::Activities::default());
@@ -237,7 +222,11 @@ pub fn run() {
             });
 
             jobs::start_scheduler(app.handle().clone());
-            tauri::async_runtime::spawn(ws.serve(dispatch(app.handle().clone())));
+            let handle = app.handle().clone();
+            let dispatch: ws::Dispatch = std::sync::Arc::new(move |conn, cmd, args| {
+                dispatch(handle.clone(), conn, cmd, args)
+            });
+            tauri::async_runtime::spawn(ws.serve(dispatch, events));
 
             if let Some(window) = app.get_webview_window("main") {
                 fit_to_screen(&window);
@@ -258,134 +247,6 @@ pub fn run() {
             }
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![
-            activity::activities,
-            commands::list_projects,
-            commands::add_project,
-            commands::add_remote_project,
-            commands::ssh_password_set,
-            commands::set_ssh_password,
-            commands::update_project,
-            commands::remove_project,
-            commands::reorder_projects,
-            commands::setup_scripts,
-            commands::list_worktrees,
-            commands::list_branches,
-            commands::worktree_status,
-            commands::branch_changes,
-            commands::ssh_hosts,
-            commands::save_ssh_host,
-            commands::delete_ssh_host,
-            commands::file_diff,
-            openers::opener_settings,
-            openers::save_opener_settings,
-            openers::opener_app_from_path,
-            openers::open_in_app,
-            openers::app_icon,
-            commands::create_worktree,
-            commands::create_pr_worktree,
-            commands::open_pull_requests,
-            commands::remove_worktree,
-            commands::agent_settings,
-            commands::save_agent_profiles,
-            commands::set_remote_control,
-            awake::keep_awake,
-            awake::set_keep_awake,
-            commands::set_claude_settings,
-            commands::host_claude_settings,
-            commands::default_claude_settings,
-            isolation::isolation_settings,
-            isolation::save_isolation_settings,
-            isolation::isolation_doctor,
-            isolation::isolation_fix,
-            isolation::isolation_remove,
-            isolation::isolation_build_image,
-            isolation::worktree_isolation,
-            isolation::set_worktree_isolation,
-            isolation::warm_worktree,
-            accounts::add_account,
-            accounts::remove_account,
-            accounts::set_default_account,
-            accounts::log_in_account,
-            accounts::enter_login_code,
-            accounts::cancel_login,
-            accounts::set_project_account,
-            accounts::set_project_sign_in,
-            accounts::project_agent_dir,
-            agents::built_in_agents,
-            accounts::project_environment,
-            accounts::set_project_environment,
-            accounts::project_shared_dir,
-            accounts::account_token_set,
-            accounts::set_account_token,
-            accounts::obtain_account_token,
-            agents::agent_statuses,
-            agents::share_agent,
-            agents::sign_in_agent,
-            isolation::secret_status,
-            isolation::set_secret,
-            isolation::delete_secret,
-            isolation::set_variable,
-            isolation::delete_variable,
-            sessions::list_sessions,
-            sessions::spawn_session,
-            sessions::spawn_worktree_shell,
-            sessions::spawn_chat_session,
-            sessions::send_chat_message,
-            sessions::answer_chat_permission,
-            sessions::chat_image,
-            dictation::dictation_access,
-            dictation::start_dictation,
-            dictation::stop_dictation,
-            dictation::cancel_dictation,
-            sessions::interrupt_chat,
-            sessions::background_chat_commands,
-            sessions::stop_chat_tasks,
-            snippets::run_snippet,
-            snippets::stop_snippet,
-            sessions::session_continue_command,
-            sessions::change_chat_setting,
-            sessions::attach_session,
-            sessions::detach_session,
-            sessions::write_session,
-            sessions::resize_session,
-            sessions::dismiss_attention,
-            sessions::close_session,
-            sessions::reconnect_session,
-            sessions::restore_remote_sessions,
-            sessions::restore_agent_sessions,
-            commands::save_environment_template,
-            commands::snapshot_cleanup,
-            commands::set_snapshot_cleanup,
-            commands::environment_templates,
-            commands::snapshots,
-            commands::save_file,
-            commands::write_clipboard,
-            commands::delete_snapshot,
-            commands::commit_changes,
-            commands::branch_log,
-            commands::update_from_base,
-            commands::pull_request,
-            commands::create_pull_request,
-            commands::set_pull_request_base,
-            commands::draft_pull_request,
-            commands::draft_commits,
-            commands::push_branch,
-            commands::fetch_remote,
-            commands::compare_base,
-            commands::retarget_branch,
-            commands::pr_review_comments,
-            commands::pr_failed_checks,
-            commands::github_image,
-            jobs::list_jobs,
-            jobs::job_runs,
-            jobs::save_job,
-            jobs::delete_job,
-            jobs::set_job_enabled,
-            jobs::run_job_now,
-            jobs::dismiss_job_run,
-            jobs::next_job_run,
-        ])
         .build(context)
         .expect("error while building worki");
 
@@ -415,7 +276,7 @@ fn quit(app: &AppHandle) {
     if QUITTING.swap(true, Ordering::SeqCst) {
         return;
     }
-    app.emit("app-quitting", ()).ok();
+    crate::rpc::emit(app, "app-quitting", ());
     let app = app.clone();
     std::thread::spawn(move || {
         stop_everything(&app.state::<AppState>());
@@ -435,6 +296,170 @@ fn stop_everything(state: &AppState) {
             if let Err(e) = isolation.backend().shutdown() {
                 tracing::warn!("stopping {}: {e:#}", isolation.label());
             }
+        }
+    }
+}
+
+worki_macros::commands![
+    activity::activities,
+    commands::list_projects,
+    commands::add_project,
+    commands::add_remote_project,
+    commands::ssh_password_set,
+    commands::set_ssh_password,
+    commands::update_project,
+    commands::remove_project,
+    commands::reorder_projects,
+    commands::setup_scripts,
+    commands::list_worktrees,
+    commands::list_branches,
+    commands::worktree_status,
+    commands::branch_changes,
+    commands::ssh_hosts,
+    commands::save_ssh_host,
+    commands::delete_ssh_host,
+    commands::file_diff,
+    openers::opener_settings,
+    openers::save_opener_settings,
+    openers::opener_app_from_path,
+    openers::open_in_app,
+    openers::app_icon,
+    commands::create_worktree,
+    commands::create_pr_worktree,
+    commands::open_pull_requests,
+    commands::remove_worktree,
+    commands::agent_settings,
+    commands::save_agent_profiles,
+    commands::set_remote_control,
+    awake::keep_awake,
+    awake::set_keep_awake,
+    commands::set_claude_settings,
+    commands::host_claude_settings,
+    commands::default_claude_settings,
+    isolation::isolation_settings,
+    isolation::save_isolation_settings,
+    isolation::isolation_doctor,
+    isolation::isolation_fix,
+    isolation::isolation_remove,
+    isolation::isolation_build_image,
+    isolation::worktree_isolation,
+    isolation::set_worktree_isolation,
+    isolation::warm_worktree,
+    accounts::add_account,
+    accounts::remove_account,
+    accounts::set_default_account,
+    accounts::log_in_account,
+    accounts::enter_login_code,
+    accounts::cancel_login,
+    accounts::set_project_account,
+    accounts::set_project_sign_in,
+    accounts::project_agent_dir,
+    agents::built_in_agents,
+    accounts::project_environment,
+    accounts::set_project_environment,
+    accounts::project_shared_dir,
+    accounts::account_token_set,
+    accounts::set_account_token,
+    accounts::obtain_account_token,
+    agents::agent_statuses,
+    agents::share_agent,
+    agents::sign_in_agent,
+    isolation::secret_status,
+    isolation::set_secret,
+    isolation::delete_secret,
+    isolation::set_variable,
+    isolation::delete_variable,
+    sessions::list_sessions,
+    sessions::spawn_session,
+    sessions::spawn_worktree_shell,
+    sessions::spawn_chat_session,
+    sessions::send_chat_message,
+    sessions::answer_chat_permission,
+    sessions::chat_image,
+    dictation::dictation_access,
+    dictation::start_dictation,
+    dictation::stop_dictation,
+    dictation::cancel_dictation,
+    sessions::interrupt_chat,
+    sessions::background_chat_commands,
+    sessions::stop_chat_tasks,
+    snippets::run_snippet,
+    snippets::stop_snippet,
+    sessions::session_continue_command,
+    sessions::change_chat_setting,
+    sessions::attach_session,
+    sessions::detach_session,
+    sessions::write_session,
+    sessions::resize_session,
+    sessions::dismiss_attention,
+    sessions::close_session,
+    sessions::reconnect_session,
+    sessions::restore_remote_sessions,
+    sessions::restore_agent_sessions,
+    commands::save_environment_template,
+    commands::snapshot_cleanup,
+    commands::set_snapshot_cleanup,
+    commands::environment_templates,
+    commands::snapshots,
+    commands::save_file,
+    commands::write_clipboard,
+    commands::delete_snapshot,
+    commands::commit_changes,
+    commands::branch_log,
+    commands::update_from_base,
+    commands::pull_request,
+    commands::create_pull_request,
+    commands::set_pull_request_base,
+    commands::draft_pull_request,
+    commands::draft_commits,
+    commands::push_branch,
+    commands::fetch_remote,
+    commands::compare_base,
+    commands::retarget_branch,
+    commands::pr_review_comments,
+    commands::pr_failed_checks,
+    commands::github_image,
+    jobs::list_jobs,
+    jobs::job_runs,
+    jobs::save_job,
+    jobs::delete_job,
+    jobs::set_job_enabled,
+    jobs::run_job_now,
+    jobs::dismiss_job_run,
+    jobs::next_job_run,
+];
+
+#[cfg(test)]
+mod command_names {
+    use std::collections::BTreeSet;
+
+    fn called(source: &str) -> BTreeSet<&str> {
+        let parts: Vec<&str> = source.split("(\"").collect();
+        parts
+            .windows(2)
+            .filter(|pair| {
+                let before = pair[0];
+                before.rfind("call").is_some_and(|at| {
+                    let rest = &before[at + 4..];
+                    rest.is_empty() || (rest.starts_with('<') && rest.ends_with('>'))
+                })
+            })
+            .filter_map(|pair| pair[1].split('"').next())
+            .collect()
+    }
+
+    #[test]
+    fn the_ui_and_the_demo_name_the_same_commands() {
+        let commands: BTreeSet<&str> = super::COMMANDS.iter().copied().collect();
+        let api = called(include_str!("../../ui/src/lib/api.ts"));
+        assert_eq!(api, commands);
+        let demo = include_str!("../../ui/src/demo/main.tsx");
+        for case in demo.split("case \"").skip(1) {
+            let name = case.split('"').next().unwrap_or_default();
+            assert!(
+                name.starts_with("plugin:") || commands.contains(name),
+                "{name}"
+            );
         }
     }
 }

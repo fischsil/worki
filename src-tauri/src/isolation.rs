@@ -1,4 +1,4 @@
-use tauri::ipc::Channel;
+use crate::ws::Stream;
 use tauri::State;
 use worki_core::service::ProjectService;
 use worki_core::{secrets, Isolation, IsolationSettings, LogLine};
@@ -19,12 +19,12 @@ fn workspace(state: &AppState, project_id: Option<&str>) -> CmdResult<Option<Wor
         .transpose()
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn isolation_settings(state: State<'_, AppState>) -> CmdResult<IsolationSettings> {
     state.projects.isolation_settings().map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn save_isolation_settings(
     state: State<'_, AppState>,
     settings: IsolationSettings,
@@ -37,7 +37,7 @@ pub fn save_isolation_settings(
 }
 
 /// Health checks for an isolation mechanism, optionally against one project's files.
-#[tauri::command]
+#[worki_macros::command]
 pub async fn isolation_doctor(
     state: State<'_, AppState>,
     isolation: Isolation,
@@ -55,7 +55,7 @@ pub async fn isolation_doctor(
     .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn isolation_fix(
     state: State<'_, AppState>,
     isolation: Isolation,
@@ -96,7 +96,7 @@ pub async fn isolation_fix(
 
 /// Removes an isolated environment: stops its sessions, undoes its grants and setup, and points
 /// settings that used it back to no isolation.
-#[tauri::command]
+#[worki_macros::command]
 pub async fn isolation_remove(state: State<'_, AppState>, isolation: Isolation) -> CmdResult<()> {
     isolation.validate().map_err(err)?;
     if isolation == Isolation::None {
@@ -154,7 +154,7 @@ pub struct WorktreeIsolation {
     effective: Isolation,
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn worktree_isolation(
     state: State<'_, AppState>,
     project_id: String,
@@ -175,7 +175,7 @@ pub fn worktree_isolation(
 
 /// Changes a worktree's isolation: its sessions are closed and its old environment removed. The
 /// terminal panel's shell runs outside the isolation and stays open.
-#[tauri::command]
+#[worki_macros::command]
 pub async fn set_worktree_isolation(
     state: State<'_, AppState>,
     project_id: String,
@@ -202,7 +202,7 @@ pub async fn set_worktree_isolation(
 
 /// Starts the worktree's stopped environment ahead of its first session, so starting the
 /// session doesn't wait for it.
-#[tauri::command]
+#[worki_macros::command]
 pub async fn warm_worktree(
     state: State<'_, AppState>,
     project_id: String,
@@ -237,11 +237,11 @@ pub async fn warm_worktree(
 static BUILDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Builds the isolation's image, streaming the build output. One build at a time.
-#[tauri::command]
+#[worki_macros::command]
 pub async fn isolation_build_image(
     state: State<'_, AppState>,
     isolation: Isolation,
-    on_log: Channel<LogLine>,
+    on_log: Stream<LogLine>,
 ) -> CmdResult<()> {
     use std::sync::atomic::Ordering;
     isolation.validate().map_err(err)?;
@@ -253,7 +253,7 @@ pub async fn isolation_build_image(
         blocking(move || {
             isolation.backend().build_image(&mut |line| {
                 log.line(LogLine::Stdout(line.clone()));
-                on_log.send(LogLine::Stdout(line)).ok();
+                on_log.send(LogLine::Stdout(line));
             })
         })
     })
@@ -262,7 +262,7 @@ pub async fn isolation_build_image(
     result
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn secret_status(scope: String, names: Vec<String>) -> CmdResult<Vec<(String, bool)>> {
     crate::spawn_traced(move || {
         names
@@ -275,7 +275,7 @@ pub async fn secret_status(scope: String, names: Vec<String>) -> CmdResult<Vec<(
 }
 
 /// Stores a secret for agents in `scope` and lists it there.
-#[tauri::command]
+#[worki_macros::command]
 pub fn set_secret(
     state: State<'_, AppState>,
     scope: String,
@@ -289,7 +289,7 @@ pub fn set_secret(
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn set_variable(
     state: State<'_, AppState>,
     scope: String,
@@ -309,7 +309,7 @@ pub fn set_variable(
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn delete_variable(state: State<'_, AppState>, scope: String, name: String) -> CmdResult<()> {
     state
         .projects
@@ -317,7 +317,7 @@ pub fn delete_variable(state: State<'_, AppState>, scope: String, name: String) 
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn delete_secret(state: State<'_, AppState>, scope: String, name: String) -> CmdResult<()> {
     secrets::delete(&scope, &name).map_err(err)?;
     state

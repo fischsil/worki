@@ -10,18 +10,18 @@ use worki_isolation::ssh::{shell_quote, SshTarget};
 
 use crate::{err, AppState, CmdResult};
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn opener_settings(state: State<'_, AppState>) -> CmdResult<OpenerSettings> {
     state.projects.opener_settings().map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn save_opener_settings(state: State<'_, AppState>, settings: OpenerSettings) -> CmdResult<()> {
     state.projects.save_opener_settings(&settings).map_err(err)
 }
 
 /// An entry for an app the user picked: a `.app` bundle on macOS, a `.desktop` file elsewhere.
-#[tauri::command]
+#[worki_macros::command]
 pub fn opener_app_from_path(path: PathBuf) -> CmdResult<OpenerApp> {
     if !openers::is_app(&path) {
         return Err(format!("{} is not an app", path.display()));
@@ -32,7 +32,7 @@ pub fn opener_app_from_path(path: PathBuf) -> CmdResult<OpenerApp> {
 /// Opens `target` (a worktree) in the app at `app`, as the human user, with `file` (relative to
 /// the worktree) open in it when the app is an editor. Worktrees on another machine open through
 /// the app's own SSH support.
-#[tauri::command]
+#[worki_macros::command]
 pub async fn open_in_app(
     state: State<'_, AppState>,
     app: PathBuf,
@@ -135,7 +135,7 @@ fn ssh_args(ssh: &SshTarget, target: &str) -> Vec<String> {
 static ICONS: Mutex<BTreeMap<PathBuf, Option<String>>> = Mutex::new(BTreeMap::new());
 
 /// The app's icon as a data URL, or `None` when worki can't find one. Cached for the process.
-#[tauri::command]
+#[worki_macros::command]
 pub async fn app_icon(app: PathBuf) -> Option<String> {
     if let Some(cached) = ICONS.lock().ok()?.get(&app) {
         return cached.clone();

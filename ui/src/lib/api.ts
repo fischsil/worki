@@ -1,6 +1,5 @@
-import { Channel, invoke } from "@tauri-apps/api/core";
 import { platform } from "./platform";
-import { call } from "./transport";
+import { call, Channel } from "./transport";
 
 export type Isolation =
   | { kind: "none" }
@@ -274,7 +273,7 @@ let builtIns: BuiltInAgent[] = [];
 
 /** Loads the built-in agents once, before anything renders. */
 export async function loadBuiltInAgents() {
-  builtIns = await invoke<BuiltInAgent[]>("built_in_agents");
+  builtIns = await call<BuiltInAgent[]>("built_in_agents");
 }
 
 /** The built-in agents, in the order worki shows them. */
@@ -735,113 +734,111 @@ export function runNeedsUser(run: JobRun): boolean {
 }
 
 export const api = {
-  listProjects: () => invoke<Project[]>("list_projects"),
-  wsPing: () => call<string>("ping"),
-  wsListProjects: () => call<Project[]>("list_projects"),
-  reorderProjects: (ids: string[]) => invoke<void>("reorder_projects", { ids }),
-  addProject: (path: string) => invoke<Project>("add_project", { path }),
+  listProjects: () => call<Project[]>("list_projects"),
+  reorderProjects: (ids: string[]) => call<void>("reorder_projects", { ids }),
+  addProject: (path: string) => call<Project>("add_project", { path }),
   addRemoteProject: (remote: Remote, path: string, password: string | null) =>
-    invoke<Project>("add_remote_project", { remote, path, password }),
-  sshHosts: () => invoke<SshHost[]>("ssh_hosts"),
-  saveSshHost: (host: SshHost, password: string | null) => invoke<SshHost>("save_ssh_host", { host, password }),
-  deleteSshHost: (id: string) => invoke<void>("delete_ssh_host", { id }),
-  sshPasswordSet: ({ host, user, port }: SshAddress) => invoke<boolean>("ssh_password_set", { host, user, port }),
+    call<Project>("add_remote_project", { remote, path, password }),
+  sshHosts: () => call<SshHost[]>("ssh_hosts"),
+  saveSshHost: (host: SshHost, password: string | null) => call<SshHost>("save_ssh_host", { host, password }),
+  deleteSshHost: (id: string) => call<void>("delete_ssh_host", { id }),
+  sshPasswordSet: ({ host, user, port }: SshAddress) => call<boolean>("ssh_password_set", { host, user, port }),
   setSshPassword: ({ host, user, port }: SshAddress, password: string | null) =>
-    invoke<void>("set_ssh_password", { host, user, port, password }),
-  updateProject: (id: string, patch: ProjectPatch) => invoke<Project>("update_project", { id, patch }),
+    call<void>("set_ssh_password", { host, user, port, password }),
+  updateProject: (id: string, patch: ProjectPatch) => call<Project>("update_project", { id, patch }),
   /** Resolves to a warning when the isolation cleanup had to be skipped. */
-  removeProject: (id: string) => invoke<string | null>("remove_project", { id }),
-  setupScripts: (id: string) => invoke<SetupScripts>("setup_scripts", { id }),
-  listWorktrees: (projectId: string) => invoke<Worktree[]>("list_worktrees", { projectId }),
-  listBranches: (projectId: string) => invoke<string[]>("list_branches", { projectId }),
-  worktreeStatus: (path: string) => invoke<WorktreeStatus>("worktree_status", { path }),
+  removeProject: (id: string) => call<string | null>("remove_project", { id }),
+  setupScripts: (id: string) => call<SetupScripts>("setup_scripts", { id }),
+  listWorktrees: (projectId: string) => call<Worktree[]>("list_worktrees", { projectId }),
+  listBranches: (projectId: string) => call<string[]>("list_branches", { projectId }),
+  worktreeStatus: (path: string) => call<WorktreeStatus>("worktree_status", { path }),
   fileDiff: (worktreePath: string, file: string, base: string | null) =>
-    invoke<string>("file_diff", { worktreePath, file, base }),
+    call<string>("file_diff", { worktreePath, file, base }),
   commitChanges: (worktreePath: string, files: string[], message: string) =>
-    invoke<string>("commit_changes", { worktreePath, files, message }),
-  branchLog: (worktreePath: string, base: string | null) => invoke<CommitInfo[]>("branch_log", { worktreePath, base }),
-  updateFromBase: (worktreePath: string, base: string) => invoke<BaseUpdate>("update_from_base", { worktreePath, base }),
-  pullRequest: (worktreePath: string) => invoke<PullRequest | null>("pull_request", { worktreePath }),
+    call<string>("commit_changes", { worktreePath, files, message }),
+  branchLog: (worktreePath: string, base: string | null) => call<CommitInfo[]>("branch_log", { worktreePath, base }),
+  updateFromBase: (worktreePath: string, base: string) => call<BaseUpdate>("update_from_base", { worktreePath, base }),
+  pullRequest: (worktreePath: string) => call<PullRequest | null>("pull_request", { worktreePath }),
   setPullRequestBase: (worktreePath: string, number: number, base: string) =>
-    invoke<void>("set_pull_request_base", { worktreePath, number, base }),
+    call<void>("set_pull_request_base", { worktreePath, number, base }),
   createPullRequest: (worktreePath: string, base: string, title: string, body: string, draft: boolean) =>
-    invoke<PullRequest>("create_pull_request", { worktreePath, base, title, body, draft }),
+    call<PullRequest>("create_pull_request", { worktreePath, base, title, body, draft }),
   draftPullRequest: (worktreePath: string, base: string, instructions: string, writer: Writer) =>
-    invoke<{ title: string; body: string }>("draft_pull_request", { worktreePath, base, instructions, writer }),
+    call<{ title: string; body: string }>("draft_pull_request", { worktreePath, base, instructions, writer }),
   draftCommits: (worktreePath: string, files: string[], instructions: string, writer: Writer) =>
-    invoke<CommitDraft[]>("draft_commits", { worktreePath, files, instructions, writer }),
-  compareBase: (worktreePath: string, base: string) => invoke<string>("compare_base", { worktreePath, base }),
+    call<CommitDraft[]>("draft_commits", { worktreePath, files, instructions, writer }),
+  compareBase: (worktreePath: string, base: string) => call<string>("compare_base", { worktreePath, base }),
   retargetBranch: (worktreePath: string, branch: string, base: string) =>
-    invoke<void>("retarget_branch", { worktreePath, branch, base }),
-  fetchRemote: (worktreePath: string) => invoke<void>("fetch_remote", { worktreePath }),
-  pushBranch: (worktreePath: string) => invoke<void>("push_branch", { worktreePath }),
+    call<void>("retarget_branch", { worktreePath, branch, base }),
+  fetchRemote: (worktreePath: string) => call<void>("fetch_remote", { worktreePath }),
+  pushBranch: (worktreePath: string) => call<void>("push_branch", { worktreePath }),
   prReviewComments: (worktreePath: string, number: number) =>
-    invoke<PrComment[]>("pr_review_comments", { worktreePath, number }),
-  githubImage: (worktreePath: string, url: string) => invoke<string>("github_image", { worktreePath, url }),
+    call<PrComment[]>("pr_review_comments", { worktreePath, number }),
+  githubImage: (worktreePath: string, url: string) => call<string>("github_image", { worktreePath, url }),
   prFailedChecks: (worktreePath: string, number: number) =>
-    invoke<FailedCheck[]>("pr_failed_checks", { worktreePath, number }),
-  environmentTemplates: (isolation: Isolation) => invoke<string[]>("environment_templates", { isolation }),
-  snapshots: () => invoke<Snapshot[]>("snapshots"),
-  snapshotCleanup: () => invoke<string>("snapshot_cleanup"),
-  setSnapshotCleanup: (script: string) => invoke<void>("set_snapshot_cleanup", { script }),
-  writeClipboard: (text: string) => invoke<void>("write_clipboard", { text }),
-  saveFile: (path: string, contents: Uint8Array) => invoke<void>("save_file", { path, contents: Array.from(contents) }),
-  deleteSnapshot: (engine: SnapshotEngine, name: string) => invoke<void>("delete_snapshot", { engine, name }),
+    call<FailedCheck[]>("pr_failed_checks", { worktreePath, number }),
+  environmentTemplates: (isolation: Isolation) => call<string[]>("environment_templates", { isolation }),
+  snapshots: () => call<Snapshot[]>("snapshots"),
+  snapshotCleanup: () => call<string>("snapshot_cleanup"),
+  setSnapshotCleanup: (script: string) => call<void>("set_snapshot_cleanup", { script }),
+  writeClipboard: (text: string) => call<void>("write_clipboard", { text }),
+  saveFile: (path: string, contents: Uint8Array) => call<void>("save_file", { path, contents: Array.from(contents) }),
+  deleteSnapshot: (engine: SnapshotEngine, name: string) => call<void>("delete_snapshot", { engine, name }),
   saveEnvironmentTemplate: (projectId: string, worktreePath: string, tag: string, useForProject: boolean) =>
-    invoke<Project>("save_environment_template", { projectId, worktreePath, tag, useForProject }),
+    call<Project>("save_environment_template", { projectId, worktreePath, tag, useForProject }),
   branchChanges: (worktreePath: string, base: string) =>
-    invoke<BranchChanges>("branch_changes", { worktreePath, base }),
+    call<BranchChanges>("branch_changes", { worktreePath, base }),
   createWorktree: (
     projectId: string,
     req: { name: string; base: string; runSetup: boolean; isolation: ProjectIsolation },
-  ) => invoke<CreatedWorktree>("create_worktree", { projectId, req }),
+  ) => call<CreatedWorktree>("create_worktree", { projectId, req }),
   openPullRequests: (projectId: string, onlyRequested: boolean) =>
-    invoke<OpenPullRequest[]>("open_pull_requests", { projectId, onlyRequested }),
+    call<OpenPullRequest[]>("open_pull_requests", { projectId, onlyRequested }),
   createPrWorktree: (projectId: string, req: { number: number; branch: string; base: string }) =>
-    invoke<CreatedWorktree>("create_pr_worktree", { projectId, req }),
-  activities: () => invoke<Operation[]>("activities"),
+    call<CreatedWorktree>("create_pr_worktree", { projectId, req }),
+  activities: () => call<Operation[]>("activities"),
   warmWorktree: (projectId: string, worktreePath: string) =>
-    invoke<void>("warm_worktree", { projectId, worktreePath }),
+    call<void>("warm_worktree", { projectId, worktreePath }),
   removeWorktree: (projectId: string, req: { path: string; force: boolean; deleteBranch: boolean }) =>
-    invoke<void>("remove_worktree", { projectId, req }),
-  agentSettings: () => invoke<AgentSettings>("agent_settings"),
+    call<void>("remove_worktree", { projectId, req }),
+  agentSettings: () => call<AgentSettings>("agent_settings"),
   saveAgentProfiles: (profiles: AgentProfile[], defaultProfile: string | null) =>
-    invoke<void>("save_agent_profiles", { profiles, defaultProfile }),
+    call<void>("save_agent_profiles", { profiles, defaultProfile }),
   setRemoteControl: (agent: RemoteControlAgent, enabled: boolean) =>
-    invoke<void>("set_remote_control", { agent, enabled }),
-  keepAwake: () => invoke<boolean>("keep_awake"),
-  setKeepAwake: (on: boolean) => invoke<void>("set_keep_awake", { on }),
-  setClaudeSettings: (settings: JsonObject) => invoke<void>("set_claude_settings", { settings }),
-  hostClaudeSettings: () => invoke<JsonObject>("host_claude_settings"),
-  defaultClaudeSettings: () => invoke<JsonObject>("default_claude_settings"),
+    call<void>("set_remote_control", { agent, enabled }),
+  keepAwake: () => call<boolean>("keep_awake"),
+  setKeepAwake: (on: boolean) => call<void>("set_keep_awake", { on }),
+  setClaudeSettings: (settings: JsonObject) => call<void>("set_claude_settings", { settings }),
+  hostClaudeSettings: () => call<JsonObject>("host_claude_settings"),
+  defaultClaudeSettings: () => call<JsonObject>("default_claude_settings"),
 
-  listJobs: () => invoke<JobOverview[]>("list_jobs"),
-  jobRuns: (jobId: string) => invoke<JobRun[]>("job_runs", { jobId }),
+  listJobs: () => call<JobOverview[]>("list_jobs"),
+  jobRuns: (jobId: string) => call<JobRun[]>("job_runs", { jobId }),
   saveJob: (id: string | null, projectId: string, spec: JobSpec, enabled: boolean) =>
-    invoke<Job>("save_job", { id, projectId, spec, enabled }),
-  deleteJob: (id: string) => invoke<void>("delete_job", { id }),
-  setJobEnabled: (id: string, enabled: boolean) => invoke<Job>("set_job_enabled", { id, enabled }),
-  runJobNow: (id: string) => invoke<JobRun>("run_job_now", { id }),
-  dismissJobRun: (id: string) => invoke<void>("dismiss_job_run", { id }),
-  nextJobRun: (schedule: JobSchedule) => invoke<number | null>("next_job_run", { schedule }),
+    call<Job>("save_job", { id, projectId, spec, enabled }),
+  deleteJob: (id: string) => call<void>("delete_job", { id }),
+  setJobEnabled: (id: string, enabled: boolean) => call<Job>("set_job_enabled", { id, enabled }),
+  runJobNow: (id: string) => call<JobRun>("run_job_now", { id }),
+  dismissJobRun: (id: string) => call<void>("dismiss_job_run", { id }),
+  nextJobRun: (schedule: JobSchedule) => call<number | null>("next_job_run", { schedule }),
 
-  listSessions: () => invoke<SessionInfo[]>("list_sessions"),
+  listSessions: () => call<SessionInfo[]>("list_sessions"),
   /** Starts an agent as a chat; `attachSession` then streams one `ChatEvent` as JSON per line. */
   spawnChatSession: (projectId: string, worktreePath: string, profileId: string, resumeId: string | null = null) =>
-    invoke<SessionInfo>("spawn_chat_session", { projectId, worktreePath, profileId, resumeId }),
+    call<SessionInfo>("spawn_chat_session", { projectId, worktreePath, profileId, resumeId }),
   /** An image sent in a chat session, as a data URL. */
-  chatImage: (id: string, image: number) => invoke<string>("chat_image", { id, image }),
+  chatImage: (id: string, image: number) => call<string>("chat_image", { id, image }),
   sendChatMessage: (id: string, text: string, attachments: ChatAttachment[] = []) =>
-    invoke<void>("send_chat_message", { id, text, attachments }),
+    call<void>("send_chat_message", { id, text, attachments }),
   answerChatPermission: (id: string, requestId: string, answer: PermissionAnswer) =>
-    invoke<void>("answer_chat_permission", { id, requestId, answer }),
-  interruptChat: (id: string) => invoke<void>("interrupt_chat", { id }),
+    call<void>("answer_chat_permission", { id, requestId, answer }),
+  interruptChat: (id: string) => call<void>("interrupt_chat", { id }),
   /** Moves the agent's foreground commands to the background, so it reads queued messages now. */
-  backgroundChatCommands: (id: string) => invoke<void>("background_chat_commands", { id }),
-  stopChatTasks: (id: string, taskIds: string[]) => invoke<void>("stop_chat_tasks", { id, taskIds }),
+  backgroundChatCommands: (id: string) => call<void>("background_chat_commands", { id }),
+  stopChatTasks: (id: string, taskIds: string[]) => call<void>("stop_chat_tasks", { id, taskIds }),
   /** The command that continues the session in the user's own terminal, where it ran. */
-  sessionContinueCommand: (id: string) => invoke<string>("session_continue_command", { id }),
-  changeChatSetting: (id: string, setting: ChatSetting) => invoke<void>("change_chat_setting", { id, setting }),
+  sessionContinueCommand: (id: string) => call<string>("session_continue_command", { id }),
+  changeChatSetting: (id: string, setting: ChatSetting) => call<void>("change_chat_setting", { id, setting }),
   spawnSession: (
     projectId: string,
     worktreePath: string,
@@ -850,108 +847,108 @@ export const api = {
     rows: number,
     resumeId: string | null = null,
     prompt: string | null = null,
-  ) => invoke<SessionInfo>("spawn_session", { projectId, worktreePath, profileId, resumeId, prompt, cols, rows }),
+  ) => call<SessionInfo>("spawn_session", { projectId, worktreePath, profileId, resumeId, prompt, cols, rows }),
   /** The user's own shell in the worktree, outside its isolation, for the terminal panel. */
   spawnWorktreeShell: (projectId: string, worktreePath: string, cols: number, rows: number) =>
-    invoke<SessionInfo>("spawn_worktree_shell", { projectId, worktreePath, cols, rows }),
+    call<SessionInfo>("spawn_worktree_shell", { projectId, worktreePath, cols, rows }),
   attachSession: (id: string, onData: (bytes: Uint8Array) => void) => {
-    const channel = new Channel<ArrayBuffer | number[]>();
+    const channel = new Channel<Uint8Array | number[]>();
     channel.onmessage = (data) => onData(new Uint8Array(data));
-    return invoke<number>("attach_session", { id, onData: channel });
+    return call<number>("attach_session", { id, onData: channel });
   },
-  dictationAccess: () => invoke<boolean>("dictation_access"),
+  dictationAccess: () => call<boolean>("dictation_access"),
   startDictation: (onEvent: (event: DictationEvent) => void) => {
     const channel = new Channel<DictationEvent>();
     channel.onmessage = onEvent;
-    return invoke<void>("start_dictation", { onEvent: channel });
+    return call<void>("start_dictation", { onEvent: channel });
   },
-  stopDictation: () => invoke<void>("stop_dictation"),
-  cancelDictation: () => invoke<void>("cancel_dictation"),
-  detachSession: (id: string, sinkId: number) => invoke<void>("detach_session", { id, sinkId }),
-  writeSession: (id: string, data: string) => invoke<void>("write_session", { id, data }),
-  resizeSession: (id: string, cols: number, rows: number) => invoke<void>("resize_session", { id, cols, rows }),
-  closeSession: (id: string) => invoke<void>("close_session", { id }),
+  stopDictation: () => call<void>("stop_dictation"),
+  cancelDictation: () => call<void>("cancel_dictation"),
+  detachSession: (id: string, sinkId: number) => call<void>("detach_session", { id, sinkId }),
+  writeSession: (id: string, data: string) => call<void>("write_session", { id, data }),
+  resizeSession: (id: string, cols: number, rows: number) => call<void>("resize_session", { id, cols, rows }),
+  closeSession: (id: string) => call<void>("close_session", { id }),
   reconnectSession: (id: string, cols: number, rows: number) =>
-    invoke<SessionInfo>("reconnect_session", { id, cols, rows }),
-  restoreRemoteSessions: () => invoke<number>("restore_remote_sessions"),
-  dismissAttention: (id: string) => invoke<void>("dismiss_attention", { id }),
-  restoreAgentSessions: () => invoke<{ started: number; failed: string[] }>("restore_agent_sessions"),
+    call<SessionInfo>("reconnect_session", { id, cols, rows }),
+  restoreRemoteSessions: () => call<number>("restore_remote_sessions"),
+  dismissAttention: (id: string) => call<void>("dismiss_attention", { id }),
+  restoreAgentSessions: () => call<{ started: number; failed: string[] }>("restore_agent_sessions"),
 
-  isolationSettings: () => invoke<IsolationSettings>("isolation_settings"),
-  saveIsolationSettings: (settings: IsolationSettings) => invoke<void>("save_isolation_settings", { settings }),
+  isolationSettings: () => call<IsolationSettings>("isolation_settings"),
+  saveIsolationSettings: (settings: IsolationSettings) => call<void>("save_isolation_settings", { settings }),
   isolationDoctor: (isolation: Isolation, projectId: string | null) =>
-    invoke<Check[]>("isolation_doctor", { isolation, projectId }),
+    call<Check[]>("isolation_doctor", { isolation, projectId }),
   isolationFix: (isolation: Isolation, fix: Fix, projectId: string | null) =>
-    invoke<void>("isolation_fix", { isolation, fix, projectId }),
-  openerSettings: () => invoke<OpenerSettings>("opener_settings"),
-  saveOpenerSettings: (settings: OpenerSettings) => invoke<void>("save_opener_settings", { settings }),
-  openerAppFromPath: (path: string) => invoke<OpenerApp>("opener_app_from_path", { path }),
+    call<void>("isolation_fix", { isolation, fix, projectId }),
+  openerSettings: () => call<OpenerSettings>("opener_settings"),
+  saveOpenerSettings: (settings: OpenerSettings) => call<void>("save_opener_settings", { settings }),
+  openerAppFromPath: (path: string) => call<OpenerApp>("opener_app_from_path", { path }),
   openInApp: (app: string, target: string, file?: string | null) =>
-    invoke<void>("open_in_app", { app, target, file }),
-  appIcon: (app: string) => invoke<string | null>("app_icon", { app }),
-  removeIsolation: (isolation: Isolation) => invoke<void>("isolation_remove", { isolation }),
-  agentStatuses: (isolation: Isolation) => invoke<AgentStatus[]>("agent_statuses", { isolation }),
-  shareAgent: (isolation: Isolation, executable: string) => invoke<string>("share_agent", { isolation, executable }),
+    call<void>("open_in_app", { app, target, file }),
+  appIcon: (app: string) => call<string | null>("app_icon", { app }),
+  removeIsolation: (isolation: Isolation) => call<void>("isolation_remove", { isolation }),
+  agentStatuses: (isolation: Isolation) => call<AgentStatus[]>("agent_statuses", { isolation }),
+  shareAgent: (isolation: Isolation, executable: string) => call<string>("share_agent", { isolation, executable }),
   runSnippet: (projectId: string, worktreePath: string, runId: string, command: string, onOutput: (line: LogLine) => void) => {
     const channel = new Channel<LogLine>();
     channel.onmessage = onOutput;
-    return invoke<number | null>("run_snippet", { projectId, worktreePath, runId, command, onOutput: channel });
+    return call<number | null>("run_snippet", { projectId, worktreePath, runId, command, onOutput: channel });
   },
-  stopSnippet: (runId: string) => invoke<void>("stop_snippet", { runId }),
+  stopSnippet: (runId: string) => call<void>("stop_snippet", { runId }),
   /** Signs agents in `isolation` in with a new token; sessions using it show `name`. */
   signInAgent: (isolation: Isolation, executable: string, name: string, onLog: (line: LogLine) => void) => {
     const channel = new Channel<LogLine>();
     channel.onmessage = onLog;
-    return invoke<void>("sign_in_agent", { isolation, executable, name, onLog: channel });
+    return call<void>("sign_in_agent", { isolation, executable, name, onLog: channel });
   },
   worktreeIsolation: (projectId: string, worktreePath: string) =>
-    invoke<{ choice: ProjectIsolation; effective: Isolation }>("worktree_isolation", { projectId, worktreePath }),
+    call<{ choice: ProjectIsolation; effective: Isolation }>("worktree_isolation", { projectId, worktreePath }),
   setWorktreeIsolation: (projectId: string, worktreePath: string, choice: ProjectIsolation) =>
-    invoke<Isolation>("set_worktree_isolation", { projectId, worktreePath, choice }),
+    call<Isolation>("set_worktree_isolation", { projectId, worktreePath, choice }),
   buildIsolationImage: (isolation: Isolation, onLog: (line: LogLine) => void) => {
     const channel = new Channel<LogLine>();
     channel.onmessage = onLog;
-    return invoke<void>("isolation_build_image", { isolation, onLog: channel });
+    return call<void>("isolation_build_image", { isolation, onLog: channel });
   },
   /** A new account of `agent` to sign in next; the first one becomes its default. */
-  addAccount: (agent: AccountAgent) => invoke<AgentAccount>("add_account", { agent }),
-  setDefaultAccount: (id: string) => invoke<void>("set_default_account", { id }),
+  addAccount: (agent: AccountAgent) => call<AgentAccount>("add_account", { agent }),
+  setDefaultAccount: (id: string) => call<void>("set_default_account", { id }),
   /** Returns warnings about environments that couldn't be cleaned up. */
-  removeAccount: (id: string) => invoke<string | null>("remove_account", { id }),
+  removeAccount: (id: string) => call<string | null>("remove_account", { id }),
   /** Signs the account in with its agent's own sign-in in a throwaway container, as sign-in `<id>`;
    * resolves once it's signed in. */
   logInAccount: (id: string, onEvent: (event: LoginEvent) => void) => {
     const channel = new Channel<LoginEvent>();
     channel.onmessage = onEvent;
-    return invoke<AgentAccount>("log_in_account", { id, onEvent: channel });
+    return call<AgentAccount>("log_in_account", { id, onEvent: channel });
   },
   obtainAccountToken: (id: string, onEvent: (event: LoginEvent) => void) => {
     const channel = new Channel<LoginEvent>();
     channel.onmessage = onEvent;
-    return invoke<void>("obtain_account_token", { id, onEvent: channel });
+    return call<void>("obtain_account_token", { id, onEvent: channel });
   },
-  enterLoginCode: (id: string, code: string) => invoke<void>("enter_login_code", { id, code }),
-  cancelLogin: (id: string) => invoke<void>("cancel_login", { id }),
+  enterLoginCode: (id: string, code: string) => call<void>("enter_login_code", { id, code }),
+  cancelLogin: (id: string) => call<void>("cancel_login", { id }),
   /** Each worktree's container or sandbox switches at its next session start while nothing runs in it. */
   /** `useDefault`, else `accountId` (`null`: none). */
   setProjectAccount: (projectId: string, agent: AccountAgent, useDefault: boolean, accountId: string | null) =>
-    invoke<void>("set_project_account", { projectId, agent, useDefault, accountId }),
+    call<void>("set_project_account", { projectId, agent, useDefault, accountId }),
   setProjectSignIn: (projectId: string, signIn: AccountSignIn) =>
-    invoke<void>("set_project_sign_in", { projectId, signIn }),
+    call<void>("set_project_sign_in", { projectId, signIn }),
   projectAgentDir: (projectId: string, agent: AccountAgent) =>
-    invoke<string>("project_agent_dir", { projectId, agent }),
-  projectEnvironment: (projectId: string) => invoke<ProjectEnvironment>("project_environment", { projectId }),
+    call<string>("project_agent_dir", { projectId, agent }),
+  projectEnvironment: (projectId: string) => call<ProjectEnvironment>("project_environment", { projectId }),
   setProjectEnvironment: (projectId: string, environment: ProjectEnvironment) =>
-    invoke<void>("set_project_environment", { projectId, environment }),
-  projectSharedDir: (projectId: string) => invoke<string>("project_shared_dir", { projectId }),
-  accountTokenSet: (accountId: string) => invoke<boolean>("account_token_set", { accountId }),
+    call<void>("set_project_environment", { projectId, environment }),
+  projectSharedDir: (projectId: string) => call<string>("project_shared_dir", { projectId }),
+  accountTokenSet: (accountId: string) => call<boolean>("account_token_set", { accountId }),
   setAccountToken: (accountId: string, token: string | null) =>
-    invoke<void>("set_account_token", { accountId, token }),
-  secretStatus: (scope: string, names: string[]) => invoke<[string, boolean][]>("secret_status", { scope, names }),
-  setSecret: (scope: string, name: string, value: string) => invoke<void>("set_secret", { scope, name, value }),
-  deleteSecret: (scope: string, name: string) => invoke<void>("delete_secret", { scope, name }),
-  setVariable: (scope: string, name: string, value: string) => invoke<void>("set_variable", { scope, name, value }),
-  deleteVariable: (scope: string, name: string) => invoke<void>("delete_variable", { scope, name }),
+    call<void>("set_account_token", { accountId, token }),
+  secretStatus: (scope: string, names: string[]) => call<[string, boolean][]>("secret_status", { scope, names }),
+  setSecret: (scope: string, name: string, value: string) => call<void>("set_secret", { scope, name, value }),
+  deleteSecret: (scope: string, name: string) => call<void>("delete_secret", { scope, name }),
+  setVariable: (scope: string, name: string, value: string) => call<void>("set_variable", { scope, name, value }),
+  deleteVariable: (scope: string, name: string) => call<void>("delete_variable", { scope, name }),
 };
 
 export const isRemoteBranch = (ref: string) => ref.startsWith("origin/");

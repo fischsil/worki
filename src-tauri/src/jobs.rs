@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Emitter, Manager, State};
+use tauri::{AppHandle, Manager, State};
 use worki_core::jobs::{self, Due, Job, JobOverview, JobRun, JobSpec, Place, RunStatus, Schedule};
 use worki_core::launch::ChatAgent;
 use worki_core::{CreateWorktree, Project, ProjectKind};
@@ -92,7 +92,7 @@ async fn tick(app: &AppHandle) {
         Err(e) => tracing::warn!("reading due jobs: {e:#}"),
     }
     if changed {
-        app.emit(CHANGED, ()).ok();
+        crate::rpc::emit(app, CHANGED, ());
     }
 }
 
@@ -269,7 +269,7 @@ fn launch(app: &AppHandle, state: &AppState, job: Job) -> CmdResult<JobRun> {
         };
         save(&state, run.clone());
         lock(&app.state::<JobRuns>().starting).remove(&run.id);
-        app.emit(CHANGED, ()).ok();
+        crate::rpc::emit(&app, CHANGED, ());
     });
     Ok(run)
 }
@@ -396,17 +396,17 @@ async fn create_worktree(
     Ok(created.worktree.path)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn list_jobs(state: State<'_, AppState>) -> CmdResult<Vec<JobOverview>> {
     state.projects.job_overview().map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn job_runs(state: State<'_, AppState>, job_id: String) -> CmdResult<Vec<JobRun>> {
     state.projects.job_runs(&job_id).map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn save_job(
     state: State<'_, AppState>,
     id: Option<String>,
@@ -420,30 +420,30 @@ pub fn save_job(
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn delete_job(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     let conversations = state.projects.delete_job(&id).map_err(err)?;
     discard_conversations(&state, conversations).await;
     Ok(())
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn set_job_enabled(state: State<'_, AppState>, id: String, enabled: bool) -> CmdResult<Job> {
     state.projects.set_job_enabled(&id, enabled).map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn run_job_now(state: State<'_, AppState>, id: String) -> CmdResult<JobRun> {
     let job = state.projects.job(&id).map_err(err)?;
     launch(&state.app, &state, job)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn next_job_run(schedule: Schedule) -> Option<i64> {
     jobs::next_run(&schedule, jobs::now())
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn dismiss_job_run(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     state.projects.dismiss_job_run(&id).map_err(err)
 }

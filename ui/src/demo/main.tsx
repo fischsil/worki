@@ -1,5 +1,7 @@
 import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
 
+import { mockEmit, mockTransport } from "../lib/transport";
+
 import { type JobSchedule, type ProjectEnvironment, REMOTE_CONTROL_SETTING, type RemoteControl, type RemoteControlAgent } from "../lib/api";
 
 const scene = new URLSearchParams(location.search).get("scene") ?? "main";
@@ -982,9 +984,9 @@ function handle(cmd: string, args: Record<string, any>): unknown {
       const s = sessions.find((s) => s.id === args.id);
       const setActivity = (activity: string) =>
         s &&
-        import("@tauri-apps/api/event").then(({ emit }) => {
+        Promise.resolve().then(() => {
           Object.assign(s, { activity, attention: null });
-          emit("session-changed", s);
+          mockEmit("session-changed", structuredClone(s));
         });
       setActivity("working");
       let i = 0;
@@ -1014,9 +1016,9 @@ function handle(cmd: string, args: Record<string, any>): unknown {
         );
       const s = sessions.find((s) => s.id === args.id);
       if (allowed && s)
-        import("@tauri-apps/api/event").then(({ emit }) => {
+        Promise.resolve().then(() => {
           Object.assign(s, { activity: "idle", attention: null });
-          emit("session-changed", s);
+          mockEmit("session-changed", structuredClone(s));
         });
       return null;
     }
@@ -1025,9 +1027,9 @@ function handle(cmd: string, args: Record<string, any>): unknown {
         const s = sessions.find((s) => s.id === args.id)!;
         const pairing = s.profileId === "codex";
         const report = (remoteControl: Partial<RemoteControl>) =>
-          import("@tauri-apps/api/event").then(({ emit }) => {
+          Promise.resolve().then(() => {
             s.agent = { ...s.agent, remoteControl: { ...remoteOff, pairing, ...remoteControl } } as typeof s.agent;
-            emit("session-changed", s);
+            mockEmit("session-changed", structuredClone(s));
           });
         if (args.setting.kind === "remotePairing")
           report({ state: "connected", pairingCode: "ABCD-EFGH", pairingExpires: Date.now() / 1000 + 300 });
@@ -1114,14 +1116,9 @@ function handle(cmd: string, args: Record<string, any>): unknown {
 }
 
 mockWindows("main");
-// Real IPC serializes every reply, so the UI never holds the mock's own objects.
-mockIPC(
-  (cmd, args) => {
-    const reply = handle(cmd, (args ?? {}) as Record<string, any>);
-    return reply instanceof Promise ? reply.then((v) => structuredClone(v)) : structuredClone(reply);
-  },
-  { shouldMockEvents: true },
-);
+mockTransport((cmd, args) => handle(cmd, args as Record<string, any>));
+// Tauri's plugins (dialogs, notifications, the updater) still use its IPC.
+mockIPC((cmd, args) => handle(cmd, (args ?? {}) as Record<string, any>));
 
 const ui = {
   selectedProjectId: new URLSearchParams(location.search).get("project") ?? "acme-web",

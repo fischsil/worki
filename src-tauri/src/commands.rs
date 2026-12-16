@@ -10,12 +10,12 @@ use crate::activity::{track, Scope};
 use crate::sessions::discard_conversations;
 use crate::{blocking, err, err_chain, AppState, CmdResult};
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn list_projects(state: State<'_, AppState>) -> CmdResult<Vec<Project>> {
     state.projects.list_projects().map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn add_project(state: State<'_, AppState>, path: PathBuf) -> CmdResult<Project> {
     track(
         state.app.clone(),
@@ -30,7 +30,7 @@ pub async fn add_project(state: State<'_, AppState>, path: PathBuf) -> CmdResult
 }
 
 /// `password`, when given, is stored in the Keychain vault before connecting.
-#[tauri::command]
+#[worki_macros::command]
 pub async fn add_remote_project(
     state: State<'_, AppState>,
     remote: Remote,
@@ -66,7 +66,7 @@ pub async fn add_remote_project(
 }
 
 /// Keeps a remote project's stored password when its host, user or port change.
-#[tauri::command]
+#[worki_macros::command]
 pub fn update_project(
     state: State<'_, AppState>,
     id: String,
@@ -90,14 +90,14 @@ pub fn update_project(
     Ok(project)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn ssh_hosts(state: State<'_, AppState>) -> CmdResult<Vec<SshHost>> {
     state.projects.ssh_hosts().map_err(err)
 }
 
 /// Saves a host profile; its stored password moves along when host, user or port change, and
 /// `password`, when given, replaces it.
-#[tauri::command]
+#[worki_macros::command]
 pub fn save_ssh_host(
     state: State<'_, AppState>,
     host: SshHost,
@@ -122,18 +122,18 @@ pub fn save_ssh_host(
     Ok(saved)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn delete_ssh_host(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     state.projects.delete_ssh_host(&id).map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn ssh_password_set(host: String, user: Option<String>, port: Option<u16>) -> bool {
     ssh::has_password(&ssh::SshTarget::new(host, user, port))
 }
 
 /// Stores the login password for `remote`, or removes it with `None`.
-#[tauri::command]
+#[worki_macros::command]
 pub fn set_ssh_password(
     host: String,
     user: Option<String>,
@@ -145,7 +145,7 @@ pub fn set_ssh_password(
     ssh::set_password(&target, password.as_deref()).map_err(err_chain)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn remove_project(state: State<'_, AppState>, id: String) -> CmdResult<Option<String>> {
     let project = state.projects.project(&id).map_err(err)?;
     state.close_sessions(|s| project.contains(&s.worktree_path));
@@ -162,17 +162,17 @@ pub async fn remove_project(state: State<'_, AppState>, id: String) -> CmdResult
     .await
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn reorder_projects(state: State<'_, AppState>, ids: Vec<String>) -> CmdResult<()> {
     state.projects.reorder_projects(&ids).map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn setup_scripts(state: State<'_, AppState>, id: String) -> CmdResult<SetupScripts> {
     state.projects.setup_scripts(&id).await.map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn list_worktrees(
     state: State<'_, AppState>,
     project_id: String,
@@ -184,7 +184,7 @@ pub async fn list_worktrees(
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn list_branches(
     state: State<'_, AppState>,
     project_id: String,
@@ -192,7 +192,7 @@ pub async fn list_branches(
     state.projects.list_branches(&project_id).await.map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn worktree_status(
     state: State<'_, AppState>,
     path: PathBuf,
@@ -200,7 +200,7 @@ pub async fn worktree_status(
     state.projects.worktree_status(&path).await.map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn file_diff(
     state: State<'_, AppState>,
     worktree_path: PathBuf,
@@ -214,7 +214,7 @@ pub async fn file_diff(
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn environment_templates(
     state: State<'_, AppState>,
     isolation: Isolation,
@@ -226,12 +226,12 @@ pub async fn environment_templates(
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn snapshots(state: State<'_, AppState>) -> CmdResult<Vec<Snapshot>> {
     state.projects.snapshots().await.map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn delete_snapshot(
     state: State<'_, AppState>,
     engine: SnapshotEngine,
@@ -244,17 +244,17 @@ pub async fn delete_snapshot(
     .await
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn snapshot_cleanup(state: State<'_, AppState>) -> CmdResult<String> {
     state.projects.snapshot_cleanup().map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn set_snapshot_cleanup(state: State<'_, AppState>, script: String) -> CmdResult<()> {
     state.projects.set_snapshot_cleanup(&script).map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn save_environment_template(
     state: State<'_, AppState>,
     project_id: String,
@@ -281,7 +281,7 @@ pub async fn save_environment_template(
     .await
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn commit_changes(
     state: State<'_, AppState>,
     worktree_path: PathBuf,
@@ -298,7 +298,7 @@ pub async fn commit_changes(
     .await
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn branch_log(
     state: State<'_, AppState>,
     worktree_path: PathBuf,
@@ -311,7 +311,7 @@ pub async fn branch_log(
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn update_from_base(
     state: State<'_, AppState>,
     worktree_path: PathBuf,
@@ -333,7 +333,7 @@ pub async fn update_from_base(
     .await
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn pull_request(
     state: State<'_, AppState>,
     worktree_path: PathBuf,
@@ -345,7 +345,7 @@ pub async fn pull_request(
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn set_pull_request_base(
     state: State<'_, AppState>,
     worktree_path: PathBuf,
@@ -359,7 +359,7 @@ pub async fn set_pull_request_base(
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn draft_pull_request(
     state: State<'_, AppState>,
     worktree_path: PathBuf,
@@ -383,7 +383,7 @@ pub async fn draft_pull_request(
     .await
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn draft_commits(
     state: State<'_, AppState>,
     worktree_path: PathBuf,
@@ -401,7 +401,7 @@ pub async fn draft_commits(
     .await
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn create_pull_request(
     state: State<'_, AppState>,
     worktree_path: PathBuf,
@@ -426,7 +426,7 @@ pub async fn create_pull_request(
     .await
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn compare_base(
     state: State<'_, AppState>,
     worktree_path: PathBuf,
@@ -439,7 +439,7 @@ pub async fn compare_base(
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn retarget_branch(
     state: State<'_, AppState>,
     worktree_path: PathBuf,
@@ -453,7 +453,7 @@ pub async fn retarget_branch(
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn fetch_remote(state: State<'_, AppState>, worktree_path: PathBuf) -> CmdResult<()> {
     let scope = Scope::worktree(&worktree_path);
     track(state.app.clone(), "Fetch", scope, |_| async move {
@@ -462,7 +462,7 @@ pub async fn fetch_remote(state: State<'_, AppState>, worktree_path: PathBuf) ->
     .await
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn push_branch(state: State<'_, AppState>, worktree_path: PathBuf) -> CmdResult<()> {
     let scope = Scope::worktree(&worktree_path);
     track(state.app.clone(), "Push", scope, |_| async move {
@@ -472,7 +472,7 @@ pub async fn push_branch(state: State<'_, AppState>, worktree_path: PathBuf) -> 
 }
 
 /// A GitHub attachment from a review comment, as a `data:` URL.
-#[tauri::command]
+#[worki_macros::command]
 pub async fn github_image(
     state: State<'_, AppState>,
     worktree_path: PathBuf,
@@ -485,7 +485,7 @@ pub async fn github_image(
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn pr_failed_checks(
     state: State<'_, AppState>,
     worktree_path: PathBuf,
@@ -498,7 +498,7 @@ pub async fn pr_failed_checks(
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn pr_review_comments(
     state: State<'_, AppState>,
     worktree_path: PathBuf,
@@ -511,7 +511,7 @@ pub async fn pr_review_comments(
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn branch_changes(
     state: State<'_, AppState>,
     worktree_path: PathBuf,
@@ -524,7 +524,7 @@ pub async fn branch_changes(
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn create_worktree(
     state: State<'_, AppState>,
     project_id: String,
@@ -560,7 +560,7 @@ pub(crate) async fn create_worktree_tracked(
     .await
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn open_pull_requests(
     state: State<'_, AppState>,
     project_id: String,
@@ -573,7 +573,7 @@ pub async fn open_pull_requests(
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn create_pr_worktree(
     state: State<'_, AppState>,
     project_id: String,
@@ -600,7 +600,7 @@ pub async fn create_pr_worktree(
     .await
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn remove_worktree(
     state: State<'_, AppState>,
     project_id: String,
@@ -652,13 +652,13 @@ fn conversations_in(state: &AppState, project_id: &str, worktree: &Path) -> Vec<
         .collect()
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn agent_settings(state: State<'_, AppState>) -> CmdResult<AgentSettings> {
     state.projects.agent_settings().map_err(err)
 }
 
 /// Saves what the agents dialog edits; secrets and what new environments get set up with stay.
-#[tauri::command]
+#[worki_macros::command]
 pub fn save_agent_profiles(
     state: State<'_, AppState>,
     profiles: Vec<AgentProfile>,
@@ -675,7 +675,7 @@ pub fn save_agent_profiles(
 
 /// Starts new sessions of the agent run by `agent` (its executable) with Remote Control, or
 /// without.
-#[tauri::command]
+#[worki_macros::command]
 pub fn set_remote_control(
     state: State<'_, AppState>,
     agent: String,
@@ -697,7 +697,7 @@ pub fn set_remote_control(
 }
 
 /// The Claude Code settings passed to sessions in isolated environments.
-#[tauri::command]
+#[worki_macros::command]
 pub fn set_claude_settings(state: State<'_, AppState>, settings: JsonObject) -> CmdResult<()> {
     state
         .projects
@@ -706,20 +706,20 @@ pub fn set_claude_settings(state: State<'_, AppState>, settings: JsonObject) -> 
 }
 
 /// What isolated Claude sessions get until the user changes it.
-#[tauri::command]
+#[worki_macros::command]
 pub fn default_claude_settings() -> JsonObject {
     worki_core::default_claude_settings()
 }
 
 /// The human's own Claude Code settings, to start isolated sessions' settings from.
-#[tauri::command]
+#[worki_macros::command]
 pub async fn host_claude_settings() -> CmdResult<JsonObject> {
     blocking(worki_core::agents::host_claude_settings).await
 }
 
 /// Puts text on the clipboard natively, for writes that don't come from a click or key press
 /// (the web clipboard refuses those), such as a terminal program copying through OSC 52.
-#[tauri::command]
+#[worki_macros::command]
 pub async fn write_clipboard(text: String) -> CmdResult<()> {
     crate::spawn_traced(move || -> std::io::Result<()> {
         use std::io::Write;
@@ -740,7 +740,7 @@ pub async fn write_clipboard(text: String) -> CmdResult<()> {
 }
 
 /// Writes a file the user picked a location for in the save dialog, such as a chat diagram.
-#[tauri::command]
+#[worki_macros::command]
 pub async fn save_file(path: PathBuf, contents: Vec<u8>) -> CmdResult<()> {
     crate::spawn_traced(move || std::fs::write(&path, contents))
         .await

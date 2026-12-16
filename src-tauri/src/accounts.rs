@@ -4,8 +4,8 @@ use std::sync::mpsc;
 use std::sync::Mutex;
 use std::time::Duration;
 
+use crate::ws::Stream;
 use serde::Serialize;
-use tauri::ipc::Channel;
 use tauri::State;
 use worki_core::{agents, paths, Account, CLAUDE};
 use worki_isolation::{account_launch, agent_login_launch, AccountRun, BuiltInAgent};
@@ -86,18 +86,18 @@ pub enum LoginEvent {
     },
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn add_account(state: State<'_, AppState>, agent: String) -> CmdResult<Account> {
     state.projects.add_account(&agent).map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn set_default_account(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     state.projects.set_default_account(&id).map_err(err)
 }
 
 /// Returns warnings about environments that couldn't be cleaned up.
-#[tauri::command]
+#[worki_macros::command]
 pub async fn remove_account(state: State<'_, AppState>, id: String) -> CmdResult<Option<String>> {
     let scope = Scope::default();
     let warnings = track(
@@ -116,12 +116,12 @@ pub async fn remove_account(state: State<'_, AppState>, id: String) -> CmdResult
 /// Signs the account in with its agent's own sign-in in a throwaway container, as sign-in `id`:
 /// it sends the sign-in page's link, then the code to enter there or waits for the code that
 /// page shows ([`enter_login_code`]).
-#[tauri::command]
+#[worki_macros::command]
 pub async fn log_in_account(
     state: State<'_, AppState>,
     logins: State<'_, Logins>,
     id: String,
-    on_event: Channel<LoginEvent>,
+    on_event: Stream<LoginEvent>,
 ) -> CmdResult<Account> {
     let account = state.projects.account(&id).map_err(err)?;
     if account.agent == CLAUDE {
@@ -136,7 +136,7 @@ async fn log_in_claude_account(
     state: &AppState,
     logins: &Logins,
     account: Account,
-    on_event: Channel<LoginEvent>,
+    on_event: Stream<LoginEvent>,
 ) -> CmdResult<Account> {
     let id = account.id.clone();
     let scratch = throwaway_config("sign-in")?;
@@ -170,11 +170,11 @@ fn throwaway_config(what: &str) -> CmdResult<tempfile::TempDir> {
 /// Gets a sign-in token for the account with `claude setup-token`, signed in like
 /// [`log_in_claude_account`] (as the sign-in `token:<id>`), and stores it. The token never
 /// leaves the backend.
-#[tauri::command]
+#[worki_macros::command]
 pub async fn obtain_account_token(
     logins: State<'_, Logins>,
     id: String,
-    on_event: Channel<LoginEvent>,
+    on_event: Stream<LoginEvent>,
 ) -> CmdResult<()> {
     let scratch = throwaway_config("setup-token")?;
     let (command, config) = ("claude setup-token", scratch.path().to_owned());
@@ -200,7 +200,7 @@ async fn run_sign_in(
     key: String,
     command: &'static str,
     start: impl FnOnce() -> anyhow::Result<AccountRun> + Send + 'static,
-    on_event: Channel<LoginEvent>,
+    on_event: Stream<LoginEvent>,
     hide: fn(&str) -> bool,
 ) -> CmdResult<String> {
     let (_running, received) = logins.start(key);
@@ -226,18 +226,18 @@ async fn run_sign_in(
             if !sent_url {
                 if let Some((url, code)) = device_sign_in(&output) {
                     sent_url = true;
-                    on_event.send(LoginEvent::Url { url }).ok();
-                    on_event.send(LoginEvent::Code { code: code.clone() }).ok();
+                    on_event.send(LoginEvent::Url { url });
+                    on_event.send(LoginEvent::Code { code: code.clone() });
                     device_code = Some(code);
                 } else if let Some(url) = sign_in_url(&output) {
                     sent_url = true;
-                    on_event.send(LoginEvent::Url { url }).ok();
+                    on_event.send(LoginEvent::Url { url });
                 }
             }
             for line in agents::take_lines(&mut pending) {
                 let is_code = device_code.as_deref() == Some(line.trim());
                 if !line.contains("https://") && !is_code && !hide(&line) {
-                    on_event.send(LoginEvent::Output { line }).ok();
+                    on_event.send(LoginEvent::Output { line });
                 }
             }
         });
@@ -251,7 +251,7 @@ async fn run_sign_in(
 }
 
 /// Types the code the sign-in page showed into the waiting `claude auth login`.
-#[tauri::command]
+#[worki_macros::command]
 pub fn enter_login_code(logins: State<'_, Logins>, id: String, code: String) -> CmdResult<()> {
     logins
         .input(&id)
@@ -260,7 +260,7 @@ pub fn enter_login_code(logins: State<'_, Logins>, id: String, code: String) -> 
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn cancel_login(logins: State<'_, Logins>, id: String) {
     if let Some(input) = logins.input(&id) {
         input.send(PtyInput::Kill).ok();
@@ -293,7 +293,7 @@ async fn log_in_linked_account(
     state: &AppState,
     logins: &Logins,
     account: Account,
-    on_event: Channel<LoginEvent>,
+    on_event: Stream<LoginEvent>,
 ) -> CmdResult<Account> {
     let login = BuiltInAgent::of(&account.agent).ok_or("worki has no accounts for this agent.")?;
     let install = state
@@ -322,7 +322,7 @@ async fn log_in_linked_account(
 }
 
 /// Picks the account of `agent` the project uses: the default one, `account_id`, or none.
-#[tauri::command]
+#[worki_macros::command]
 pub fn set_project_account(
     state: State<'_, AppState>,
     project_id: String,
@@ -337,7 +337,7 @@ pub fn set_project_account(
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn set_project_sign_in(
     state: State<'_, AppState>,
     project_id: String,
@@ -349,7 +349,7 @@ pub fn set_project_sign_in(
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn project_environment(
     state: State<'_, AppState>,
     project_id: String,
@@ -357,7 +357,7 @@ pub fn project_environment(
     state.projects.project_environment(&project_id).map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn set_project_environment(
     state: State<'_, AppState>,
     project_id: String,
@@ -369,13 +369,13 @@ pub fn set_project_environment(
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn project_shared_dir(project_id: String) -> std::path::PathBuf {
     worki_core::paths::project_shared_dir(&project_id)
 }
 
 /// The project's own folder for `agent`: its settings, history and memory.
-#[tauri::command]
+#[worki_macros::command]
 pub fn project_agent_dir(project_id: String, agent: String) -> std::path::PathBuf {
     worki_core::paths::project_agent_dir(&project_id, &agent)
 }
@@ -385,7 +385,7 @@ fn token_name() -> CmdResult<&'static str> {
 }
 
 /// Whether the account has a sign-in token stored; never reads it.
-#[tauri::command]
+#[worki_macros::command]
 pub fn account_token_set(account_id: String) -> CmdResult<bool> {
     Ok(worki_core::secrets::has_account_token(
         &account_id,
@@ -394,7 +394,7 @@ pub fn account_token_set(account_id: String) -> CmdResult<bool> {
 }
 
 /// Stores the account's sign-in token (`claude setup-token`), or removes it with `None`.
-#[tauri::command]
+#[worki_macros::command]
 pub fn set_account_token(account_id: String, token: Option<String>) -> CmdResult<()> {
     let token = token.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty());
     worki_core::secrets::set_account_token(&account_id, token_name()?, token.as_deref())

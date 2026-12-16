@@ -18,7 +18,8 @@ Rules that are easiest to break:
 - worki only touches containers/sandboxes named `worki-*` (ADR 0004).
 - Claude settings are injected with `--settings`; never write the user's settings files (ADR 0009).
 - SQLite migrations are append-only; worktrees are discovered, not stored (ADR 0008).
-- `ui/src/lib/api.ts` is the only `invoke` site; new commands need a demo mock (ADR 0015).
+- `ui/src/lib/api.ts` is the only `call` site; commands use `#[worki_macros::command]`, are listed in
+  `commands![…]` and need a demo mock (ADR 0015, 0021).
 - OS-specific code goes in a per-OS `platform` file; branch on an `os` fact, never on
   `not(target_os = "macos")` (ADR 0018).
 

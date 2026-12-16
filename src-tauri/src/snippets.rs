@@ -2,7 +2,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 
-use tauri::ipc::Channel;
+use crate::ws::Stream;
 use tauri::State;
 use tokio::sync::Notify;
 use worki_core::LogLine;
@@ -12,7 +12,7 @@ use crate::{err, AppState, CmdResult};
 #[derive(Default)]
 pub struct Snippets(Mutex<HashMap<String, Arc<Notify>>>);
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn run_snippet(
     state: State<'_, AppState>,
     snippets: State<'_, Snippets>,
@@ -20,7 +20,7 @@ pub async fn run_snippet(
     worktree_path: PathBuf,
     run_id: String,
     command: String,
-    on_output: Channel<LogLine>,
+    on_output: Stream<LogLine>,
 ) -> CmdResult<Option<i32>> {
     let stop = Arc::new(Notify::new());
     snippets
@@ -35,7 +35,7 @@ pub async fn run_snippet(
             &worktree_path,
             &command,
             move |line| {
-                on_output.send(line).ok();
+                on_output.send(line);
             },
             &stop,
         )
@@ -45,7 +45,7 @@ pub async fn run_snippet(
     result
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn stop_snippet(snippets: State<'_, Snippets>, run_id: String) {
     if let Some(stop) = snippets.0.lock().unwrap().get(&run_id) {
         stop.notify_one();

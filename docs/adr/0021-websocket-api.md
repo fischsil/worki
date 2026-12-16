@@ -86,6 +86,19 @@ Branch `websocket-api-spike`: `src-tauri/src/ws.rs` and `ui/src/lib/transport.ts
   `worki-app` as it is. Each call runs in its own task.
 - **Not checked**: Linux (WebKitGTK).
 
+## Step 2 results
+
+- All commands, events and streams use the WebSocket; `generate_handler!` and
+  `#[tauri::command]` are gone. Tauri IPC is left only for Tauri's JS plugins (step 3).
+- Kept in `src-tauri` for now; `ws.rs` has no Tauri types, so the move to `worki-app` is a move.
+- `#[worki_macros::command]` and `commands![…]` (crate `worki-macros`) replace Tauri's macros.
+  Sync commands run on the main thread, as Tauri ran them.
+- Terminal bytes are base64 in `{ stream, bytes }`. A stream ends with `{ stream, end }` when
+  the backend drops it.
+- A full send queue or a lagging event subscriber closes the connection; the UI reloads (unless
+  the app is quitting), which refetches and attaches again.
+- Errors reach the UI as the same strings as before.
+
 ## Consequences
 
 - One API for desktop and browser.

@@ -1,4 +1,4 @@
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "./transport";
 import { useEffect, useRef } from "react";
 
 import type { LogLine, Operation, SessionInfo } from "./api";
@@ -27,9 +27,6 @@ export function useTauriEvent<K extends keyof AppEvents>(name: K, handler: (payl
   const latest = useRef(handler);
   latest.current = handler;
   useEffect(() => {
-    const unlisten = listen<AppEvents[K]>(name, ({ payload }) => latest.current(payload));
-    return () => {
-      unlisten.then((f) => f());
-    };
+    return listen(name, (payload) => latest.current(payload as AppEvents[K]));
   }, [name]);
 }

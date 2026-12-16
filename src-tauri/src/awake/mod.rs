@@ -81,12 +81,12 @@ use shared::{hold, Hold};
 #[cfg(unix)]
 use unix as shared;
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn keep_awake(state: State<'_, AppState>) -> CmdResult<bool> {
     state.projects.keep_awake().map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn set_keep_awake(state: State<'_, AppState>, on: bool) -> CmdResult<()> {
     state.projects.set_keep_awake(on).map_err(err)?;
     state.awake.set_enabled(on);
