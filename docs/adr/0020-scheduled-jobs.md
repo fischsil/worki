@@ -42,6 +42,7 @@ worktrees, isolation and secrets.
   run's message.
 - **Run status** comes from the run's session, each tick:
   - `waiting`: the session waits for the user (activity `Waiting`);
+  - `running`: the chat works, which includes while its subagents and other background jobs run;
   - `done`: the chat is idle and finished at least one turn (`SessionInfo.turns_ended`), or it
     exited with code 0, or was closed;
   - `failed`: the launch failed, the agent exited with another code, or worki stopped before the
