@@ -16,8 +16,7 @@ export class Channel<T> {
 type Frame =
   | { id: number; ok?: unknown; err?: string }
   | { stream: number; data?: unknown; bytes?: string; end?: true }
-  | { event: string; payload: unknown }
-  | { commands: string[] };
+  | { event: string; payload: unknown };
 
 type Mock = (cmd: string, args: Record<string, unknown>) => unknown;
 
@@ -65,7 +64,7 @@ function open(): Promise<WebSocket> {
     ws.onerror = () => reject("worki's backend isn't reachable");
     ws.onopen = () => ws.send(JSON.stringify({ token }));
     ws.onmessage = (e) => {
-      const frame = JSON.parse(e.data as string) as Frame;
+      const frame = JSON.parse(e.data as string) as Frame | { commands: string[] };
       if (!("commands" in frame)) return receive(frame);
       commands = new Set(frame.commands);
       resolve(ws);
@@ -73,7 +72,7 @@ function open(): Promise<WebSocket> {
   });
 }
 
-function receive(frame: Exclude<Frame, { commands: string[] }>) {
+function receive(frame: Frame) {
   if ("event" in frame) return emitLocally(frame.event, frame.payload);
   if ("stream" in frame) {
     const channel = streams.get(frame.stream);

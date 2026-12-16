@@ -187,6 +187,30 @@ pub fn lock_data_dir() -> anyhow::Result<std::fs::File> {
     Ok(file)
 }
 
+/// Serves browsers: pages this listener served itself, the shared sign-in token, and only this
+/// crate's commands, so a browser never reaches a shell's native ones. Also gives the sign-in link.
+pub fn browser_server(
+    app: &App,
+    address: &str,
+    ui: ws::UiFiles,
+) -> anyhow::Result<(
+    impl std::future::Future<Output = ()> + Send + 'static,
+    String,
+)> {
+    use anyhow::Context as _;
+    let token = ws::browser_token().context("reading the sign-in token")?;
+    let server = ws::Server::bind(address, ws::Origins::Same, token.clone(), COMMANDS.to_vec())
+        .with_context(|| format!("listening on {address}"))?
+        .serving(ui);
+    let core = app.clone();
+    let handler: ws::Dispatch =
+        Arc::new(move |conn, cmd, args| dispatch(core.clone(), conn, cmd, args));
+    Ok((
+        server.serve(handler, app.events().clone()),
+        ws::browser_link(address, &token),
+    ))
+}
+
 worki_macros::commands![
     activity::activities,
     commands::list_projects,

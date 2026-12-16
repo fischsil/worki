@@ -28,7 +28,7 @@ export function BrowserAccess() {
       <Checkbox
         checked={link !== null}
         onChange={set}
-        hint="Serves worki at 127.0.0.1:7340 to browsers on this computer. From another computer, forward the port with ssh -L 7340:127.0.0.1:7340. The link holds the sign-in token: share it like a password. Native dialogs, Open in apps and dictation stay in this window."
+        hint="Serves worki to browsers on this computer. From another computer, forward the link's port with ssh -L. The link holds the sign-in token: share it like a password. Native dialogs, Open in apps and dictation stay in this window."
       >
         <span className="text-[13px]">Let browsers use worki</span>
       </Checkbox>

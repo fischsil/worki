@@ -61,7 +61,7 @@ export const keys = {
 export const useJobs = () => useQuery({ queryKey: keys.jobs, queryFn: api.listJobs });
 
 export const useOpenerSettings = () =>
-  useQuery({ queryKey: keys.openers, queryFn: api.openerSettings, enabled: offers("opener_settings") });
+  useQuery({ queryKey: keys.openers, queryFn: api.openerSettings, enabled: offers("open_in_app") });
 
 export const useAppIcon = (app: string) =>
   useQuery({ queryKey: keys.appIcon(app), queryFn: () => api.appIcon(app), staleTime: Infinity });

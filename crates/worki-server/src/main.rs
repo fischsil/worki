@@ -4,15 +4,17 @@ use std::borrow::Cow;
 use std::sync::Arc;
 
 use anyhow::Context;
-use worki_app::ws::{self, Dispatch, Origins};
-
-const USAGE: &str = "usage: worki-server [--listen 127.0.0.1:7340]";
+use worki_app::ws;
 
 /// The built UI: inside the binary in release builds, read from `ui/dist` in debug builds.
 #[derive(rust_embed::Embed)]
 #[folder = "../../ui/dist"]
 #[allow_missing = true]
 struct Ui;
+
+fn usage() -> String {
+    format!("usage: worki-server [--listen {}]", ws::BROWSER_ADDRESS)
+}
 
 fn ui_file(path: &str) -> Option<Cow<'static, [u8]>> {
     Ui::get(path).map(|file| file.data)
@@ -23,8 +25,8 @@ fn main() -> anyhow::Result<()> {
     let mut args = std::env::args().skip(1);
     while let Some(arg) = args.next() {
         match arg.as_str() {
-            "--listen" => listen = args.next().context(USAGE)?,
-            _ => anyhow::bail!("{USAGE}"),
+            "--listen" => listen = args.next().context(usage())?,
+            _ => anyhow::bail!(usage()),
         }
     }
     anyhow::ensure!(
@@ -35,24 +37,12 @@ fn main() -> anyhow::Result<()> {
     let _log = worki_app::logging::init(&worki_app::logging::log_dir())?;
     tracing::info!("worki-server {}", env!("CARGO_PKG_VERSION"));
     let _lock = worki_app::lock_data_dir()?;
-    let token = ws::browser_token().context("reading the sign-in token")?;
-    let server = ws::Server::bind(
-        &listen,
-        Origins::Same,
-        token.clone(),
-        worki_app::COMMANDS.to_vec(),
-    )
-    .with_context(|| format!("listening on {listen}"))?
-    .serving(Arc::new(ui_file));
-
     worki_app::runtime::block_on(async {
         let app = worki_app::start()?;
-        let core = app.clone();
-        let dispatch: Dispatch =
-            Arc::new(move |conn, cmd, args| worki_app::dispatch(core.clone(), conn, cmd, args));
-        println!("worki is at {}", ws::browser_link(&listen, &token));
+        let (serving, link) = worki_app::browser_server(&app, &listen, Arc::new(ui_file))?;
+        println!("worki is at {link}");
         tokio::select! {
-            () = server.serve(dispatch, app.events().clone()) => {}
+            () = serving => {}
             () = stopped() => tracing::info!("stopping"),
         }
         tokio::task::spawn_blocking(move || worki_app::stop_everything(&app)).await?;
