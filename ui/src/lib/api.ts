@@ -1,5 +1,6 @@
 import { Channel, invoke } from "@tauri-apps/api/core";
 import { platform } from "./platform";
+import { call } from "./transport";
 
 export type Isolation =
   | { kind: "none" }
@@ -735,6 +736,8 @@ export function runNeedsUser(run: JobRun): boolean {
 
 export const api = {
   listProjects: () => invoke<Project[]>("list_projects"),
+  wsPing: () => call<string>("ping"),
+  wsListProjects: () => call<Project[]>("list_projects"),
   reorderProjects: (ids: string[]) => invoke<void>("reorder_projects", { ids }),
   addProject: (path: string) => invoke<Project>("add_project", { path }),
   addRemoteProject: (remote: Remote, path: string, password: string | null) =>

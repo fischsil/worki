@@ -80,7 +80,11 @@ Branch `websocket-api-spike`: `src-tauri/src/ws.rs` and `ui/src/lib/transport.ts
 - **Dictation**: by reading the code, not by a test. The objects are marked usable from any
   thread, and speech results come on the main queue, which the app runs. So a worker thread can
   start it. Still needs one manual check with the microphone.
-- **Not checked**: Linux (WebKitGTK), and `http://localhost:1420` in `tauri dev`.
+- **`tauri dev` works.** A debug build loads the Vite dev server and connects from
+  `http://localhost:1420`, which debug builds allow by reading `devUrl` from the config.
+- **The server takes a dispatch function** and has no Tauri types, so it can move into
+  `worki-app` as it is. Each call runs in its own task.
+- **Not checked**: Linux (WebKitGTK).
 
 ## Consequences
 

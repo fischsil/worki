@@ -69,6 +69,24 @@ async fn blocking<T: Send + 'static>(
     spawn_traced(f).await.map_err(err)?.map_err(err_chain)
 }
 
+fn dispatch(app: tauri::AppHandle) -> ws::Dispatch {
+    std::sync::Arc::new(move |cmd, _args| {
+        let app = app.clone();
+        Box::pin(async move {
+            match cmd.as_str() {
+                "ping" => Ok("pong".into()),
+                "list_projects" => {
+                    let projects = spawn_traced(move || commands::list_projects(app.state()))
+                        .await
+                        .map_err(err)??;
+                    serde_json::to_value(projects).map_err(err)
+                }
+                _ => Err(format!("unknown command {cmd:?}")),
+            }
+        })
+    })
+}
+
 /// Opens the window at most of the screen's usable area, up to a size where more room stops
 /// helping.
 fn fit_to_screen(window: &tauri::WebviewWindow) {
@@ -135,12 +153,23 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 }
 
 pub fn run() {
-    let ws = ws::Server::bind().expect("binding the websocket server");
-    let init_script = ws.init_script();
+    let context = tauri::generate_context!();
+    let mut origins = vec!["tauri://localhost".into(), "http://tauri.localhost".into()];
+    if cfg!(debug_assertions) {
+        origins.extend(
+            context
+                .config()
+                .build
+                .dev_url
+                .as_ref()
+                .map(|url| url.origin().ascii_serialization()),
+        );
+    }
+    let ws = ws::Server::bind(origins).expect("binding the websocket server");
     let app = tauri::Builder::default()
         .plugin(
             tauri::plugin::Builder::<tauri::Wry>::new("worki-ws")
-                .js_init_script(init_script)
+                .js_init_script(ws.init_script().expect("reading the websocket port"))
                 .build(),
         )
         .menu(app_menu)
@@ -208,7 +237,7 @@ pub fn run() {
             });
 
             jobs::start_scheduler(app.handle().clone());
-            ws.serve(app.handle().clone());
+            tauri::async_runtime::spawn(ws.serve(dispatch(app.handle().clone())));
 
             if let Some(window) = app.get_webview_window("main") {
                 fit_to_screen(&window);
@@ -357,7 +386,7 @@ pub fn run() {
             jobs::dismiss_job_run,
             jobs::next_job_run,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building worki");
 
     app.run(|app, event| match event {

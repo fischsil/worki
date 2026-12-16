@@ -5,8 +5,7 @@ import ReactDOM from "react-dom/client";
 import "@fontsource-variable/jetbrains-mono/wght.css";
 
 import { App } from "./App";
-import { loadBuiltInAgents } from "./lib/api";
-import { connect } from "./lib/transport";
+import { api, loadBuiltInAgents } from "./lib/api";
 import "./styles.css";
 
 const queryClient = new QueryClient({
@@ -20,9 +19,11 @@ document.addEventListener("contextmenu", (e) => {
 
 await loadBuiltInAgents();
 
-void connect()
-  .then(async (call) => console.info("websocket spike", await call("ping"), await call("list_projects")))
-  .catch((e) => console.warn("websocket spike", e));
+if (import.meta.env.DEV && window.__WORKI_WS__) {
+  void Promise.all([api.wsPing(), api.wsListProjects()])
+    .then((replies) => console.info("websocket spike", replies))
+    .catch((e) => console.warn("websocket spike", e));
+}
 
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>

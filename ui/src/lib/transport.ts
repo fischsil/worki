@@ -1,19 +1,19 @@
-// Spike for ADR 0021: the UI's WebSocket to the backend.
-
 declare global {
   interface Window {
-    __WORKI_WS__?: { url: string; token: string };
+    __WORKI_WS__?: { port: number; token: string };
   }
 }
 
 type Reply = { id: number; ok?: unknown; err?: string };
 
-export function connect(): Promise<(cmd: string, args?: object) => Promise<unknown>> {
+const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
+let next = 0;
+let socket: Promise<WebSocket> | undefined;
+
+function open(): Promise<WebSocket> {
   const config = window.__WORKI_WS__;
   if (!config) return Promise.reject(new Error("no websocket configured"));
-  const ws = new WebSocket(config.url);
-  const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: Error) => void }>();
-  let next = 0;
+  const ws = new WebSocket(`ws://127.0.0.1:${config.port}/ws`);
   ws.onmessage = (e) => {
     const reply = JSON.parse(e.data as string) as Reply;
     const call = pending.get(reply.id);
@@ -25,14 +25,16 @@ export function connect(): Promise<(cmd: string, args?: object) => Promise<unkno
     ws.onerror = () => reject(new Error("websocket failed"));
     ws.onopen = () => {
       ws.send(JSON.stringify({ token: config.token }));
-      resolve(
-        (cmd, args) =>
-          new Promise((ok, err) => {
-            const id = ++next;
-            pending.set(id, { resolve: ok, reject: err });
-            ws.send(JSON.stringify({ id, cmd, args }));
-          }),
-      );
+      resolve(ws);
     };
+  });
+}
+
+export async function call<T>(cmd: string, args?: object): Promise<T> {
+  const ws = await (socket ??= open());
+  return new Promise((resolve, reject) => {
+    const id = ++next;
+    pending.set(id, { resolve: resolve as (v: unknown) => void, reject });
+    ws.send(JSON.stringify({ id, cmd, args }));
   });
 }
