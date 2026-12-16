@@ -21,9 +21,11 @@ worktrees, isolation and secrets.
   and 90 days; active runs are kept.
 - **Schedule**: every N minutes (at least 1), or at `HH:MM` local time on chosen weekdays. A time
   a clock change skips runs an hour later. No cron.
-- **Places**: a fresh worktree per run (branch `job/<id8>/<name>-<MMDD-HHMMSS>` from the
-  project's base or the job's), one worktree the job keeps (`job/<id8>/<name>`), or the main
-  checkout. `<id8>` is the job id's first 8 characters, so renaming a job keeps its worktrees.
+- **Places**: a fresh worktree per run (branch `job/<key>/<MMDD-HHMMSS>` from the project's
+  base or the job's), one worktree the job keeps (`job/<key>/worktree`), or the main checkout.
+  `<key>` is the job's name as a slug, numbered to be unique in the project, and fixed when the
+  job is created, so renaming a job keeps its worktrees. Jobs from before the key use their id's
+  first 8 characters.
   A job can pick the isolation of the worktrees it creates (default: the project's); the main
   checkout, a folder and an existing kept worktree keep their own, which the job dialog shows
   with a link to change it. A folder
@@ -60,7 +62,7 @@ worktrees, isolation and secrets.
 - Agents that can't chat (`canChat` false) can't run jobs.
 - "Done" means the agent stopped and waits; worki can't tell a finished task from one it gave up.
 - Fresh worktrees are not removed after a run; the user removes them like any worktree. The
-  sidebar finds a job's worktrees by its runs and by the `job/<id8>/` branch prefix.
+  sidebar finds a job's worktrees by its runs and by the `job/<key>/` branch prefix.
 
 ## Don't break
 

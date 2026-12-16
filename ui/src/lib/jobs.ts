@@ -81,12 +81,10 @@ export const STATUS_CLASS: Record<RunStatus, string> = {
   skipped: "bg-hover text-muted",
 };
 
-/** Mirrors `jobs::branch_prefix`: every branch a job's runs create starts with it. */
-const branchPrefix = (jobId: string) => `job/${jobId.slice(0, 8)}/`;
 
 export function isJobWorktree(job: JobOverview, path: string, branch: string | null): boolean {
   if (job.worktreePath === path || job.runs.some((r) => r.worktreePath === path)) return true;
-  return !!branch?.startsWith(branchPrefix(job.id));
+  return !!branch?.startsWith(`job/${job.key}/`);
 }
 
 export const needsUserCount = (jobs: JobOverview[]) =>

@@ -70,10 +70,15 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX job_runs_by_job ON job_runs (job_id, started_at);
     CREATE INDEX job_runs_active ON job_runs (status) WHERE status IN ('running', 'waiting');
 "#,
+    r#"
+    ALTER TABLE jobs ADD COLUMN key TEXT NOT NULL DEFAULT '';
+    UPDATE jobs SET key = substr(id, 1, 8);
+    CREATE UNIQUE INDEX jobs_by_key ON jobs (project_id, key);
+"#,
 ];
 
 const SELECT_JOB: &str =
-    "SELECT id, project_id, spec, enabled, next_run_at, worktree_path, created_at FROM jobs";
+    "SELECT id, project_id, spec, enabled, next_run_at, worktree_path, created_at, key FROM jobs";
 const SELECT_RUN: &str = "SELECT id, job_id, started_at, finished_at, status, message, session_id, worktree_path, seen FROM job_runs";
 
 const SELECT_PROJECT: &str =
@@ -219,11 +224,11 @@ impl Store {
 
     pub fn put_job(&self, job: &Job) -> Result<()> {
         self.conn().execute(
-            "INSERT INTO jobs (id, project_id, spec, enabled, next_run_at, worktree_path, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+            "INSERT INTO jobs (id, project_id, spec, enabled, next_run_at, worktree_path, created_at, key)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
              ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id, spec = excluded.spec,
              enabled = excluded.enabled, next_run_at = excluded.next_run_at,
-             worktree_path = excluded.worktree_path",
+             worktree_path = excluded.worktree_path, key = excluded.key",
             params![
                 job.id,
                 job.project_id,
@@ -232,6 +237,7 @@ impl Store {
                 job.next_run_at,
                 job.worktree_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
                 job.created_at,
+                job.key,
             ],
         )?;
         Ok(())
@@ -398,6 +404,7 @@ fn row_to_job(r: &Row) -> rusqlite::Result<Job> {
         next_run_at: r.get(4)?,
         worktree_path: r.get::<_, Option<String>>(5)?.map(PathBuf::from),
         created_at: r.get(6)?,
+        key: r.get(7)?,
     })
 }
 

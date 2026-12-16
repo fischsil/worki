@@ -590,19 +590,19 @@ const jobRun = (id: string, jobId: string, ago: number, status: string, message:
 });
 const weekdays = { kind: "days", days: [0, 1, 2, 3, 4], at: "08:30" };
 let jobs: any[] = [
-  { id: "deps", projectId: "acme-web", ...jobSpec("Update dependencies", "Update outdated dependencies, run the checks and open a PR if they pass.", "claude", weekdays, { kind: "fresh", base: null }, "opus", "high"),
+  { id: "deps", key: "deps", projectId: "acme-web", ...jobSpec("Update dependencies", "Update outdated dependencies, run the checks and open a PR if they pass.", "claude", weekdays, { kind: "fresh", base: null }, "opus", "high"),
     enabled: true, nextRunAt: now + 18 * HOUR, worktreePath: null, createdAt: now - 30 * 24 * HOUR,
     runs: [jobRun("d1", "deps", 2 * HOUR, "waiting", "Wants to run pnpm install", login), jobRun("d2", "deps", 26 * HOUR, "done", "Opened PR #214")] },
-  { id: "flaky", projectId: "acme-web", ...jobSpec("Fix flaky tests", "Find the flakiest test in CI, fix it and open a PR.", "codex", { kind: "interval", minutes: 240 }, { kind: "same" }, "gpt-5", "high"),
+  { id: "flaky", key: "flaky", projectId: "acme-web", ...jobSpec("Fix flaky tests", "Find the flakiest test in CI, fix it and open a PR.", "codex", { kind: "interval", minutes: 240 }, { kind: "same" }, "gpt-5", "high"),
     enabled: true, nextRunAt: now + 2 * HOUR, worktreePath: null, createdAt: now - 10 * 24 * HOUR,
     runs: [jobRun("f1", "flaky", 4 * HOUR, "failed", "The agent exited with code 1"), jobRun("f2", "flaky", 8 * HOUR, "done", null), jobRun("f3", "flaky", 12 * HOUR, "skipped", "worki was closed at run time")] },
-  { id: "audit", projectId: "payments-api", ...jobSpec("Nightly audit", "Audit the dependencies for known vulnerabilities and report them.", "claude", { kind: "days", days: [0, 1, 2, 3, 4, 5, 6], at: "02:00" }, { kind: "main" }),
+  { id: "audit", key: "audit", projectId: "payments-api", ...jobSpec("Nightly audit", "Audit the dependencies for known vulnerabilities and report them.", "claude", { kind: "days", days: [0, 1, 2, 3, 4, 5, 6], at: "02:00" }, { kind: "main" }),
     enabled: true, nextRunAt: now + 9 * HOUR, worktreePath: null, createdAt: now - 5 * 24 * HOUR,
     runs: [jobRun("a1", "audit", 15 * HOUR, "done", null)] },
-  { id: "digest", projectId: "research-notes", ...jobSpec("Morning PR digest", "Summarize the pull requests that wait for my review.", "claude", weekdays, { kind: "fresh", base: null }, "sonnet"),
+  { id: "digest", key: "digest", projectId: "research-notes", ...jobSpec("Morning PR digest", "Summarize the pull requests that wait for my review.", "claude", weekdays, { kind: "fresh", base: null }, "sonnet"),
     enabled: true, nextRunAt: now + 18 * HOUR, worktreePath: null, createdAt: now - 3 * 24 * HOUR,
     runs: [jobRun("g1", "digest", 6 * HOUR, "done", null)] },
-  { id: "changelog", projectId: "infra", ...jobSpec("Weekly changelog", "Write the changelog for this week's merged pull requests.", "claude", { kind: "days", days: [4], at: "16:00" }, { kind: "fresh", base: null }, "sonnet", "low"),
+  { id: "changelog", key: "changelog", projectId: "infra", ...jobSpec("Weekly changelog", "Write the changelog for this week's merged pull requests.", "claude", { kind: "days", days: [4], at: "16:00" }, { kind: "fresh", base: null }, "sonnet", "low"),
     enabled: false, nextRunAt: null, worktreePath: null, createdAt: now - 60 * 24 * HOUR, runs: [] },
 ];
 
@@ -617,7 +617,7 @@ function handle(cmd: string, args: Record<string, any>): unknown {
       return jobs.find((j) => j.id === args.jobId)?.runs ?? [];
     case "save_job": {
       const old = jobs.find((j) => j.id === args.id);
-      const job = { runs: [], worktreePath: null, createdAt: now, ...old, ...args.spec, id: args.id ?? `job-${Date.now()}`, projectId: args.projectId, enabled: args.enabled, nextRunAt: args.enabled ? now + 6 * HOUR : null };
+      const job = { runs: [], worktreePath: null, createdAt: now, key: args.spec.name.toLowerCase().replace(/[^a-z0-9._]+/g, "-"), ...old, ...args.spec, id: args.id ?? `job-${Date.now()}`, projectId: args.projectId, enabled: args.enabled, nextRunAt: args.enabled ? now + 6 * HOUR : null };
       jobs = old ? jobs.map((j) => (j.id === job.id ? job : j)) : [...jobs, job];
       return job;
     }

@@ -75,6 +75,8 @@ fn yes() -> bool {
 #[serde(rename_all = "camelCase")]
 pub struct Job {
     pub id: String,
+    /// Unique in its project and kept when the job is renamed; names the job's branches.
+    pub key: String,
     pub project_id: String,
     #[serde(flatten)]
     pub spec: JobSpec,
@@ -162,8 +164,17 @@ pub fn run_stamp() -> String {
 }
 
 /// Every branch a job's runs create starts with this, so its worktrees can be found by branch.
-pub fn branch_prefix(job_id: &str) -> String {
-    format!("job/{}", job_id.get(..8).unwrap_or(job_id))
+pub fn branch_prefix(job: &Job) -> String {
+    format!("job/{}/", job.key)
+}
+
+/// The job name as a branch-safe key, numbered when another job of the project has it.
+fn unique_key(name: &str, taken: &[String]) -> String {
+    let base = crate::paths::slug(name);
+    std::iter::once(base.clone())
+        .chain((2..).map(|n| format!("{base}-{n}")))
+        .find(|key| !taken.contains(key))
+        .expect("an unused number")
 }
 
 pub fn validate(spec: &JobSpec) -> Result<()> {
@@ -282,11 +293,23 @@ impl ProjectService {
             }
         }
         let next_run_at = enabled.then(|| next_run(&spec.schedule, now())).flatten();
+        let taken: Vec<String> = self
+            .jobs()?
+            .into_iter()
+            .filter(|j| j.project_id == project_id && Some(j.id.as_str()) != id)
+            .map(|j| j.key)
+            .collect();
         let job = match id {
             Some(id) => {
                 let old = self.job(id)?;
                 let worktree_path = old.worktree_path.filter(|_| old.project_id == project_id);
+                let key = if taken.contains(&old.key) {
+                    unique_key(&spec.name, &taken)
+                } else {
+                    old.key
+                };
                 Job {
+                    key,
                     project_id: project_id.into(),
                     spec,
                     enabled,
@@ -297,6 +320,7 @@ impl ProjectService {
             }
             None => Job {
                 id: uuid::Uuid::new_v4().to_string(),
+                key: unique_key(&spec.name, &taken),
                 project_id: project_id.into(),
                 spec,
                 enabled,
@@ -414,6 +438,7 @@ mod tests {
     fn job(next: Option<i64>, catch_up: bool) -> Job {
         Job {
             id: "j".into(),
+            key: "n".into(),
             project_id: "p".into(),
             spec: JobSpec {
                 name: "n".into(),
@@ -556,6 +581,13 @@ mod tests {
         assert_eq!(service.store.due_jobs(5).unwrap().len(), 1);
         service.set_job_enabled("j", false).unwrap();
         assert!(service.store.due_jobs(5).unwrap().is_empty());
+    }
+
+    #[test]
+    fn job_keys_come_from_the_name_and_stay_unique() {
+        assert_eq!(unique_key("Nightly Audit", &[]), "nightly-audit");
+        let taken = ["test".to_string(), "test-2".to_string()];
+        assert_eq!(unique_key("test", &taken), "test-3");
     }
 
     #[test]

@@ -702,6 +702,8 @@ export interface JobSpec {
 
 export interface Job extends JobSpec {
   id: string;
+  /** Unique in its project; the job's branches start with `job/<key>/`. */
+  key: string;
   projectId: string;
   enabled: boolean;
   nextRunAt: number | null;

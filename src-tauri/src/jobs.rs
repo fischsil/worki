@@ -6,7 +6,7 @@ use std::time::Duration;
 use tauri::{AppHandle, Emitter, Manager, State};
 use worki_core::jobs::{self, Due, Job, JobOverview, JobRun, JobSpec, Place, RunStatus, Schedule};
 use worki_core::launch::ChatAgent;
-use worki_core::{paths, CreateWorktree, Project, ProjectKind};
+use worki_core::{CreateWorktree, Project, ProjectKind};
 use worki_pty::chat::ChatSetting;
 use worki_pty::{Activity, SessionState};
 
@@ -318,11 +318,7 @@ async fn workspace(state: &AppState, job: &Job, project: &Project) -> Result<Pat
                     return Ok(path.clone());
                 }
             }
-            let name = format!(
-                "{}/{}",
-                jobs::branch_prefix(&job.id),
-                paths::slug(&job.spec.name)
-            );
+            let name = format!("{}worktree", jobs::branch_prefix(job));
             let path = create_worktree(state, project, job, name, None).await?;
             projects
                 .set_job_worktree(&job.id, path.clone())
@@ -330,12 +326,7 @@ async fn workspace(state: &AppState, job: &Job, project: &Project) -> Result<Pat
             Ok(path)
         }
         Place::Fresh { base } => {
-            let name = format!(
-                "{}/{}-{}",
-                jobs::branch_prefix(&job.id),
-                paths::slug(&job.spec.name),
-                jobs::run_stamp()
-            );
+            let name = format!("{}{}", jobs::branch_prefix(job), jobs::run_stamp());
             create_worktree(state, project, job, name, base.clone()).await
         }
     }
