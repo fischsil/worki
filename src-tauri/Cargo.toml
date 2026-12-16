@@ -44,3 +44,6 @@ objc2-avf-audio = "0.3"
 objc2-foundation = "0.3"
 objc2-speech = "0.3"
 window-vibrancy = "0.8"
+
+[dev-dependencies]
+tauri = { version = "2", features = ["test"] }

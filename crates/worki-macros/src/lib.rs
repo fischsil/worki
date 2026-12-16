@@ -78,7 +78,7 @@ fn expand(function: &ItemFn) -> syn::Result<proc_macro2::TokenStream> {
     let wrapped = if sig.asyncness.is_some() {
         quote!(Box::pin(async move { let __app = &__app; #body }))
     } else {
-        quote!(Box::pin(crate::rpc::on_main_thread(__app.clone(), move |__app| #body)))
+        quote!(crate::rpc::on_main_thread(&__app, move |__app| #body))
     };
     Ok(quote! {
         #[doc(hidden)]
