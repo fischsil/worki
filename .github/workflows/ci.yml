@@ -17,8 +17,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macos-latest is off while the Windows port runs its spikes: its minutes cost 10x.
-        os: [ubuntu-24.04, windows-latest]
+        # macos-latest is off while the Windows port is tested: its minutes cost 10x. Windows
+        # (2x) runs only on pushes to main, not on pull requests.
+        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-24.04", "windows-latest"]' || '["ubuntu-24.04"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
@@ -61,10 +62,6 @@ jobs:
         continue-on-error: ${{ runner.os == 'Windows' }}
         timeout-minutes: 15
         run: cargo test --workspace --no-fail-fast
-      - name: Windows spikes
-        if: runner.os == 'Windows'
-        continue-on-error: true
-        run: cargo test -p worki-pty --test windows_spikes -- --ignored --nocapture --test-threads 1
       - name: Bundle
         if: runner.os == 'Linux' && github.event_name == 'push'
         env:

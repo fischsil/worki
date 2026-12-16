@@ -686,14 +686,22 @@ mod tests {
         let sh = worki_isolation::os::sh();
         let dir = tempfile::tempdir().unwrap();
         let out = dir.path().join("out");
-        for value in [
+        let both = [
             r"printf '\\033' a\\b",
             r"\\srv\share x",
             r#"say \"hi\" "q" \\""#,
             "ends in \\",
             "it's * ? [a] {b,c} ~",
             "two\nlines",
-        ] {
+            r#"{"type":"x","cwd":"C:\\a"}"#,
+            r"a\\b\",
+        ];
+        let unquoted_by_the_pty = ["*", "it's", "{b,c}", "~"];
+        for (value, pty) in both
+            .map(|v| (v, true))
+            .into_iter()
+            .chain(unquoted_by_the_pty.map(|v| (v, false)))
+        {
             let args: Vec<String> = [
                 "-c",
                 r#"printf '%s' "$1" > "$2""#,
@@ -710,6 +718,9 @@ mod tests {
             let status = worki_isolation::os::command(&sh, &args).status().unwrap();
             assert!(status.success());
             read_back("std");
+            if !pty {
+                continue;
+            }
             let code =
                 run_captured(&sh, &args, dir.path(), 80, Duration::from_secs(10), |_| {}).unwrap();
             assert_eq!(code, Exit::Code(0));

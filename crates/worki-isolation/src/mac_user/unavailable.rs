@@ -4,9 +4,10 @@ use std::path::PathBuf;
 
 use anyhow::{bail, Result};
 
-use crate::{Backend, Check, Isolation, Launch, LaunchRequest, Workspace};
-
-const UNAVAILABLE: &str = "User Isolation is only available on macOS and Linux.";
+use crate::{
+    Backend, Check, Isolation, Launch, LaunchRequest, Workspace,
+    USER_ISOLATION_UNAVAILABLE as UNAVAILABLE,
+};
 
 pub struct MacUser {
     user: String,

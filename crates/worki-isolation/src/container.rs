@@ -2658,18 +2658,14 @@ mod tests {
     #[test]
     fn streams_output_lines_and_reports_failures() {
         let mut lines = Vec::new();
-        stream_lines(
-            Command::new(crate::os::sh()).args(["-c", "echo one; echo two >&2"]),
-            &mut |l| lines.push(l),
-        )
+        stream_lines(&mut crate::os::sh_c("echo one; echo two >&2"), &mut |l| {
+            lines.push(l)
+        })
         .unwrap();
         lines.sort();
         assert_eq!(lines, ["one", "two"]);
-        let err = stream_lines(
-            Command::new(crate::os::sh()).args(["-c", "echo boom >&2; exit 3"]),
-            &mut |_| {},
-        )
-        .unwrap_err();
+        let err =
+            stream_lines(&mut crate::os::sh_c("echo boom >&2; exit 3"), &mut |_| {}).unwrap_err();
         assert!(err.to_string().contains("boom"));
     }
 

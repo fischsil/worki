@@ -12,7 +12,17 @@ pub fn user_shell() -> String {
         .unwrap_or_else(|| super::platform::DEFAULT_SHELL.into())
 }
 
-/// `args` as `program` must get them to read them back unchanged.
+/// `program` with `args`, which it reads back unchanged.
+pub fn command<S: AsRef<OsStr>>(
+    program: &str,
+    args: impl IntoIterator<Item = S>,
+) -> std::process::Command {
+    let mut cmd = std::process::Command::new(program);
+    cmd.args(args);
+    cmd
+}
+
+/// `args` as `program` must get them from portable-pty to read them back unchanged.
 pub fn args_for<S: AsRef<OsStr>>(
     _program: &str,
     args: impl IntoIterator<Item = S>,

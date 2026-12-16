@@ -110,8 +110,9 @@ Consequences.
 
 ### 3. Runtime primitives (Phase 2: spike first, redesign only what fails)
 
-Each spike is an `#[ignore]` test in `worki-pty/tests/` that runs Git Bash under `portable-pty`
-(ConPTY), plus a CI step on `windows-latest`.
+Each spike was an `#[ignore]` test in `worki-pty/tests/windows_spikes.rs` that ran Git Bash
+under `portable-pty` (ConPTY), in a CI step on `windows-latest`. All four passed, and they were
+removed; git history keeps them.
 
 1. **Status markers** ([0009](../adr/0009-agent-status-in-band.md)): does `$(tty)` give a path
    a hook (a child of `claude.exe`) can open, and does an `OSC 777` written there reach worki's
@@ -137,22 +138,21 @@ Full suite (CI runs 49587506439, 49615417880): all four spikes now pass, so stat
 reach the PTY through `$(tty)` and need no named pipe. Found and fixed:
 
 - Git Bash is a Cygwin program and reads its Windows command line by Cygwin's rules: inside
-  quotes `\\` becomes `\`, which Rust and portable-pty leave as it is. `os::args_for` doubles
-  those backslashes for Git Bash and its `usr\bin` programs; `os::command` and worki-pty's
-  spawners apply it.
-  Arguments without a space are passed as they are, so one with `"` or a glob character can
-  still be misread.
+  quotes `\\` becomes `\`, and outside them `"`, `'`, `*`, `{a,b}` and a leading `~` are
+  special. `os::command` writes the command line of a Git Bash program itself, in Cygwin's
+  quoting. portable-pty can't take a written command line, so `os::args_for` doubles the
+  backslashes it would let Cygwin halve; an argument it passes unquoted (no space, tab, newline
+  or `"`) still must not hold `'` or a glob character. worki's PTY launches pass none.
 - ConPTY keeps a program's output open after it ends, so `run_interactive` (sign-ins) closes the
   terminal once the program exits instead of waiting for the end of its output.
+- Codex quotes the notify payload by the native rules. Without spaces in it, Git Bash gets it
+  with a backslash before each `"`, so the notify script drops all backslashes before it reads it.
 
 Open:
 
 - The MCP link test hung in two runs, once alone, and passed in another: the FIFOs may lose a
   reader or a writer under Git Bash. The test now gives up after 20 s per step. If it keeps
   failing, the link needs the named-pipe fallback.
-- Codex runs its notify script with the payload JSON as an argument without spaces, which Git
-  Bash misreads (`"` starts a quote, `{…}` a brace glob). Its test is skipped on Windows. A fix
-  needs a first hop that isn't Cygwin, or the payload some other way.
 - Hooks and the status line are run by the agents, which quote by the native rules: a script
   with `\\` not before a `"` would lose a backslash there too. The ones worki writes avoid that,
   except the tmux branch, which Windows doesn't take.
@@ -204,7 +204,7 @@ pre-release installed and updated on a Windows machine.
 | 0 (done, [0018](../adr/0018-platform-layer.md)) | Platform layer on macOS and Linux only: one module pattern, `os`, `Isolation::available`, `platform.ts` table. No behaviour change | Existing tests and CI on macOS and Ubuntu |
 | 0b (done) | `windows.rs` stubs, compile gates, Windows CI job (build only) | `cargo check --target x86_64-pc-windows-msvc` here, CI on `windows-latest` |
 | 1 (done) | Bash locator, path conversion, vault, keep awake, openers, UI strings | Cross-clippy for `x86_64-pc-windows-gnu` (mingw) in a container, path tests on every OS. Not yet run on Windows |
-| 2 (spikes written) | Spikes for tty, FIFOs, kill; redesign of what fails | `worki-pty/tests/windows_spikes.rs` and the real MCP link and delegate tests through Git Bash, in CI steps that don't fail the job; redesign waits for their results |
+| 2 (spikes pass) | Spikes for tty, FIFOs, kill; redesign of what fails | `worki-pty/tests/windows_spikes.rs` and the real MCP link and delegate tests through Git Bash, in CI steps that don't fail the job; redesign waits for their results |
 | 3 (code done) | SSH projects | Manual, against a Linux host |
 | 4 (code done) | Containers with path mapping, rewritten worktree pointers, sbx off | Unit tests on every OS (mapping tests on Windows); `containers` tests with Docker Desktop and Podman on a Windows machine still to run |
 | 5 (code done) | Release job, signing, updater | A tagged pre-release installed on a Windows machine |

@@ -1,5 +1,4 @@
 use std::path::Path;
-use std::process::Command;
 
 use worki_core::openers::{data_dirs, DesktopEntry};
 use worki_isolation::ssh::SshTarget;
@@ -35,16 +34,9 @@ fn terminal(
     TERMINALS.iter().find(|t| t.0 == binary)
 }
 
-/// Starts `argv` from `cwd` without waiting for the app to quit; a thread reaps it when it does.
 fn spawn(argv: &[String], cwd: &Path) -> CmdResult<()> {
     let (program, args) = argv.split_first().ok_or("the app has no command")?;
-    let mut child = Command::new(program)
-        .args(args)
-        .current_dir(cwd)
-        .spawn()
-        .map_err(|e| format!("could not start {program}: {e}"))?;
-    std::thread::spawn(move || child.wait());
-    Ok(())
+    super::spawn(program.as_ref(), args, cwd)
 }
 
 pub fn open_local(app: &Path, target: &Path, file: Option<&Path>) -> CmdResult<()> {
@@ -74,10 +66,9 @@ pub fn open_remote(
     let entry = entry(app)?;
     let program = entry.program();
     let mut argv = program.clone();
-    match binary(&program) {
-        Some("code" | "cursor") => argv.extend(RemoteEditor::VsCode.args(ssh, target, file)),
-        Some("zed" | "zeditor") => argv.extend(RemoteEditor::Zed.args(ssh, target, file)),
-        _ => {
+    match binary(&program).and_then(RemoteEditor::of) {
+        Some(editor) => argv.extend(editor.args(ssh, target, file)),
+        None => {
             let Some((_, _, run)) = terminal(&program).filter(|_| entry.terminal_emulator) else {
                 return Err(format!(
                     "{} can't open worktrees on {}. Use VS Code, Cursor, Zed or a terminal for remote projects.",

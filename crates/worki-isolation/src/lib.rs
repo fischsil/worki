@@ -214,10 +214,7 @@ impl Isolation {
         match self {
             Self::None => Ok(()),
             Self::MacUser { user } => {
-                anyhow::ensure!(
-                    self.available(),
-                    "User Isolation is only available on macOS and Linux"
-                );
+                anyhow::ensure!(self.available(), USER_ISOLATION_UNAVAILABLE);
                 let valid = !user.is_empty()
                     && user.len() <= 31
                     && !user.starts_with('-')
@@ -353,6 +350,8 @@ impl Launch {
         cmd
     }
 }
+
+pub const USER_ISOLATION_UNAVAILABLE: &str = "User Isolation is only available on macOS and Linux.";
 
 pub fn main_checkout_refused(checkout: &Path) -> String {
     format!(
@@ -984,8 +983,7 @@ pub fn current_user() -> String {
         .into_iter()
         .find_map(|var| std::env::var(var).ok().filter(|u| !u.is_empty()))
         .or_else(|| {
-            Command::new(os::tool("id"))
-                .arg("-un")
+            os::command(&os::tool("id"), ["-un"])
                 .traced()
                 .output()
                 .ok()

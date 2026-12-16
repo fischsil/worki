@@ -45,15 +45,34 @@ fn git_root() -> Option<&'static Path> {
 
 /// Git Bash and the programs next to it in `usr\bin` are Cygwin programs, which read a Windows
 /// command line by other rules than native ones.
+fn is_cygwin(program: &str) -> bool {
+    let program = Path::new(program);
+    git_bash() == Some(program)
+        || git_root().is_some_and(|git| program.starts_with(git.join(r"usr\bin")))
+}
+
+pub fn command<S: AsRef<OsStr>>(
+    program: &str,
+    args: impl IntoIterator<Item = S>,
+) -> std::process::Command {
+    use std::os::windows::process::CommandExt;
+    let mut cmd = std::process::Command::new(program);
+    let cygwin = is_cygwin(program);
+    for arg in args {
+        match cygwin {
+            true => cmd.raw_arg(msys::quote(&arg.as_ref().to_string_lossy())),
+            false => cmd.arg(arg),
+        };
+    }
+    cmd
+}
+
 pub fn args_for<S: AsRef<OsStr>>(
     program: &str,
     args: impl IntoIterator<Item = S>,
 ) -> Vec<OsString> {
-    let program = Path::new(program);
-    let cygwin = git_bash() == Some(program)
-        || git_root().is_some_and(|git| program.starts_with(git.join(r"usr\bin")));
     let args = args.into_iter().map(|a| a.as_ref().to_owned());
-    if !cygwin {
+    if !is_cygwin(program) {
         return args.collect();
     }
     args.map(|a| msys::command_line_arg(&a.to_string_lossy()).into())

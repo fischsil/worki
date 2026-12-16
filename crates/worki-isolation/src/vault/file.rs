@@ -42,7 +42,6 @@ fn write_to(path: &Path, map: &BTreeMap<String, String>) -> Result<()> {
         .truncate(true)
         .mode(0o600)
         .open(&tmp)?;
-    crate::os::set_mode(&tmp, crate::os::Mode::Private)?;
     file.write_all(&serde_json::to_vec(map)?)?;
     file.sync_all()?;
     fs::rename(&tmp, path)?;

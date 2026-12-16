@@ -28,17 +28,13 @@ pub use platform::{
     USER_ISOLATION,
 };
 pub use shared::{
-    args_for, checks, link, native_path, set_mode, sh, shell_path, tool, unlink, user_shell,
+    args_for, checks, command, link, native_path, set_mode, sh, shell_path, tool, unlink,
+    user_shell,
 };
 
-/// `program` with `args`, which it reads back unchanged ([`args_for`]).
-pub fn command<S: AsRef<std::ffi::OsStr>>(
-    program: &str,
-    args: impl IntoIterator<Item = S>,
-) -> std::process::Command {
-    let mut cmd = std::process::Command::new(program);
-    cmd.args(args_for(program, args));
-    cmd
+/// `sh -c script`, through [`command`].
+pub fn sh_c(script: &str) -> std::process::Command {
+    command(&sh(), ["-c", script])
 }
 
 /// Who may use a file or folder.

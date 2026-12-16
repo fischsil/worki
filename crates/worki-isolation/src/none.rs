@@ -1,7 +1,7 @@
 use crate::os::{self, Mode};
 use crate::trace::Traced;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 
 use serde::{Deserialize, Serialize};
 
@@ -14,13 +14,15 @@ use crate::{
 /// Resolves `command` the way the human's own terminal would (login + interactive shell, so
 /// version managers initialised in rc files are honoured).
 pub fn host_which(command: &str) -> Option<String> {
-    let out = Command::new(os::user_shell())
-        .args(["-l", "-i", "-c", "command -v \"$1\"", "_", command])
-        .stdin(Stdio::null())
-        .stderr(Stdio::null())
-        .traced()
-        .output()
-        .ok()?;
+    let out = os::command(
+        &os::user_shell(),
+        ["-l", "-i", "-c", "command -v \"$1\"", "_", command],
+    )
+    .stdin(Stdio::null())
+    .stderr(Stdio::null())
+    .traced()
+    .output()
+    .ok()?;
     command_path(&out).map(|path| os::native_path(&path))
 }
 

@@ -316,11 +316,7 @@ mod tests {
     #[test]
     fn the_link_serves_lines_and_ending_it_cancels_calls() {
         let script = "echo ready; while IFS= read -r l; do echo \"$l\"; done";
-        let sh = |script: &str| {
-            let mut command = Command::new(worki_isolation::os::sh());
-            command.args(["-c", script]);
-            command
-        };
+        let sh = worki_isolation::os::sh_c;
         let link = McpLink::start(sh(script), Arc::new(Echo), Duration::from_secs(5)).unwrap();
         drop(link);
 

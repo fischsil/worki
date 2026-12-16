@@ -681,8 +681,10 @@ fn codex_notify_setting() -> String {
 
 /// Codex's `notify` program, called with a JSON payload after each turn and when it waits for an
 /// approval: it records the conversation (`thread-id`) for resuming and tells worki the agent
-/// needs the user, as a notification since Codex reports no start of work.
-const CODEX_NOTIFY: &str = r#"p="$1"
+/// needs the user, as a notification since Codex reports no start of work. Codex quotes the
+/// payload by the native rules, which Git Bash on Windows misreads: a payload without spaces
+/// arrives with a backslash before each `"`, so all backslashes go before it is read.
+const CODEX_NOTIFY: &str = r#"p=$(printf '%s' "$*" | tr -d '\134')
 id=$(printf '%s' "$p" | sed -n 's/.*"thread-id" *: *"\([^"]*\)".*/\1/p')
 if [ -n "$id" ] && [ -n "$WORKI_SESSION_ID" ]; then
   mkdir -p "$WORKI_CODEX_SESSIONS" && printf '%s' "$id" > "$WORKI_CODEX_SESSIONS/$WORKI_SESSION_ID"
@@ -1059,33 +1061,33 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(
-        windows,
-        ignore = "Codex passes the payload as an argument, which Git Bash misreads (docs/plans/windows-native.md)"
-    )]
     fn codex_notify_records_the_conversation_and_tells_worki() {
-        let dir = tempfile::tempdir().unwrap();
-        let tty = dir.path().join("tty");
-        std::fs::write(&tty, "").unwrap();
-        let payload = r#"{"type":"agent-turn-complete","thread-id":"01a1cc36-bd4a","turn-id":"1"}"#;
-        let ok = sh_c(super::CODEX_NOTIFY)
-            .args(["worki", payload])
-            .env_remove("TMUX")
-            .env("WORKI_SESSION_ID", "s1")
-            .env("WORKI_CODEX_SESSIONS", dir.path().join("sessions"))
-            .env("WORKI_TTY", &tty)
-            .status()
-            .unwrap()
-            .success();
-        assert!(ok);
-        assert_eq!(
-            std::fs::read_to_string(dir.path().join("sessions/s1")).unwrap(),
-            "01a1cc36-bd4a"
-        );
-        assert_eq!(
-            std::fs::read_to_string(&tty).unwrap(),
-            "\x1b]777;notify;Codex;Codex finished\x07"
-        );
+        for payload in [
+            r#"{"type":"agent-turn-complete","thread-id":"01a1cc36-bd4a","turn-id":"1"}"#,
+            r#"{"type":"agent-turn-complete","thread-id":"01a1cc36-bd4a","cwd":"C:\\w","last-assistant-message":"Done, see \"a b\"."}"#,
+        ] {
+            let dir = tempfile::tempdir().unwrap();
+            let tty = dir.path().join("tty");
+            std::fs::write(&tty, "").unwrap();
+            let ok = std::process::Command::new(worki_isolation::os::sh())
+                .args(["-c", super::CODEX_NOTIFY, "worki", payload])
+                .env_remove("TMUX")
+                .env("WORKI_SESSION_ID", "s1")
+                .env("WORKI_CODEX_SESSIONS", dir.path().join("sessions"))
+                .env("WORKI_TTY", &tty)
+                .status()
+                .unwrap()
+                .success();
+            assert!(ok);
+            assert_eq!(
+                std::fs::read_to_string(dir.path().join("sessions/s1")).unwrap(),
+                "01a1cc36-bd4a"
+            );
+            assert_eq!(
+                std::fs::read_to_string(&tty).unwrap(),
+                "\x1b]777;notify;Codex;Codex finished\x07"
+            );
+        }
     }
 
     /// Stands in for Codex: logs how it was started to `$LOG`.
@@ -1704,9 +1706,7 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
         assert!(delegate_request(&profile("aider"), true, Path::new("/w"), vec![], "x").is_none());
     }
 
-    fn sh_c(script: &str) -> std::process::Command {
-        worki_isolation::os::command(&worki_isolation::os::sh(), ["-c", script])
-    }
+    use worki_isolation::os::sh_c;
 
     fn shell_home(home: &Path) -> String {
         let out = sh_c("printf %s \"$HOME\"")
