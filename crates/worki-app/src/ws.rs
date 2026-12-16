@@ -1,5 +1,6 @@
 use std::future::Future;
 use std::marker::PhantomData;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 use std::sync::Arc;
 
@@ -7,10 +8,13 @@ use base64::Engine;
 use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
 use serde_json::{json, Value};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{broadcast, mpsc, Notify};
 use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request, Response};
 use tokio_tungstenite::tungstenite::http::StatusCode;
+use tokio_tungstenite::tungstenite::protocol::frame::coding::CloseCode;
+use tokio_tungstenite::tungstenite::protocol::CloseFrame;
 use tokio_tungstenite::tungstenite::{Message, Utf8Bytes};
 
 const QUEUE: usize = 4096;
@@ -107,35 +111,64 @@ impl Default for Events {
 }
 
 impl Events {
-
     pub fn emit(&self, event: &str, payload: impl Serialize) {
         let frame = json!({ "event": event, "payload": payload }).to_string();
         self.0.send(frame.into()).ok();
     }
 }
 
+/// Who may open the socket, by the page's `Origin`.
+pub enum Origins {
+    /// The desktop window's own origins.
+    Only(Vec<String>),
+    /// Pages this server served itself, whatever host and port the browser reached it by.
+    Same,
+}
+
+struct Settings {
+    token: String,
+    origins: Origins,
+    ui: Option<PathBuf>,
+}
+
 pub struct Server {
     listener: std::net::TcpListener,
-    token: String,
-    origins: Vec<String>,
+    settings: Settings,
+}
+
+pub fn new_token() -> String {
+    uuid::Uuid::new_v4().simple().to_string()
 }
 
 impl Server {
-    pub fn bind(origins: Vec<String>) -> std::io::Result<Self> {
-        let listener = std::net::TcpListener::bind("127.0.0.1:0")?;
+    pub fn bind(address: &str, origins: Origins, token: String) -> std::io::Result<Self> {
+        let listener = std::net::TcpListener::bind(address)?;
         listener.set_nonblocking(true)?;
         Ok(Self {
             listener,
-            token: uuid::Uuid::new_v4().simple().to_string(),
-            origins,
+            settings: Settings {
+                token,
+                origins,
+                ui: None,
+            },
         })
     }
 
+    /// Also serves the built UI from `dir` to plain HTTP requests.
+    pub fn serving(mut self, dir: PathBuf) -> Self {
+        self.settings.ui = Some(dir);
+        self
+    }
+
+    pub fn port(&self) -> std::io::Result<u16> {
+        Ok(self.listener.local_addr()?.port())
+    }
+
     pub fn init_script(&self) -> std::io::Result<String> {
-        let port = self.listener.local_addr()?.port();
         Ok(format!(
-            r#"window.__WORKI_WS__ = {{ port: {port}, token: "{}" }};"#,
-            self.token
+            r#"window.__WORKI_WS__ = {{ port: {}, token: "{}" }};"#,
+            self.port()?,
+            self.settings.token
         ))
     }
 
@@ -144,12 +177,11 @@ impl Server {
             Ok(listener) => listener,
             Err(e) => return tracing::error!("websocket server: {e}"),
         };
-        let (token, origins) = (Arc::new(self.token), Arc::new(self.origins));
+        let settings = Arc::new(self.settings);
         while let Ok((stream, _)) = listener.accept().await {
-            let (dispatch, events) = (dispatch.clone(), events.clone());
-            let (token, origins) = (token.clone(), origins.clone());
+            let (dispatch, events, settings) = (dispatch.clone(), events.clone(), settings.clone());
             tokio::spawn(async move {
-                if let Err(e) = connection(stream, &dispatch, &events, &token, &origins).await {
+                if let Err(e) = accept(stream, &dispatch, &events, &settings).await {
                     tracing::warn!("websocket connection: {e}");
                 }
             });
@@ -157,18 +189,114 @@ impl Server {
     }
 }
 
+async fn accept(
+    stream: TcpStream,
+    dispatch: &Dispatch,
+    events: &Events,
+    settings: &Settings,
+) -> anyhow::Result<()> {
+    if let Some(ui) = &settings.ui {
+        if !asks_for_socket(&stream).await? {
+            return Ok(serve_file(stream, ui).await?);
+        }
+    }
+    connection(stream, dispatch, events, settings).await
+}
+
+async fn asks_for_socket(stream: &TcpStream) -> std::io::Result<bool> {
+    let mut start = [0; 512];
+    for _ in 0..200 {
+        let read = stream.peek(&mut start).await?;
+        if let Some(end) = start[..read].iter().position(|&b| b == b'\n') {
+            let line = String::from_utf8_lossy(&start[..end]);
+            let path = line.split(' ').nth(1).unwrap_or_default();
+            return Ok(path == "/ws" || path.starts_with("/ws?"));
+        }
+        if read == 0 || read == start.len() {
+            return Ok(false);
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    }
+    Ok(false)
+}
+
+async fn serve_file(mut stream: TcpStream, ui: &Path) -> std::io::Result<()> {
+    let mut head = Vec::new();
+    let mut chunk = [0; 4096];
+    while !head.windows(4).any(|w| w == b"\r\n\r\n") {
+        let read = stream.read(&mut chunk).await?;
+        if read == 0 || head.len() > 64 * 1024 {
+            return Ok(());
+        }
+        head.extend_from_slice(&chunk[..read]);
+    }
+    let head = String::from_utf8_lossy(&head);
+    let path = head.split(' ').nth(1).unwrap_or("/");
+    let path = path.split(['?', '#']).next().unwrap_or_default();
+    let (status, mime, body) = match file(ui, path).await {
+        Some((mime, body)) => ("200 OK", mime, body),
+        None => ("404 Not Found", "text/plain", b"Not found".to_vec()),
+    };
+    let header = format!(
+        "HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
+        body.len()
+    );
+    stream.write_all(header.as_bytes()).await?;
+    stream.write_all(&body).await?;
+    stream.shutdown().await
+}
+
+/// A file of the built UI; paths without an extension get `index.html`, as the UI routes itself.
+async fn file(ui: &Path, path: &str) -> Option<(&'static str, Vec<u8>)> {
+    let relative = path.trim_start_matches('/');
+    if relative.split(['/', '\\']).any(|part| part == "..") {
+        return None;
+    }
+    let mut file = ui.join(relative);
+    if relative.is_empty() || (file.extension().is_none() && !file.is_file()) {
+        file = ui.join("index.html");
+    }
+    let body = tokio::fs::read(&file).await.ok()?;
+    let mime = match file
+        .extension()
+        .and_then(|e| e.to_str())
+        .unwrap_or_default()
+    {
+        "html" => "text/html; charset=utf-8",
+        "js" | "mjs" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "json" | "map" => "application/json",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "jpg" | "jpeg" => "image/jpeg",
+        "ico" => "image/x-icon",
+        "woff2" => "font/woff2",
+        "woff" => "font/woff",
+        "ttf" => "font/ttf",
+        "wasm" => "application/wasm",
+        _ => "application/octet-stream",
+    };
+    Some((mime, body))
+}
+
 async fn connection(
     stream: TcpStream,
     dispatch: &Dispatch,
     events: &Events,
-    token: &str,
-    origins: &[String],
+    settings: &Settings,
 ) -> anyhow::Result<()> {
     // tungstenite's handshake callback fixes this error type.
     #[allow(clippy::result_large_err)]
     let check_origin = |req: &Request, res: Response| -> Result<Response, ErrorResponse> {
-        let origin = req.headers().get("origin").and_then(|o| o.to_str().ok());
-        if origin.is_some_and(|o| origins.iter().any(|allowed| allowed == o)) {
+        let header = |name| req.headers().get(name).and_then(|v| v.to_str().ok());
+        let allowed = match (header("origin"), &settings.origins) {
+            (Some(origin), Origins::Only(allowed)) => allowed.iter().any(|a| a == origin),
+            (Some(origin), Origins::Same) => header("host").is_some_and(|host| {
+                origin == format!("http://{host}") || origin == format!("https://{host}")
+            }),
+            (None, _) => false,
+        };
+        if allowed {
             Ok(res)
         } else {
             let mut refused = ErrorResponse::new(None);
@@ -182,10 +310,15 @@ async fn connection(
     let signed_in = match source.next().await {
         Some(Ok(Message::Text(first))) => serde_json::from_str::<Value>(&first)
             .ok()
-            .is_some_and(|v| v["token"] == token),
+            .is_some_and(|v| v["token"] == settings.token.as_str()),
         _ => false,
     };
     if !signed_in {
+        let refused = CloseFrame {
+            code: CloseCode::Library(4401),
+            reason: "wrong token".into(),
+        };
+        sink.send(Message::Close(Some(refused))).await.ok();
         anyhow::bail!("refused: wrong or missing token");
     }
 
@@ -245,17 +378,10 @@ mod tests {
     use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 
     async fn start() -> (String, String, Events) {
-        let server = Server::bind(vec!["tauri://localhost".into()]).unwrap();
-        let script = server.init_script().unwrap();
-        let port = script
-            .split("port: ")
-            .nth(1)
-            .unwrap()
-            .split(',')
-            .next()
-            .unwrap()
-            .to_owned();
-        let token = server.token.clone();
+        let token = new_token();
+        let origins = Origins::Only(vec!["tauri://localhost".into()]);
+        let server = Server::bind("127.0.0.1:0", origins, token.clone()).unwrap();
+        let port = server.port().unwrap().to_string();
         let events = Events::default();
         let dispatch: Dispatch = Arc::new(|conn, cmd, args| {
             let cmd = cmd.to_owned();

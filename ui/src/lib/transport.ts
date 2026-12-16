@@ -29,18 +29,40 @@ const pending = new Map<number, { resolve: (v: unknown) => void; reject: (e: unk
 const streams = new Map<number, Channel<unknown>>();
 const listeners = new Map<string, Set<(payload: unknown) => void>>();
 
+const TOKEN_KEY = "worki-server-token";
+const REFUSED = 4401;
+
+/** True in the desktop app (and the demo), false in a browser served by `worki-server`. */
+export const isDesktop = () => !!window.__WORKI_WS__ || !!mock;
+
+/** The desktop window gets its socket from Tauri; a browser connects back to the server that
+ * served the page, with the token from the link `worki-server` printed. */
+function server(): { url: string; token: string | null } {
+  const desktop = window.__WORKI_WS__;
+  if (desktop) return { url: `ws://127.0.0.1:${desktop.port}/ws`, token: desktop.token };
+  const fromLink = new URLSearchParams(location.hash.slice(1)).get("token");
+  if (fromLink) {
+    localStorage.setItem(TOKEN_KEY, fromLink);
+    history.replaceState(null, "", location.pathname + location.search);
+  }
+  const scheme = location.protocol === "https:" ? "wss" : "ws";
+  return { url: `${scheme}://${location.host}/ws`, token: localStorage.getItem(TOKEN_KEY) };
+}
+
 function open(): Promise<WebSocket> {
-  const config = window.__WORKI_WS__;
-  if (!config) return Promise.reject("worki's backend isn't reachable");
-  const ws = new WebSocket(`ws://127.0.0.1:${config.port}/ws`);
+  const { url, token } = server();
+  const ws = new WebSocket(url);
   ws.onmessage = (e) => receive(JSON.parse(e.data as string) as Frame);
-  ws.onclose = () => {
-    if (!quitting) location.reload();
+  ws.onclose = (e) => {
+    if (e.code === REFUSED) {
+      localStorage.removeItem(TOKEN_KEY);
+      document.body.textContent = "worki refused this browser. Open the link worki-server printed.";
+    } else if (!quitting) setTimeout(() => location.reload(), 1000);
   };
   return new Promise((resolve, reject) => {
     ws.onerror = () => reject("worki's backend isn't reachable");
     ws.onopen = () => {
-      ws.send(JSON.stringify({ token: config.token }));
+      ws.send(JSON.stringify({ token }));
       resolve(ws);
     };
   });

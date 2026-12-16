@@ -108,7 +108,8 @@ pub fn run() {
         std::env::consts::ARCH
     );
     tauri::async_runtime::set(worki_app::runtime::handle().clone());
-    let ws = ws::Server::bind(origins).expect("binding the websocket server");
+    let ws = ws::Server::bind("127.0.0.1:0", ws::Origins::Only(origins), ws::new_token())
+        .expect("binding the websocket server");
     let app = tauri::Builder::default()
         .plugin(
             tauri::plugin::Builder::<tauri::Wry>::new("worki-ws")
@@ -211,7 +212,9 @@ fn quit(app: &AppHandle) {
     crate::rpc::emit(app, "app-quitting", ());
     let app = app.clone();
     std::thread::spawn(move || {
-        worki_app::stop_everything(&app.state::<worki_app::App>());
+        if let Some(core) = app.try_state::<worki_app::App>() {
+            worki_app::stop_everything(&core);
+        }
         STOPPED.store(true, Ordering::SeqCst);
         app.exit(0);
     });

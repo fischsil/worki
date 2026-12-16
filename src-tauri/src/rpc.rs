@@ -10,7 +10,9 @@ pub mod prelude {
 }
 
 pub fn emit(app: &AppHandle, event: &str, payload: impl Serialize) {
-    app.state::<worki_app::App>().emit(event, payload);
+    if let Some(core) = app.try_state::<worki_app::App>() {
+        core.emit(event, payload);
+    }
 }
 
 /// Where Tauri ran commands that aren't `async`; dictation and the openers rely on it. Queued at

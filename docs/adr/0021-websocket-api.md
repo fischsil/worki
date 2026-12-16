@@ -71,7 +71,7 @@ and chats again; the 4 MiB replay buffer fills them in.
 
 ## Spike results (step 1)
 
-Branch `websocket-api-spike`: `src-tauri/src/ws.rs` and `ui/src/lib/transport.ts`.
+Branch `websocket-api-spike`: `crates/worki-app/src/ws.rs` and `ui/src/lib/transport.ts`.
 
 - **macOS (WKWebView): works.** The bundled app's page (`tauri://localhost`) opens
   `ws://127.0.0.1:<port>/ws`, signs in with the token from a plugin `js_init_script`, and calls
@@ -107,12 +107,34 @@ Branch `websocket-api-spike`: `src-tauri/src/ws.rs` and `ui/src/lib/transport.ts
 - `tauri-plugin-process` is gone: `install_update` restarts with `AppHandle::restart`.
 - Dialogs stay native (Rust dialog API on a blocking thread), not in-app modals.
 
+## Step 4 results
+
+- `crates/worki-app` (no Tauri) holds the backend: commands, state, the runtime, logging, the
+  WebSocket server. Its `App` stands in for `AppHandle` (`state::<T>()`, `emit`). Its sync
+  commands run on one thread, in arrival order.
+- `src-tauri` (lib `worki_desktop`) keeps the window, menu, native commands, dictation and the
+  openers in its own `commands![]`. Its dispatch sends other names to `worki_app::dispatch`. Its
+  sync commands run on the main thread. It hands worki-app's tokio runtime to Tauri.
+- `worki-macros` emits only `crate::rpc::{Ctx, Conn, Reply, Stream, run_sync, prelude}`; each
+  crate defines them.
+- `worki-server [--listen 127.0.0.1:7340] [--ui ui/dist]` serves the built UI and `/ws` on one
+  port. The socket accepts only same-origin pages (`Origin` = scheme + `Host`). The token stays in
+  `<data dir>/server-token` (0600); the server prints `http://…/#token=…`. The UI keeps the token
+  in `localStorage` and removes it from the URL. A wrong token closes with code 4401, and the UI
+  shows a message instead of reloading.
+- In a browser, `ask`/`message` use `confirm`/`alert`, links open a tab, the folder picker is a
+  path prompt, and file pickers, Reveal, badge, theme, notifications and updates do nothing.
+- Both shells lock `<data dir>/backend.lock`; the second one refuses to start.
+- The server runs `stop_everything` on SIGTERM and Ctrl-C.
+- Checked in a browser: add a repo, terminal input and output, a shell session's start and exit,
+  token and origin refusal, MIME types, `..` refusal, the lock. Not checked: Linux, TLS behind a
+  proxy, agents and chats in the browser.
+
 ## Consequences
 
 - One API for desktop and browser.
 - The desktop app listens on a local port: the token and the `Origin` check are required.
 - Secrets on a headless Linux host still need an unlocked keyring ([0005](0005-secrets.md)).
-- ADRs to change with the code: 0001, 0010, 0015, 0018, 0020, and `CLAUDE.md`'s rule on `invoke`.
 
 ## Don't break
 

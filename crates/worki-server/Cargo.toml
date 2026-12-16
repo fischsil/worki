@@ -1,0 +1,12 @@
+[package]
+name = "worki-server"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+worki-app = { path = "../worki-app" }
+worki-core = { path = "../worki-core" }
+anyhow.workspace = true
+tokio = { workspace = true, features = ["signal"] }
+tracing.workspace = true

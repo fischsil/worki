@@ -16,8 +16,9 @@ constantly (git, sessions); UI preferences don't.
   calls `call`; it exposes the typed `api` object.
 - **Events** are typed in `AppEvents` (`ui/src/lib/events.ts`) and consumed via `useTauriEvent`.
   **Channels** (`transport.ts`) carry per-call streams (terminal bytes, logs, sign-in, dictation).
-- **Backend**: `#[worki_macros::command]` on each command; `commands![…]` in `src-tauri/src/lib.rs`
-  lists them. Sync commands run on the main thread, as under Tauri IPC.
+- **Backend**: `#[worki_macros::command]` on each command; `commands![…]` in
+  `crates/worki-app/src/lib.rs` (backend) and `src-tauri/src/lib.rs` (desktop) lists them. Sync
+  commands run in arrival order: the backend's on one thread, the desktop's on the main thread.
 - **Backend state**: TanStack Query with the `keys` factory (`ui/src/lib/queries.ts`); polling for
   git status/diff/branch/PR. Activity events update the cache directly (`activities.ts`).
 - **UI-only state**: zustand with `persist` (localStorage `worki-ui`) — selection, panel sizes,

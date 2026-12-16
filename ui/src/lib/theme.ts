@@ -2,6 +2,7 @@ import { useEffect, useSyncExternalStore } from "react";
 
 import { api } from "./api";
 import { useUi } from "./store";
+import { isDesktop } from "./transport";
 
 const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
@@ -28,7 +29,7 @@ export function useApplyTheme() {
     const root = document.documentElement;
     if (theme === "system") delete root.dataset.theme;
     else root.dataset.theme = theme;
-    api.setWindowTheme(theme === "system" ? null : theme).catch(() => {});
+    if (isDesktop()) api.setWindowTheme(theme === "system" ? null : theme).catch(() => {});
   }, [theme]);
 }
 

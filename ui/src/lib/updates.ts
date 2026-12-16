@@ -3,6 +3,7 @@ import { create } from "zustand";
 
 import { api, errorMessage } from "./api";
 import { useUi } from "./store";
+import { isDesktop } from "./transport";
 
 /** How often worki looks for a new release while it runs. */
 const CHECK_EVERY = 6 * 60 * 60 * 1000;
@@ -60,7 +61,7 @@ export async function installUpdate() {
 export function useAutoUpdates() {
   const enabled = useUi((s) => s.autoUpdate);
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || !isDesktop()) return;
     const first = setTimeout(checkForUpdates, FIRST_CHECK);
     const every = setInterval(checkForUpdates, CHECK_EVERY);
     return () => {
