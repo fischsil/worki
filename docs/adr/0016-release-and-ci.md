@@ -20,9 +20,8 @@ Status: Accepted
   package type it was installed from), creates the GitHub release, and updates the Homebrew cask
   (`scripts/homebrew_cask.sh`) when the tap token is set.
 - Bundle id `io.fibe.worki`, macOS ≥ 13, hardened runtime.
-- **CI** (`ci.yml`, macOS, Linux and Windows; macOS is off while the Windows port is tested,
-  to save Actions minutes, so run the checks on a Mac before pushing; Windows runs on pushes to
-  `main` only, not on pull requests): `pnpm build` (tsc + vite), `cargo fmt --check`,
+- **CI** (`ci.yml`, macOS, Linux and Windows; Windows runs on pushes to `main` only, not on
+  pull requests): `pnpm build` (tsc + vite), `cargo fmt --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`.
 - **Windows** runs every check in CI, and the shell code in tests runs through Git Bash
   (`os::sh`). Until the port is done ([docs/plans/windows-native.md](../plans/windows-native.md)),

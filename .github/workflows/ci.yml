@@ -17,9 +17,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # macos-latest is off while the Windows port is tested: its minutes cost 10x. Windows
-        # (2x) runs only on pushes to main, not on pull requests.
-        os: ${{ fromJSON(github.event_name == 'push' && '["ubuntu-24.04", "windows-latest"]' || '["ubuntu-24.04"]') }}
+        # Windows (2x minutes) runs only on pushes to main, not on pull requests.
+        os: ${{ fromJSON(github.event_name == 'push' && '["macos-latest", "ubuntu-24.04", "windows-latest"]' || '["macos-latest", "ubuntu-24.04"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     env:
