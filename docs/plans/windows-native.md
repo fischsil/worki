@@ -133,9 +133,28 @@ the delegate wrapper, `kill` of a native child and its children, Ctrl+C and resi
 no change. `$(tty)` gives `/dev/cons0`; whether a hook under a native agent can write there is
 still open.
 
-Full suite (CI run 49587506439): the MCP link test hangs when it runs among the other tests,
-though it passes alone, so CI runs it in its own step. Whether FIFOs hang when other Git Bash
-processes run at the same time decides if the MCP link needs the named pipe after all.
+Full suite (CI runs 49587506439, 49615417880): all four spikes now pass, so status markers
+reach the PTY through `$(tty)` and need no named pipe. Found and fixed:
+
+- Git Bash is a Cygwin program and reads its Windows command line by Cygwin's rules: inside
+  quotes `\\` becomes `\`, which Rust and portable-pty leave as it is. `os::args_for` doubles
+  those backslashes for Git Bash and its `usr\bin` programs; `Launch::spawn_args` applies it.
+  Arguments without a space are passed as they are, so one with `"` or a glob character can
+  still be misread.
+- ConPTY keeps a program's output open after it ends, so `run_interactive` (sign-ins) closes the
+  terminal once the program exits instead of waiting for the end of its output.
+
+Open:
+
+- The MCP link test hung in two runs, once alone, and passed in another: the FIFOs may lose a
+  reader or a writer under Git Bash. The test now gives up after 20 s per step. If it keeps
+  failing, the link needs the named-pipe fallback.
+- Codex runs its notify script with the payload JSON as an argument without spaces, which Git
+  Bash misreads (`"` starts a quote, `{…}` a brace glob). Its test is skipped on Windows. A fix
+  needs a first hop that isn't Cygwin, or the payload some other way.
+- Hooks and the status line are run by the agents, which quote by the native rules: a script
+  with `\\` not before a `"` would lose a backslash there too. The ones worki writes avoid that,
+  except the tmux branch, which Windows doesn't take.
 
 ### 4. SSH projects ([0007](../adr/0007-remote-projects-over-ssh.md), Phase 3)
 

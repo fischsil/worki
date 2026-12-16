@@ -243,7 +243,7 @@ mod tests {
             ]
         );
         let bin = mac_agents_file(store.path(), Path::new("/w")).with_extension("bin");
-        assert!(l.args[2].starts_with(&format!("export PATH='{}':", bin.display())));
+        assert!(l.args[2].starts_with(&format!("export PATH='{}':", os::shell_path(&bin))));
         let wrapper = std::fs::read_to_string(bin.join("agy")).unwrap();
         assert!(wrapper.contains("export HOME='/p/agy-home'"));
         assert!(wrapper.contains("export AGY_CLI_FORCE_FILE_TOKEN_STORAGE=1"));

@@ -668,7 +668,9 @@ mod tests {
     #[test]
     fn streams_input_and_output() {
         let host = SessionHost::new(Arc::new(|_: &SessionInfo| {}));
-        let info = host.spawn(spec("/bin/cat", &[])).unwrap();
+        let info = host
+            .spawn(spec(&worki_isolation::os::sh(), &["-c", "exec cat"]))
+            .unwrap();
         let (sink, rx) = channel_sink();
         let sink_id = host.attach(&info.id, sink).unwrap();
         host.resize(&info.id, 120, 40).unwrap();
@@ -676,6 +678,44 @@ mod tests {
         collect_until(&rx, "ping");
         host.detach(&info.id, sink_id);
         host.kill(&info.id).unwrap();
+    }
+
+    #[test]
+    fn git_bash_reads_its_arguments_unchanged() {
+        let sh = worki_isolation::os::sh();
+        let dir = tempfile::tempdir().unwrap();
+        let out = dir.path().join("out");
+        for value in [
+            r"printf '\\033' a\\b",
+            r"\\srv\share x",
+            r#"say \"hi\" "q" \\""#,
+            "ends in \\",
+            "it's * ? [a] {b,c} ~",
+            "two\nlines",
+        ] {
+            let args = worki_isolation::os::args_for(
+                &sh,
+                [
+                    "-c",
+                    r#"printf '%s' "$1" > "$2""#,
+                    "_",
+                    value,
+                    &worki_isolation::os::shell_path(&out),
+                ],
+            );
+            let status = std::process::Command::new(&sh)
+                .args(&args)
+                .status()
+                .unwrap();
+            assert!(status.success());
+            assert_eq!(std::fs::read_to_string(&out).unwrap(), value, "std");
+            std::fs::remove_file(&out).unwrap();
+            let code =
+                run_captured(&sh, &args, dir.path(), 80, Duration::from_secs(10), |_| {}).unwrap();
+            assert_eq!(code, Exit::Code(0));
+            assert_eq!(std::fs::read_to_string(&out).unwrap(), value, "pty");
+            std::fs::remove_file(&out).unwrap();
+        }
     }
 
     #[test]

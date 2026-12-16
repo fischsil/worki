@@ -1009,6 +1009,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(unix)]
     fn links_agent_folders_the_agent_cant_be_told_in_place_of_its_own() {
         let dir = tempfile::tempdir().unwrap();
         let (home, agy) = (dir.path().join("home"), dir.path().join("agy"));
@@ -1038,7 +1039,7 @@ mod tests {
         let saved = Isolation::DockerSandbox {
             template: Some("worki-app:20261109-1200".into()),
         };
-        assert!(saved.validate().is_ok());
+        assert_eq!(saved.validate().is_ok(), os::DOCKER_SANDBOXES);
         assert!(Isolation::DockerSandbox {
             template: Some("--privileged".into()),
         }

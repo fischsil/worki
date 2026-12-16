@@ -95,31 +95,33 @@ async fn project_and_worktree_lifecycle() {
         svc.isolation_for_worktree(&project, &wt_path).unwrap(),
         Isolation::None
     );
-    let agent_user = ProjectIsolation::MacUser {
-        user: "_worki_test".into(),
-    };
-    let effective = svc
-        .set_worktree_isolation(&project.id, &wt_path, agent_user.clone())
-        .await
-        .unwrap();
-    assert_eq!(
-        effective,
-        Isolation::MacUser {
-            user: "_worki_test".into()
-        }
-    );
-    assert_eq!(svc.worktree_isolation_choice(&wt_path).unwrap(), agent_user);
-    assert_eq!(
-        svc.isolation_for_worktree(&project, &main_path).unwrap(),
-        Isolation::None,
-        "other worktrees keep the default"
-    );
-    assert!(svc
-        .isolations_in_use()
-        .unwrap()
-        .contains(&Isolation::MacUser {
-            user: "_worki_test".into()
-        }));
+    if worki_isolation::os::USER_ISOLATION {
+        let agent_user = ProjectIsolation::MacUser {
+            user: "_worki_test".into(),
+        };
+        let effective = svc
+            .set_worktree_isolation(&project.id, &wt_path, agent_user.clone())
+            .await
+            .unwrap();
+        assert_eq!(
+            effective,
+            Isolation::MacUser {
+                user: "_worki_test".into()
+            }
+        );
+        assert_eq!(svc.worktree_isolation_choice(&wt_path).unwrap(), agent_user);
+        assert_eq!(
+            svc.isolation_for_worktree(&project, &main_path).unwrap(),
+            Isolation::None,
+            "other worktrees keep the default"
+        );
+        assert!(svc
+            .isolations_in_use()
+            .unwrap()
+            .contains(&Isolation::MacUser {
+                user: "_worki_test".into()
+            }));
+    }
 
     let dup = CreateWorktree {
         name: "feature/Login".into(),

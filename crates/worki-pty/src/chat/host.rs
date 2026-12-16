@@ -604,7 +604,9 @@ mod tests {
             tx.send((info.activity, info.attention.clone(), info.state.clone()))
                 .ok();
         }));
-        let info = host.spawn_chat(spec("/bin/cat", &[])).unwrap();
+        let info = host
+            .spawn_chat(spec(&worki_isolation::os::sh(), &["-c", "exec cat"]))
+            .unwrap();
         assert_eq!(info.kind, SessionKind::Chat);
         assert!(host.write(&info.id, b"x").is_err());
 
