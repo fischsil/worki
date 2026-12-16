@@ -541,16 +541,22 @@ fn trusted_claude_json(current: &str, worktree: &Path) -> Result<Option<String>>
 /// Codex's `config.toml` with `worktree` as a trusted project, written the way Codex records it,
 /// or `None` when it already is.
 fn trusted_codex_config(current: &str, worktree: &Path) -> Result<Option<String>> {
-    let header = format!(
-        "[projects.{}]",
-        toml::Value::String(worktree.to_string_lossy().into_owned())
-    );
-    if current.contains(&header) {
-        return Ok(None);
-    }
-    Ok(Some(format!(
-        "{current}\n{header}\ntrust_level = \"trusted\"\n"
-    )))
+    let path = worktree.to_string_lossy().into_owned();
+    let mut record = toml::Table::new();
+    record.insert("trust_level".into(), "trusted".into());
+    let mut projects = toml::Table::new();
+    projects.insert(path.clone(), record.into());
+    let mut doc = toml::Table::new();
+    doc.insert("projects".into(), projects.into());
+    let block = toml::to_string(&doc)?;
+    let already = match current.parse::<toml::Table>() {
+        Ok(parsed) => parsed.get("projects").and_then(|p| p.get(&path)).is_some(),
+        Err(_) => block
+            .lines()
+            .next()
+            .is_some_and(|header| current.contains(header)),
+    };
+    Ok((!already).then(|| format!("{current}\n{block}")))
 }
 
 /// Antigravity CLI's `settings.json` with `worktree` among its `trustedWorkspaces`, or `None`
@@ -914,6 +920,36 @@ mod tests {
             Some("trusted")
         );
         assert_eq!(trusted_codex_config(&codex, wt).unwrap(), None);
+    }
+
+    #[test]
+    fn trusts_a_codex_project_whose_path_has_quotes() {
+        for wt in [
+            Path::new("/Users/me/say \"hi\"/wt"),
+            Path::new("/Users/me/both'and\"q/wt"),
+        ] {
+            let updated = trusted_codex_config("model = \"o3\"\n", wt)
+                .unwrap()
+                .unwrap();
+            let doc: toml::Table = updated.parse().unwrap();
+            assert_eq!(
+                doc["projects"][wt.to_str().unwrap()]["trust_level"].as_str(),
+                Some("trusted")
+            );
+            assert_eq!(trusted_codex_config(&updated, wt).unwrap(), None);
+        }
+
+        let wt = Path::new("/Users/me/say \"hi\"/wt");
+        let escaped = "[projects.\"/Users/me/say \\\"hi\\\"/wt\"]\ntrust_level = \"trusted\"\n";
+        assert_eq!(trusted_codex_config(escaped, wt).unwrap(), None);
+    }
+
+    #[test]
+    fn trusts_a_codex_project_once_even_when_its_config_is_broken() {
+        let wt = Path::new("/wt");
+        let updated = trusted_codex_config("model = \n", wt).unwrap().unwrap();
+        assert!(updated.parse::<toml::Table>().is_err());
+        assert_eq!(trusted_codex_config(&updated, wt).unwrap(), None);
     }
 
     #[test]
