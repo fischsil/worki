@@ -156,6 +156,11 @@ reach the PTY through `$(tty)` and need no named pipe. Found and fixed:
 
 Open:
 
+- Known limit: Codex passes a notify payload without spaces unquoted, and Git Bash drops it as a
+  `{a,b}` pattern that names no file (`MSYS=noglob` would keep it but breaks `\"` escapes). That
+  turn then records no conversation and gives no notification. Real payloads hold the agent's
+  last message, which almost always has spaces. A full fix would relay the payload through a
+  native program (PowerShell, in an environment variable), at about 0.3 s per turn.
 - Hooks and the status line are run by the agents, which quote by the native rules: a script
   with `\\` not before a `"` would lose a backslash there too. The ones worki writes avoid that,
   except the tmux branch, which Windows doesn't take.
