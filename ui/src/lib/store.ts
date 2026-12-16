@@ -147,7 +147,7 @@ export const useUi = create<UiState>()(
         terminal: PANEL_LIMITS.terminal.initial,
       },
       theme: "system",
-      rounded: false,
+      rounded: true,
       permissionModes: {},
       terminalFontSize: 13,
       panelFontSize: 13,
