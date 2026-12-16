@@ -138,7 +138,8 @@ reach the PTY through `$(tty)` and need no named pipe. Found and fixed:
 
 - Git Bash is a Cygwin program and reads its Windows command line by Cygwin's rules: inside
   quotes `\\` becomes `\`, which Rust and portable-pty leave as it is. `os::args_for` doubles
-  those backslashes for Git Bash and its `usr\bin` programs; `Launch::spawn_args` applies it.
+  those backslashes for Git Bash and its `usr\bin` programs; `os::command` and worki-pty's
+  spawners apply it.
   Arguments without a space are passed as they are, so one with `"` or a glob character can
   still be misread.
 - ConPTY keeps a program's output open after it ends, so `run_interactive` (sign-ins) closes the

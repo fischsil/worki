@@ -31,6 +31,16 @@ pub use shared::{
     args_for, checks, link, native_path, set_mode, sh, shell_path, tool, unlink, user_shell,
 };
 
+/// `program` with `args`, which it reads back unchanged ([`args_for`]).
+pub fn command<S: AsRef<std::ffi::OsStr>>(
+    program: &str,
+    args: impl IntoIterator<Item = S>,
+) -> std::process::Command {
+    let mut cmd = std::process::Command::new(program);
+    cmd.args(args_for(program, args));
+    cmd
+}
+
 /// Who may use a file or folder.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Mode {

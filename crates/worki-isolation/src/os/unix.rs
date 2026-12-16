@@ -1,3 +1,4 @@
+use std::ffi::{OsStr, OsString};
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
@@ -12,7 +13,10 @@ pub fn user_shell() -> String {
 }
 
 /// `args` as `program` must get them to read them back unchanged.
-pub fn args_for<S: AsRef<str>>(_program: &str, args: impl IntoIterator<Item = S>) -> Vec<String> {
+pub fn args_for<S: AsRef<OsStr>>(
+    _program: &str,
+    args: impl IntoIterator<Item = S>,
+) -> Vec<OsString> {
     args.into_iter().map(|a| a.as_ref().to_owned()).collect()
 }
 

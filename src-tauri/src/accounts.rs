@@ -211,10 +211,9 @@ async fn run_sign_in(
         let mut pending = String::new();
         let mut sent_url = false;
         let mut device_code = None;
-        let args = launch.spawn_args();
         let spec = Captured {
             program: &launch.program,
-            args: &args,
+            args: &launch.args,
             env: &launch.env,
             cwd: &launch.cwd,
             cols: 2000,

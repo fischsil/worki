@@ -17,6 +17,7 @@ use chat::Chat;
 pub use chat::{ChatSpec, OnConversation};
 use portable_pty::{native_pty_system, ChildKiller, CommandBuilder, MasterPty, PtySize};
 use serde::Serialize;
+use worki_isolation::os::args_for;
 
 const REPLAY_BYTES: usize = 4 * 1024 * 1024;
 
@@ -150,7 +151,7 @@ impl SessionHost {
             .context("open pty")?;
 
         let mut cmd = CommandBuilder::new(&spec.program);
-        cmd.args(&spec.args);
+        cmd.args(args_for(&spec.program, &spec.args));
         cmd.cwd(spec.cwd.as_ref().unwrap_or(&spec.worktree_path));
         if spec.clear_env {
             cmd.env_clear();
@@ -505,7 +506,7 @@ pub fn run_interactive(
         pixel_height: 0,
     })?;
     let mut cmd = CommandBuilder::new(spec.program);
-    cmd.args(spec.args);
+    cmd.args(args_for(spec.program, spec.args));
     cmd.cwd(spec.cwd);
     cmd.env("TERM", "xterm-256color");
     for (key, value) in spec.env {
@@ -568,8 +569,8 @@ pub fn run_interactive(
             }
             // ConPTY keeps the output open after the program ends, until the terminal closes.
             Err(RecvTimeoutError::Timeout) => {
-                if master.is_some() && child.try_wait()?.is_some() {
-                    master = None;
+                if child.try_wait()?.is_some() {
+                    drop(master.take());
                 }
             }
         }
@@ -693,28 +694,26 @@ mod tests {
             "it's * ? [a] {b,c} ~",
             "two\nlines",
         ] {
-            let args = worki_isolation::os::args_for(
-                &sh,
-                [
-                    "-c",
-                    r#"printf '%s' "$1" > "$2""#,
-                    "_",
-                    value,
-                    &worki_isolation::os::shell_path(&out),
-                ],
-            );
-            let status = std::process::Command::new(&sh)
-                .args(&args)
-                .status()
-                .unwrap();
+            let args: Vec<String> = [
+                "-c",
+                r#"printf '%s' "$1" > "$2""#,
+                "_",
+                value,
+                &worki_isolation::os::shell_path(&out),
+            ]
+            .map(String::from)
+            .into();
+            let read_back = |spawner| {
+                assert_eq!(std::fs::read_to_string(&out).unwrap(), value, "{spawner}");
+                std::fs::remove_file(&out).unwrap();
+            };
+            let status = worki_isolation::os::command(&sh, &args).status().unwrap();
             assert!(status.success());
-            assert_eq!(std::fs::read_to_string(&out).unwrap(), value, "std");
-            std::fs::remove_file(&out).unwrap();
+            read_back("std");
             let code =
                 run_captured(&sh, &args, dir.path(), 80, Duration::from_secs(10), |_| {}).unwrap();
             assert_eq!(code, Exit::Code(0));
-            assert_eq!(std::fs::read_to_string(&out).unwrap(), value, "pty");
-            std::fs::remove_file(&out).unwrap();
+            read_back("pty");
         }
     }
 

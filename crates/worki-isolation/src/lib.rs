@@ -15,6 +15,7 @@ pub mod vault;
 
 use crate::trace::Traced;
 use std::collections::BTreeMap;
+use std::ffi::OsStr;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 use std::process::{Command, Output, Stdio};
@@ -341,15 +342,10 @@ pub struct Launch {
 }
 
 impl Launch {
-    /// `args` as the spawned program must get them, for a spawner other than [`Self::command`].
-    pub fn spawn_args(&self) -> Vec<String> {
-        os::args_for(&self.program, &self.args)
-    }
-
     /// The process to spawn, with its environment set up.
     pub fn command(&self) -> Command {
-        let mut cmd = Command::new(&self.program);
-        cmd.args(self.spawn_args()).current_dir(&self.cwd);
+        let mut cmd = os::command(&self.program, &self.args);
+        cmd.current_dir(&self.cwd);
         if self.clear_env {
             cmd.env_clear();
         }
@@ -973,15 +969,14 @@ pub(crate) fn run_with_stdin(cmd: &mut Command, stdin: Option<&[u8]>) -> anyhow:
 /// `tar` writing an archive of `paths` (relative to `from_home`) to stdout, following symlinks
 /// and leaving out macOS-only metadata the other side can't restore.
 pub(crate) fn pack_home_files(from_home: &Path, paths: &[PathBuf]) -> Command {
-    let mut tar = Command::new(os::tool("tar"));
-    tar.args(["--no-acls", "--no-xattrs"]);
+    let mut args: Vec<&OsStr> = ["--no-acls", "--no-xattrs"].map(OsStr::new).to_vec();
     if cfg!(target_os = "macos") {
-        tar.args(["--no-mac-metadata", "--no-fflags"]);
+        args.extend(["--no-mac-metadata", "--no-fflags"].map(OsStr::new));
     }
-    tar.args(["-h", "-cf", "-", "-C"])
-        .arg(from_home)
-        .args(paths);
-    tar
+    args.extend(["-h", "-cf", "-", "-C"].map(OsStr::new));
+    args.push(from_home.as_os_str());
+    args.extend(paths.iter().map(|p| p.as_os_str()));
+    os::command(&os::tool("tar"), args)
 }
 
 pub fn current_user() -> String {

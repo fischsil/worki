@@ -1705,10 +1705,7 @@ case "$1" in resume) echo "resume $2" ;; *) echo new ;; esac >> "$LOG"
     }
 
     fn sh_c(script: &str) -> std::process::Command {
-        let sh = worki_isolation::os::sh();
-        let mut cmd = std::process::Command::new(&sh);
-        cmd.args(worki_isolation::os::args_for(&sh, ["-c", script]));
-        cmd
+        worki_isolation::os::command(&worki_isolation::os::sh(), ["-c", script])
     }
 
     fn shell_home(home: &Path) -> String {

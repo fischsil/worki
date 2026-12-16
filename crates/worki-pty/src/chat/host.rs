@@ -3,7 +3,7 @@
 use std::collections::VecDeque;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::path::PathBuf;
-use std::process::{Child, ChildStdin, Command, Stdio};
+use std::process::{Child, ChildStdin, Stdio};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -111,9 +111,8 @@ impl SessionHost {
     /// Starts an agent that worki talks to over its JSON protocol instead of a terminal. Its
     /// output, attached like a terminal's, is one [`ChatEvent`] as JSON per line.
     pub fn spawn_chat(&self, spec: ChatSpec) -> Result<SessionInfo> {
-        let mut cmd = Command::new(&spec.program);
-        cmd.args(&spec.args)
-            .current_dir(spec.cwd.as_ref().unwrap_or(&spec.worktree_path))
+        let mut cmd = worki_isolation::os::command(&spec.program, &spec.args);
+        cmd.current_dir(spec.cwd.as_ref().unwrap_or(&spec.worktree_path))
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
