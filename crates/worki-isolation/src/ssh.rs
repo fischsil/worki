@@ -181,8 +181,9 @@ pub struct SshCommand {
 
 impl SshCommand {
     pub fn std(&self) -> Command {
-        let mut cmd = Command::new(crate::os::tool("ssh"));
-        cmd.args(&self.args)
+        let ssh = crate::os::tool("ssh");
+        let mut cmd = Command::new(&ssh);
+        cmd.args(crate::os::args_for(&ssh, &self.args))
             .envs(self.env.iter().map(|(k, v)| (k, v)));
         cmd
     }

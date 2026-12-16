@@ -26,6 +26,30 @@ pub fn from_msys(msys: &str) -> String {
     }
 }
 
+/// `arg` such that Git Bash reads it back unchanged from a Windows command line quoted by the
+/// usual rules (Rust's, portable-pty's). Inside quotes Cygwin also turns `\\` into `\`, which those
+/// rules leave as it is, so each backslash run not followed by `"` or the end is doubled. Only
+/// arguments with a space or tab get quoted, and only those are changed.
+pub fn command_line_arg(arg: &str) -> String {
+    if !arg.contains([' ', '\t']) {
+        return arg.to_owned();
+    }
+    let mut out = String::with_capacity(arg.len() + 8);
+    let mut run = 0;
+    for c in arg.chars() {
+        if c == '\\' {
+            run += 1;
+            continue;
+        }
+        let n = if c == '"' { run } else { run * 2 };
+        out.extend(std::iter::repeat_n('\\', n));
+        out.push(c);
+        run = 0;
+    }
+    out.extend(std::iter::repeat_n('\\', run));
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -48,5 +72,13 @@ mod tests {
         assert_eq!(to_msys("relative\\dir"), "relative/dir");
         assert_eq!(from_msys("/usr/bin/git"), "/usr/bin/git");
         assert_eq!(from_msys("/cygdrive"), "/cygdrive");
+    }
+
+    #[test]
+    fn doubles_backslashes_that_quoting_would_halve() {
+        assert_eq!(command_line_arg(r"a\\b"), r"a\\b");
+        assert_eq!(command_line_arg(r"printf '\\033' x"), r"printf '\\\\033' x");
+        assert_eq!(command_line_arg(r#"say \"hi\" \\"#), r#"say \"hi\" \\"#);
+        assert_eq!(command_line_arg(r"a b\"), r"a b\");
     }
 }

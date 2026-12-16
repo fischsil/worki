@@ -263,9 +263,10 @@ pub async fn sign_in_codex(
         let launch = instance.launch(&sign_in)?;
         let mut output = String::new();
         let mut shown = false;
+        let args = launch.spawn_args();
         let spec = Captured {
             program: &launch.program,
-            args: &launch.args,
+            args: &args,
             env: &[],
             cwd: &launch.cwd,
             cols: 120,

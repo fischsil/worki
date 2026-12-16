@@ -38,6 +38,23 @@ fn find_git_bash() -> Option<PathBuf> {
         .find(|bash| bash.is_file())
 }
 
+/// Git Bash and the programs next to it in `usr\bin` are Cygwin programs, which read a Windows
+/// command line by other rules than native ones.
+pub fn args_for<S: AsRef<str>>(program: &str, args: impl IntoIterator<Item = S>) -> Vec<String> {
+    let git_usr_bin = git_bash()
+        .and_then(|bash| bash.parent()?.parent())
+        .map(|git| git.join(r"usr\bin"));
+    let program = Path::new(program);
+    let cygwin =
+        git_bash() == Some(program) || git_usr_bin.is_some_and(|bin| program.starts_with(bin));
+    args.into_iter()
+        .map(|a| match cygwin {
+            true => msys::command_line_arg(a.as_ref()),
+            false => a.as_ref().to_owned(),
+        })
+        .collect()
+}
+
 pub fn user_shell() -> String {
     sh()
 }

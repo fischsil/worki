@@ -37,7 +37,8 @@ impl Host {
         match self {
             Self::Local => {
                 let mut cmd = Command::new(program);
-                cmd.args(args).envs(env.iter().copied());
+                cmd.args(worki_isolation::os::args_for(program, args))
+                    .envs(env.iter().copied());
                 run(cmd).await
             }
             Self::Ssh(host) => {
@@ -107,8 +108,12 @@ impl Host {
                     cmd.args(args).current_dir(dir);
                     return run(cmd).await;
                 }
-                let mut cmd = Command::new(worki_isolation::os::user_shell());
-                cmd.args(["-lc", script, "_"]).args(&full);
+                let shell = worki_isolation::os::user_shell();
+                let mut cmd = Command::new(&shell);
+                cmd.args(worki_isolation::os::args_for(
+                    &shell,
+                    ["-lc", script, "_"].iter().chain(&full),
+                ));
                 run(cmd).await
             }
             Self::Ssh(host) => {

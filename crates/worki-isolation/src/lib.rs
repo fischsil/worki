@@ -313,10 +313,15 @@ pub struct Launch {
 }
 
 impl Launch {
+    /// `args` as the spawned program must get them, for a spawner other than [`Self::command`].
+    pub fn spawn_args(&self) -> Vec<String> {
+        os::args_for(&self.program, &self.args)
+    }
+
     /// The process to spawn, with its environment set up.
     pub fn command(&self) -> Command {
         let mut cmd = Command::new(&self.program);
-        cmd.args(&self.args).current_dir(&self.cwd);
+        cmd.args(self.spawn_args()).current_dir(&self.cwd);
         if self.clear_env {
             cmd.env_clear();
         }

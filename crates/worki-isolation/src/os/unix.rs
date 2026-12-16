@@ -11,6 +11,11 @@ pub fn user_shell() -> String {
         .unwrap_or_else(|| super::platform::DEFAULT_SHELL.into())
 }
 
+/// `args` as `program` must get them to read them back unchanged.
+pub fn args_for<S: AsRef<str>>(_program: &str, args: impl IntoIterator<Item = S>) -> Vec<String> {
+    args.into_iter().map(|a| a.as_ref().to_owned()).collect()
+}
+
 /// The POSIX shell worki's own scripts run in.
 pub fn sh() -> String {
     "/bin/sh".into()
