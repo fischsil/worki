@@ -224,14 +224,14 @@ button {
   border: none;
   background: transparent;
 }
-:root[data-rounded] .worktree-header {
+:root[data-rounded] .main-view-header {
   border: none;
   background: transparent;
 }
-:root[data-rounded] .worktree-view {
+:root[data-rounded] .main-view {
   padding: 0 14px 6px 10px;
 }
-:root[data-rounded] .worktree-panes {
+:root[data-rounded] .main-view-panes {
   gap: 10px;
 }
 :root[data-rounded] .shell-pane {
