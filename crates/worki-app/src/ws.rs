@@ -127,6 +127,7 @@ pub enum Origins {
 
 struct Settings {
     token: String,
+    commands: Vec<&'static str>,
     origins: Origins,
     ui: Option<PathBuf>,
 }
@@ -141,13 +142,20 @@ pub fn new_token() -> String {
 }
 
 impl Server {
-    pub fn bind(address: &str, origins: Origins, token: String) -> std::io::Result<Self> {
+    /// `commands` are the names `dispatch` answers; each client gets them when it signs in.
+    pub fn bind(
+        address: &str,
+        origins: Origins,
+        token: String,
+        commands: Vec<&'static str>,
+    ) -> std::io::Result<Self> {
         let listener = std::net::TcpListener::bind(address)?;
         listener.set_nonblocking(true)?;
         Ok(Self {
             listener,
             settings: Settings {
                 token,
+                commands,
                 origins,
                 ui: None,
             },
@@ -326,6 +334,8 @@ async fn connection(
         sink.send(Message::Close(Some(refused))).await.ok();
         anyhow::bail!("refused: wrong or missing token");
     }
+    let hello = json!({ "commands": settings.commands }).to_string();
+    sink.send(Message::Text(hello.into())).await?;
 
     let (outbox, mut queued) = mpsc::channel::<Utf8Bytes>(QUEUE);
     let conn = Conn {
@@ -385,7 +395,7 @@ mod tests {
     async fn start() -> (String, String, Events) {
         let token = new_token();
         let origins = Origins::Only(vec!["tauri://localhost".into()]);
-        let server = Server::bind("127.0.0.1:0", origins, token.clone()).unwrap();
+        let server = Server::bind("127.0.0.1:0", origins, token.clone(), vec!["echo"]).unwrap();
         let port = server.port().unwrap().to_string();
         let events = Events::default();
         let dispatch: Dispatch = Arc::new(|conn, cmd, args| {
@@ -433,6 +443,7 @@ mod tests {
         let (url, token, events) = start().await;
         let mut ws = connect(&url, &token).await;
         let send = |frame: Value| Message::text(frame.to_string());
+        assert_eq!(next(&mut ws).await, json!({ "commands": ["echo"] }));
 
         ws.send(send(json!({ "id": 1, "cmd": "echo", "args": { "a": 1 } })))
             .await

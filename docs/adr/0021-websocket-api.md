@@ -44,14 +44,19 @@ and chats again; the 4 MiB replay buffer fills them in.
 
 ### Native features
 
-- No per-connection roles: what a backend can do depends on where it runs. `capabilities` lists
-  what this backend offers; the UI hides the rest.
+- No per-connection roles: what a backend can do depends on where it runs. After sign-in the
+  server sends `{ commands }`, the names its dispatch answers. The UI's `offers(cmd)` reads it and
+  hides or replaces the rest; no code asks which shell it runs in.
 - Desktop: dialogs (confirm, message, open, save), opening links, Reveal in Finder, notifications,
   the Dock badge, the window theme and the updater are commands in `src-tauri/src/native.rs`
   that use the plugins' Rust APIs. Drag-and-drop paths come from the window's `DragDrop` event as
   the `drag-drop` event. `ui/src/lib/native.ts` keeps the plugins' function names.
 - Server: none of these. Projects are added by typing their path. Attachments by paste only.
-  Confirm and message dialogs become in-app modals there.
+  Confirm and message dialogs are the browser's `confirm` and `alert`. Dictation is hidden.
+- "Open in" in a browser opens editor links that connect over SSH
+  (`vscode://vscode-remote/ssh-remote+<host><path>`, Cursor the same). The SSH host and the
+  editor are kept in the browser, because only that computer knows its SSH config. Copy path and
+  copy SSH command cover other apps.
 - App code imports no `@tauri-apps` package. Tauri's drag-region script still uses its own IPC.
 
 ### Process

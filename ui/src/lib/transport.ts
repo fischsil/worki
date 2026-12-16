@@ -16,7 +16,8 @@ export class Channel<T> {
 type Frame =
   | { id: number; ok?: unknown; err?: string }
   | { stream: number; data?: unknown; bytes?: string; end?: true }
-  | { event: string; payload: unknown };
+  | { event: string; payload: unknown }
+  | { commands: string[] };
 
 type Mock = (cmd: string, args: Record<string, unknown>) => unknown;
 
@@ -32,8 +33,11 @@ const listeners = new Map<string, Set<(payload: unknown) => void>>();
 const TOKEN_KEY = "worki-server-token";
 const REFUSED = 4401;
 
-/** True in the desktop app (and the demo), false in a browser served by `worki-server`. */
-export const isDesktop = () => !!window.__WORKI_WS__ || !!mock;
+let commands = new Set<string>();
+
+/** Whether the backend has `cmd`. A browser's `worki-server` lacks the desktop's native ones. The
+ * list comes when the socket opens, which `main.tsx` waits for before it renders. */
+export const offers = (cmd: string) => !!mock || commands.has(cmd);
 
 /** The desktop window gets its socket from Tauri; a browser connects back to the server that
  * served the page, with the token from the link `worki-server` printed. */
@@ -51,7 +55,6 @@ function server(): { url: string; token: string | null } {
 function open(): Promise<WebSocket> {
   const { url, token } = server();
   const ws = new WebSocket(url);
-  ws.onmessage = (e) => receive(JSON.parse(e.data as string) as Frame);
   ws.onclose = (e) => {
     if (e.code === REFUSED) {
       localStorage.removeItem(TOKEN_KEY);
@@ -60,14 +63,17 @@ function open(): Promise<WebSocket> {
   };
   return new Promise((resolve, reject) => {
     ws.onerror = () => reject("worki's backend isn't reachable");
-    ws.onopen = () => {
-      ws.send(JSON.stringify({ token }));
+    ws.onopen = () => ws.send(JSON.stringify({ token }));
+    ws.onmessage = (e) => {
+      const frame = JSON.parse(e.data as string) as Frame;
+      if (!("commands" in frame)) return receive(frame);
+      commands = new Set(frame.commands);
       resolve(ws);
     };
   });
 }
 
-function receive(frame: Frame) {
+function receive(frame: Exclude<Frame, { commands: string[] }>) {
   if ("event" in frame) return emitLocally(frame.event, frame.payload);
   if ("stream" in frame) {
     const channel = streams.get(frame.stream);

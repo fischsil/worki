@@ -70,6 +70,7 @@ import { useDictation } from "../lib/dictation";
 import { platform } from "../lib/platform";
 import { keys, useAgentSettings } from "../lib/queries";
 import { useUi } from "../lib/store";
+import { offers } from "../lib/transport";
 import { elapsed, useNow } from "../lib/time";
 import { useAsyncAction } from "../lib/useAsyncAction";
 import { AgentIcon } from "./AgentIcon";
@@ -1007,7 +1008,7 @@ function Composer({
             >
               <Paperclip size={14} />
             </button>
-            {platform.dictation && (
+            {platform.dictation && offers("start_dictation") && (
               <button
                 onClick={() => {
                   dictation.toggle();

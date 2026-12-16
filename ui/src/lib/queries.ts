@@ -16,6 +16,7 @@ import {
 } from "./api";
 import { useUi } from "./store";
 import { toast } from "./toast";
+import { offers } from "./transport";
 
 export const keys = {
   projects: ["projects"] as const,
@@ -58,7 +59,8 @@ export const keys = {
 
 export const useJobs = () => useQuery({ queryKey: keys.jobs, queryFn: api.listJobs });
 
-export const useOpenerSettings = () => useQuery({ queryKey: keys.openers, queryFn: api.openerSettings });
+export const useOpenerSettings = () =>
+  useQuery({ queryKey: keys.openers, queryFn: api.openerSettings, enabled: offers("opener_settings") });
 
 export const useAppIcon = (app: string) =>
   useQuery({ queryKey: keys.appIcon(app), queryFn: () => api.appIcon(app), staleTime: Infinity });

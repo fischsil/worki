@@ -29,9 +29,14 @@ fn main() -> anyhow::Result<()> {
     tracing::info!("worki-server {}", env!("CARGO_PKG_VERSION"));
     let _lock = worki_app::lock_data_dir()?;
     let token = token()?;
-    let server = ws::Server::bind(&listen, Origins::Same, token.clone())
-        .with_context(|| format!("listening on {listen}"))?
-        .serving(ui);
+    let server = ws::Server::bind(
+        &listen,
+        Origins::Same,
+        token.clone(),
+        worki_app::COMMANDS.to_vec(),
+    )
+    .with_context(|| format!("listening on {listen}"))?
+    .serving(ui);
 
     worki_app::runtime::block_on(async {
         let app = worki_app::start()?;

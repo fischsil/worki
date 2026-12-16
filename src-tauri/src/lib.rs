@@ -116,8 +116,17 @@ pub fn run() {
                 .map(|url| url.origin().ascii_serialization()),
         );
     }
-    let ws = ws::Server::bind("127.0.0.1:0", ws::Origins::Only(origins), ws::new_token())
-        .expect("binding the websocket server");
+    let ws = ws::Server::bind(
+        "127.0.0.1:0",
+        ws::Origins::Only(origins),
+        ws::new_token(),
+        COMMANDS
+            .iter()
+            .chain(worki_app::COMMANDS)
+            .copied()
+            .collect(),
+    )
+    .expect("binding the websocket server");
     let app = tauri::Builder::default()
         .manage(core.clone())
         .manage(core.state::<worki_app::AppState>().projects.clone())
