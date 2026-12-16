@@ -58,7 +58,7 @@ importers:
         version: 1.1.9
       lucide-react:
         specifier: ^1.91.0
-        version: 1.91.0(@types/react@19.3.0)(react@19.3.1)
+        version: 1.91.0(@types/react@19.3.3)(react@19.3.1)
       mermaid:
         specifier: 11.6.0
         version: 11.6.0
@@ -3110,11 +3110,11 @@ snapshots:
     dependencies:
       yallist: 3.1.1
 
-  lucide-react@1.91.0(@types/react@19.3.0)(react@19.3.1):
+  lucide-react@1.91.0(@types/react@19.3.3)(react@19.3.1):
     dependencies:
       react: 19.3.1
     optionalDependencies:
-      '@types/react': 19.3.0
+      '@types/react': 19.3.3
 
   magic-string@1.4.5:
     dependencies:
