@@ -1065,6 +1065,15 @@ mod tests {
         assert_eq!(notify[2].as_str(), Some(super::CODEX_NOTIFY));
     }
 
+    fn argv(payload: &str, noglob: bool) -> String {
+        let mut command = std::process::Command::new(worki_isolation::os::sh());
+        command.args(["-c", r#"printf '[%s]' "$@""#, "worki", payload]);
+        if noglob {
+            command.env("MSYS", "noglob");
+        }
+        String::from_utf8_lossy(&command.output().unwrap().stdout).into_owned()
+    }
+
     #[test]
     fn codex_notify_records_the_conversation_and_tells_worki() {
         for payload in [
@@ -1087,8 +1096,10 @@ mod tests {
             assert_eq!(
                 std::fs::read_to_string(dir.path().join("sessions/s1")).ok(),
                 Some("01a1cc36-bd4a".into()),
-                "{payload}: {}",
-                String::from_utf8_lossy(&out.stderr)
+                "{payload}: {}; argv: {}; with MSYS=noglob: {}",
+                String::from_utf8_lossy(&out.stderr),
+                argv(payload, false),
+                argv(payload, true)
             );
             assert_eq!(
                 std::fs::read_to_string(&tty).unwrap(),

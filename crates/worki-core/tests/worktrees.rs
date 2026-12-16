@@ -296,7 +296,8 @@ async fn rejects_a_missing_folder_the_home_folder_and_a_broken_repository() {
     let svc = ProjectService::new(Store::in_memory().unwrap());
     assert!(svc.add_project(&tmp.path().join("gone")).await.is_err());
     assert!(matches!(
-        svc.add_project(Path::new("/")).await,
+        svc.add_project(dirs::home_dir().unwrap().ancestors().last().unwrap())
+            .await,
         Err(Error::HoldsHome(_))
     ));
     let broken = tmp.path().join("broken");
