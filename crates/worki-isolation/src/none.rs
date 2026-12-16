@@ -137,7 +137,7 @@ fn remove(removed: std::io::Result<()>) -> anyhow::Result<()> {
 /// finds the agent itself.
 fn wrapper_script(agent: &BuiltInAgent, bin: &Path, dir: &Path) -> String {
     let prefix = shell_quote(&format!("{}:", os::shell_path(bin)));
-    let home = shell_quote(&mac_agent_home(dir, agent.executable).to_string_lossy());
+    let home = shell_quote(&os::shell_path(&mac_agent_home(dir, agent.executable)));
     let file_login = agent
         .file_login_env()
         .map(|(var, value)| format!("export {var}={value}\n"))

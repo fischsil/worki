@@ -253,7 +253,10 @@ async fn adds_a_plain_folder_and_never_runs_git_in_it() {
     let svc = ProjectService::new(Store::in_memory().unwrap());
     let project = svc.add_project(&folder).await.unwrap();
     assert_eq!(project.kind, ProjectKind::Folder);
-    assert_eq!(project.repo_path, folder.canonicalize().unwrap());
+    assert_eq!(
+        project.repo_path.canonicalize().unwrap(),
+        folder.canonicalize().unwrap()
+    );
 
     let worktrees = svc.list_worktrees(&project.id).await.unwrap();
     assert_eq!(worktrees.len(), 1);

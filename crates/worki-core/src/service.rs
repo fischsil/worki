@@ -1390,7 +1390,10 @@ impl ProjectService {
             .sh(PLAIN_FOLDER_SCRIPT, &[&path.to_string_lossy()])
             .await?;
         let text = String::from_utf8_lossy(&out.stdout);
-        let mut lines = text.lines().map(PathBuf::from);
+        let mut lines = text.lines().map(|line| match host {
+            Host::Local => PathBuf::from(worki_isolation::os::native_path(line)),
+            Host::Ssh(_) => PathBuf::from(line),
+        });
         let (folder, home) = (lines.next(), lines.next());
         match (out.status.code(), folder, home) {
             (Some(0), Some(folder), Some(home)) if home.starts_with(&folder) => {

@@ -684,10 +684,10 @@ fn codex_notify_setting() -> String {
 /// Codex's `notify` program, called with a JSON payload after each turn and when it waits for an
 /// approval: it records the conversation (`thread-id`) for resuming and tells worki the agent
 /// needs the user, as a notification since Codex reports no start of work. Codex quotes the
-/// payload by the native rules, which Git Bash on Windows misreads: a payload without spaces
-/// arrives with a backslash before each `"`, so all backslashes go before it is read.
-const CODEX_NOTIFY: &str = r#"p=$(printf '%s' "$*" | tr -d '\134')
-id=$(printf '%s' "$p" | sed -n 's/.*"thread-id" *: *"\([^"]*\)".*/\1/p')
+/// payload by the native rules, which Git Bash on Windows misreads, so it reads no quotes: the
+/// id is the first word of letters, digits and `-` after `thread-id`.
+const CODEX_NOTIFY: &str = r#"p="$*"
+id=$(printf '%s' "$p" | sed -n 's/.*thread-id[^0-9A-Za-z]*\([0-9A-Za-z-]*\).*/\1/p')
 if [ -n "$id" ] && [ -n "$WORKI_SESSION_ID" ]; then
   mkdir -p "$WORKI_CODEX_SESSIONS" && printf '%s' "$id" > "$WORKI_CODEX_SESSIONS/$WORKI_SESSION_ID"
 fi
@@ -1066,24 +1066,26 @@ mod tests {
     fn codex_notify_records_the_conversation_and_tells_worki() {
         for payload in [
             r#"{"type":"agent-turn-complete","thread-id":"01a1cc36-bd4a","turn-id":"1"}"#,
+            r#"{\type:agent-turn-complete,thread-id:01a1cc36-bd4a,turn-id:1}"#,
             r#"{"type":"agent-turn-complete","thread-id":"01a1cc36-bd4a","cwd":"C:\\w","last-assistant-message":"Done, see \"a b\"."}"#,
         ] {
             let dir = tempfile::tempdir().unwrap();
             let tty = dir.path().join("tty");
             std::fs::write(&tty, "").unwrap();
-            let ok = std::process::Command::new(worki_isolation::os::sh())
+            let out = std::process::Command::new(worki_isolation::os::sh())
                 .args(["-c", super::CODEX_NOTIFY, "worki", payload])
                 .env_remove("TMUX")
                 .env("WORKI_SESSION_ID", "s1")
                 .env("WORKI_CODEX_SESSIONS", dir.path().join("sessions"))
                 .env("WORKI_TTY", &tty)
-                .status()
-                .unwrap()
-                .success();
-            assert!(ok);
+                .output()
+                .unwrap();
+            assert!(out.status.success());
             assert_eq!(
-                std::fs::read_to_string(dir.path().join("sessions/s1")).unwrap(),
-                "01a1cc36-bd4a"
+                std::fs::read_to_string(dir.path().join("sessions/s1")).ok(),
+                Some("01a1cc36-bd4a".into()),
+                "{payload}: {}",
+                String::from_utf8_lossy(&out.stderr)
             );
             assert_eq!(
                 std::fs::read_to_string(&tty).unwrap(),

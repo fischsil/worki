@@ -145,8 +145,10 @@ reach the PTY through `$(tty)` and need no named pipe. Found and fixed:
   or `"`) still must not hold `'` or a glob character. worki's PTY launches pass none.
 - ConPTY keeps a program's output open after it ends, so `run_interactive` (sign-ins) closes the
   terminal once the program exits instead of waiting for the end of its output.
-- Codex quotes the notify payload by the native rules. Without spaces in it, Git Bash gets it
-  with a backslash before each `"`, so the notify script drops all backslashes before it reads it.
+- Codex quotes the notify payload by the native rules, which Git Bash misreads, so the notify
+  script finds `thread-id` and its id without relying on quotes or backslashes.
+- A plain folder's path came back from Git Bash as `/c/…` and is now stored in Windows
+  spelling; the agy wrapper writes its `HOME` in Git Bash spelling.
 - Killing a Git Bash program kills only the stub of its `exec`, not the program it became or its
   children. A stopped MCP server left its reader of the `down` FIFO behind, which took the next
   server's answers (the hung link test). The server now stops that reader when its stdin ends,
