@@ -147,12 +147,13 @@ reach the PTY through `$(tty)` and need no named pipe. Found and fixed:
   terminal once the program exits instead of waiting for the end of its output.
 - Codex quotes the notify payload by the native rules. Without spaces in it, Git Bash gets it
   with a backslash before each `"`, so the notify script drops all backslashes before it reads it.
+- Killing a Git Bash program kills only the stub of its `exec`, not the program it became or its
+  children. A stopped MCP server left its reader of the `down` FIFO behind, which took the next
+  server's answers (the hung link test). The server now stops that reader when its stdin ends,
+  and no longer depends on `exec`; FIFOs work as they are.
 
 Open:
 
-- The MCP link test hung in two runs, once alone, and passed in another: the FIFOs may lose a
-  reader or a writer under Git Bash. The test now gives up after 20 s per step. If it keeps
-  failing, the link needs the named-pipe fallback.
 - Hooks and the status line are run by the agents, which quote by the native rules: a script
   with `\\` not before a `"` would lose a backslash there too. The ones worki writes avoid that,
   except the tmux branch, which Windows doesn't take.

@@ -448,10 +448,12 @@ const MCP_DIR: &str = "\"$HOME/.worki/mcp/$WORKI_SESSION_ID\"";
 
 /// The agent's side of the link: the MCP server the agent starts, joining its stdin and stdout to
 /// the session's pipes. The pipes exist only once worki's side runs (see [`mcp_link_command`]);
-/// without them it fails rather than writing a plain file.
+/// without them it fails rather than writing a plain file. The end of stdin stops the reader of
+/// `down` even when the shell itself was killed, as killing a Git Bash program on Windows leaves its
+/// children; a reader left behind would take the next server's answers.
 pub const MCP_SERVER_COMMAND: &str = "d=\"$HOME/.worki/mcp/$WORKI_SESSION_ID\"; \
 [ -p \"$d/up\" ] && [ -p \"$d/down\" ] || { echo 'worki is not connected' >&2; exit 1; }; \
-exec 3<&0; cat <&3 > \"$d/up\" & exec cat \"$d/down\"";
+exec 3<&0; cat \"$d/down\" & r=$!; { cat <&3 > \"$d/up\"; kill $r 2>/dev/null; } & wait $r";
 
 /// worki's side of the session's link to its MCP server, run where the agent runs and kept open by
 /// worki: makes the pipes (kept for a reconnect), prints `ready`, then passes what the agent sends
