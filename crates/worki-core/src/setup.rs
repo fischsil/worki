@@ -136,7 +136,6 @@ pub const SNIPPET_WRAPPER: &str = "exec bash -c 'exec 3>&2 2>/dev/null; set -m; 
 mod tests {
     use std::time::Instant;
 
-    use worki_isolation::ssh::shell_quote;
     use worki_isolation::{Isolation, LaunchRequest};
 
     use super::*;
@@ -191,7 +190,7 @@ mod tests {
         let code = run_streamed(
             snippet(&format!(
                 "sh -c 'sleep 1; touch \"$1\"' _ {} & sleep 300",
-                shell_quote(&worki_isolation::os::shell_path(&marker))
+                worki_isolation::os::quoted_path(&marker)
             )),
             log,
             tokio::time::sleep(Duration::from_millis(500)),

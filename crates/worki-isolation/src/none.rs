@@ -137,7 +137,7 @@ fn remove(removed: std::io::Result<()>) -> anyhow::Result<()> {
 /// finds the agent itself.
 fn wrapper_script(agent: &BuiltInAgent, bin: &Path, dir: &Path) -> String {
     let prefix = shell_quote(&format!("{}:", os::shell_path(bin)));
-    let home = shell_quote(&os::shell_path(&mac_agent_home(dir, agent.executable)));
+    let home = os::quoted_path(&mac_agent_home(dir, agent.executable));
     let file_login = agent
         .file_login_env()
         .map(|(var, value)| format!("export {var}={value}\n"))
@@ -164,7 +164,7 @@ fn with_mac_agents(store: &Path, req: &LaunchRequest) -> Launch {
     if let (Some(bin), Some(command)) = (&bin, &req.command) {
         req.command = Some(format!(
             "export PATH={}:\"$PATH\"; {command}",
-            shell_quote(&os::shell_path(bin))
+            os::quoted_path(bin)
         ));
     }
     let mut env = agents.env;

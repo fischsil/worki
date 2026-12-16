@@ -32,6 +32,11 @@ pub use shared::{
     user_shell,
 };
 
+/// `path` in Git Bash spelling, quoted for a shell script.
+pub fn quoted_path(path: &std::path::Path) -> String {
+    crate::ssh::shell_quote(&shell_path(path))
+}
+
 /// `sh -c script`, through [`command`].
 pub fn sh_c(script: &str) -> std::process::Command {
     command(&sh(), ["-c", script])

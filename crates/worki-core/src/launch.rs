@@ -687,9 +687,12 @@ fn codex_notify_setting() -> String {
 /// payload by the native rules, which Git Bash on Windows misreads, so it reads no quotes: the
 /// id is the first word of letters, digits and `-` after `thread-id`.
 const CODEX_NOTIFY: &str = r#"p="$*"
-id=$(printf '%s' "$p" | sed -n 's/.*thread-id[^0-9A-Za-z]*\([0-9A-Za-z-]*\).*/\1/p')
+id=${p#*thread-id}
+[ "$id" = "$p" ] && id=
+id=${id#"${id%%[0-9A-Za-z]*}"}
+id=${id%%[!0-9A-Za-z-]*}
 if [ -n "$id" ] && [ -n "$WORKI_SESSION_ID" ]; then
-  mkdir -p "$WORKI_CODEX_SESSIONS" && printf '%s' "$id" > "$WORKI_CODEX_SESSIONS/$WORKI_SESSION_ID"
+  { [ -d "$WORKI_CODEX_SESSIONS" ] || mkdir -p "$WORKI_CODEX_SESSIONS"; } && printf '%s' "$id" > "$WORKI_CODEX_SESSIONS/$WORKI_SESSION_ID"
 fi
 case "$p" in
   *approval-requested*) m="Codex needs your approval" ;;
