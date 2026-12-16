@@ -17,8 +17,8 @@ use serde_json::Value;
 use crate::{
     check_output, command_path, ensure_relative, ensure_valid_env, file_contents, home_path,
     host_which, pack_home_files, stderr_text, Backend, Check, Fix, Isolation, Launch,
-    LaunchRequest, Outdated, Resources, Template, Workspace, PROJECT_FOLDER, READ_FILE_SCRIPT,
-    WRITE_FILE_SCRIPT,
+    LaunchRequest, Outdated, ProjectKind, Resources, Template, Workspace, PROJECT_FOLDER,
+    READ_FILE_SCRIPT, WRITE_FILE_SCRIPT,
 };
 
 /// sbx's kit for every sandbox: agents are installed on first use, not taken from sbx's agent
@@ -471,7 +471,7 @@ impl Container {
     /// engines won't start an environment whose mounted folder is gone.
     fn ensure_running(&self, listed: &Listed, ws: Option<&Workspace>) -> Result<()> {
         if let Some((ws, worktree)) = ws.and_then(|ws| Some((ws, ws.worktree.as_deref()?))) {
-            mounts(&ws.repo, worktree, admin_dir(worktree).as_deref());
+            workspace_mounts(ws, worktree);
         }
         if !listed.running {
             self.start(&listed.name)?;
@@ -1051,6 +1051,18 @@ fn parse_resources_mark(mark: &str) -> Resources {
         }
     }
     resources
+}
+
+/// A plain folder has no git data to protect: it is mounted writable as it is, and nothing is
+/// created in it.
+fn workspace_mounts(ws: &Workspace, worktree: &Path) -> Vec<Mount> {
+    match ws.kind {
+        ProjectKind::Folder => vec![Mount {
+            path: worktree.to_path_buf(),
+            read_only: false,
+        }],
+        ProjectKind::Git => mounts(&ws.repo, worktree, admin_dir(worktree).as_deref()),
+    }
 }
 
 /// The worktree writable, and of the repository's `.git` only what committing and fetching
@@ -1699,7 +1711,7 @@ impl Backend for Container {
                 self.image
             );
         }
-        let mounts = mounts(&ws.repo, worktree, admin_dir(worktree).as_deref());
+        let mounts = workspace_mounts(ws, worktree);
         self.create(&name, worktree, &mounts, ws)
     }
 
@@ -2218,6 +2230,7 @@ mod tests {
     fn environments_are_replaced_when_what_they_were_made_with_changes() {
         let ws = Workspace {
             repo: "/r".into(),
+            kind: ProjectKind::Git,
             worktree_root: "/w".into(),
             worktree: Some("/w/a".into()),
             agent_dirs: [
@@ -2444,6 +2457,7 @@ mod tests {
 
         let ws = Workspace {
             repo: r"C:\r".into(),
+            kind: ProjectKind::Git,
             worktree_root: r"C:\w".into(),
             worktree: Some(host.into()),
             agent_dirs: [("claude".to_owned(), r"C:\worki\claude".into())].into(),
@@ -2456,6 +2470,32 @@ mod tests {
             MadeWith::of(&ws).agent_dirs["claude"],
             PathBuf::from("/c/worki/claude")
         );
+    }
+
+    #[test]
+    fn a_plain_folder_is_mounted_as_it_is() {
+        let root = tempfile::tempdir().unwrap();
+        let folder = root.path().join("notes");
+        std::fs::create_dir_all(&folder).unwrap();
+        let ws = Workspace {
+            repo: folder.clone(),
+            kind: ProjectKind::Folder,
+            worktree_root: folder.clone(),
+            worktree: Some(folder.clone()),
+            agent_dirs: Default::default(),
+            logins: Default::default(),
+            shared_folder: None,
+            resources: Default::default(),
+            outdated: Outdated::Keep,
+        };
+        assert_eq!(
+            workspace_mounts(&ws, &folder),
+            [Mount {
+                path: folder.clone(),
+                read_only: false
+            }]
+        );
+        assert!(!folder.join(".git").exists());
     }
 
     #[test]

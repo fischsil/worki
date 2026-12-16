@@ -13,7 +13,7 @@ use anyhow::{bail, Result};
 
 use crate::{
     check_output, ensure_relative, file_contents, home_path, run_with_stdin, valid_env_name,
-    Backend, Check, Fix, Isolation, Launch, LaunchRequest, Workspace,
+    Backend, Check, Fix, Isolation, Launch, LaunchRequest, ProjectKind, Workspace,
 };
 
 /// tmux socket name (`tmux -L`) on the remote host.
@@ -566,13 +566,16 @@ impl Backend for Ssh {
         if error.is_some() {
             return checks;
         }
-        let git = self.has("git");
-        checks.push(Check::new(
-            "git",
-            git,
-            format!("git is installed on {}", self.name()),
-            format!("git is not installed on {}", self.name()),
-        ));
+        let folder = ws.is_some_and(|ws| ws.kind == ProjectKind::Folder);
+        let git = !folder && self.has("git");
+        if !folder {
+            checks.push(Check::new(
+                "git",
+                git,
+                format!("git is installed on {}", self.name()),
+                format!("git is not installed on {}", self.name()),
+            ));
+        }
         if self.keep_alive {
             let tmux = self.has("tmux");
             checks.push(
@@ -590,7 +593,18 @@ impl Backend for Ssh {
                 .fix_if_failed(Fix::Provision),
             );
         }
-        if let Some(ws) = ws {
+        if let Some(ws) = ws.filter(|_| folder) {
+            let path = ws.repo.to_string_lossy();
+            let found = self
+                .sh("test -d \"$1\"", &[&path], None)
+                .is_ok_and(|o| o.status.success());
+            checks.push(Check::new(
+                "repo",
+                found,
+                format!("The folder exists at {path}"),
+                format!("There is no folder at {path}"),
+            ));
+        } else if let Some(ws) = ws {
             let repo = ws.repo.to_string_lossy();
             let found = git
                 && self

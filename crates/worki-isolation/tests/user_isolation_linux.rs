@@ -70,6 +70,7 @@ fn agent_commits_but_cant_reach_home_or_pointer_files() {
     backend
         .grant_access(&Workspace {
             repo: repo.clone(),
+            kind: worki_isolation::ProjectKind::Git,
             worktree_root: root.path().to_owned(),
             worktree: Some(wt.clone()),
             agent_dirs: Default::default(),

@@ -9,18 +9,26 @@ use crate::model::{
 use crate::prompt::Part;
 use crate::{Error, Result};
 
-/// Resolves any path inside a repository or one of its worktrees to the main checkout.
-pub async fn main_checkout(host: &Host, path: &Path) -> Result<PathBuf> {
-    let common = host
-        .git(
+/// Resolves any path inside a repository or one of its worktrees to the main checkout, or
+/// `None` when git reports that `path` is in no repository at all. Other failures (no such
+/// folder, dubious ownership, git missing) are errors, so a repository never passes for a folder.
+pub async fn main_checkout(host: &Host, path: &Path) -> Result<Option<PathBuf>> {
+    let (args, out) = host
+        .git_output(
             path,
             ["rev-parse", "--path-format=absolute", "--git-common-dir"],
         )
-        .await
-        .map_err(|_| Error::NotARepo(path.into()))?;
-    let common = PathBuf::from(common.trim());
+        .await?;
+    if !out.status.success() {
+        let err = Error::git(args.join(" "), &out);
+        return match &err {
+            Error::Git { stderr, .. } if stderr.contains("not a git repository") => Ok(None),
+            _ => Err(err),
+        };
+    }
+    let common = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
     match (common.file_name(), common.parent()) {
-        (Some(name), Some(parent)) if name == ".git" => Ok(parent.into()),
+        (Some(name), Some(parent)) if name == ".git" => Ok(Some(parent.into())),
         _ => Err(Error::NotARepo(path.into())),
     }
 }

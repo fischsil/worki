@@ -87,6 +87,7 @@ fn lifecycle(isolation: Isolation) {
     backend.ready().expect("engine available and running");
     let ws = Workspace {
         repo: repo.clone(),
+        kind: worki_isolation::ProjectKind::Git,
         worktree_root: root.clone(),
         worktree: Some(wt.clone()),
         agent_dirs: Default::default(),
@@ -224,6 +225,7 @@ fn main_checkout(isolation: Isolation) {
     backend.ready().expect("engine available and running");
     let ws = Workspace {
         repo: repo.clone(),
+        kind: worki_isolation::ProjectKind::Git,
         worktree_root: tmp.path().to_path_buf(),
         worktree: Some(repo.clone()),
         agent_dirs: Default::default(),
@@ -379,6 +381,7 @@ fn account_switch(isolation: Isolation) {
     backend.ready().expect("engine available and running");
     let ws = |account: &Path, outdated| Workspace {
         repo: repo.clone(),
+        kind: worki_isolation::ProjectKind::Git,
         worktree_root: root.clone(),
         worktree: Some(repo.clone()),
         agent_dirs: [("claude".to_owned(), account.to_path_buf())].into(),
@@ -447,6 +450,7 @@ fn resources(isolation: Isolation) {
     backend.ready().expect("engine available and running");
     let ws = |cpus, memory_gb| Workspace {
         repo: repo.clone(),
+        kind: worki_isolation::ProjectKind::Git,
         worktree_root: root.clone(),
         worktree: Some(repo.clone()),
         agent_dirs: Default::default(),
@@ -610,6 +614,7 @@ fn claude_files_and_project_folder(isolation: Isolation) {
     backend.ready().expect("engine available and running");
     let ws = |wt: &Path, dir: &Path, shared_folder: bool, outdated| Workspace {
         repo: repo.clone(),
+        kind: worki_isolation::ProjectKind::Git,
         worktree_root: root.clone(),
         worktree: Some(wt.to_path_buf()),
         agent_dirs: [("claude".to_owned(), dir.to_path_buf())].into(),

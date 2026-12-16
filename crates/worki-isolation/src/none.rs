@@ -212,6 +212,7 @@ mod tests {
         let store = tempfile::tempdir().unwrap();
         let ws = Workspace {
             repo: "/r".into(),
+            kind: crate::ProjectKind::Git,
             worktree_root: "/wt".into(),
             worktree: Some("/w".into()),
             agent_dirs: [

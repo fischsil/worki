@@ -712,13 +712,16 @@ pub async fn restore_agent_sessions(
                 continue;
             }
         };
-        let main = worki_isolation::same_dir(&s.worktree_path, &project.repo_path);
+        let main =
+            !project.is_folder() && worki_isolation::same_dir(&s.worktree_path, &project.repo_path);
         let agent = profiles
             .iter()
             .find(|p| p.id == s.profile_id)
             .map_or(s.profile_id.as_str(), |p| p.name.as_str());
         let place = if main {
             format!("{} (main checkout)", project.name)
+        } else if project.is_folder() {
+            project.name.clone()
         } else {
             let folder = s.worktree_path.file_name().unwrap_or_default();
             format!("{}/{}", project.name, folder.to_string_lossy())

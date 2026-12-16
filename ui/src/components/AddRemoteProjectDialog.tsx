@@ -29,7 +29,7 @@ export function AddRemoteProjectDialog({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog
-      title="Add remote repository"
+      title="Add remote repository or folder"
       onClose={onClose}
       width={500}
       footer={
@@ -45,10 +45,11 @@ export function AddRemoteProjectDialog({ onClose }: { onClose: () => void }) {
       }
     >
       <p className="text-xs leading-relaxed text-muted">
-        The repository stays on the other machine: worki creates worktrees there and runs agents there over SSH.
+        The files stay on the other machine: worki runs agents there over SSH and, for a git repository, creates
+        worktrees there. A folder without git is one workspace.
       </p>
       <RemoteFields value={form} onChange={setForm} />
-      <Field label="Repository path on the host">
+      <Field label="Repository or folder path on the host">
         <Input
           value={path}
           onChange={(e) => setPath(e.target.value)}

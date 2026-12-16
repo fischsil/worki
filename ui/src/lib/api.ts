@@ -105,6 +105,8 @@ export interface Project {
   id: string;
   name: string;
   repoPath: string;
+  /** A plain folder has no git: one workspace, the folder itself, and no branches or pull requests. */
+  kind: "git" | "folder";
   worktreeRoot: string;
   defaultBase: string;
   isolation: ProjectIsolation;
@@ -894,8 +896,11 @@ export const branchName = (ref: string) => ref.replace(/^origin\//, "");
 /** The project's default branch on the remote, which new worktrees start from and target. */
 export const remoteDefaultBase = (project: Project) => `origin/${branchName(project.defaultBase)}`;
 
+export const isGit = (project: Project) => project.kind !== "folder";
+
 export function worktreeLabel(wt: Worktree): string {
-  return wt.branch ?? `detached @ ${wt.head.slice(0, 7)}`;
+  if (wt.branch) return wt.branch;
+  return wt.head ? `detached @ ${wt.head.slice(0, 7)}` : (wt.path.split("/").pop() ?? wt.path);
 }
 
 export function errorMessage(e: unknown): string {

@@ -4,6 +4,8 @@ use std::path::PathBuf;
 pub enum Error {
     #[error("{0} is not a git repository")]
     NotARepo(PathBuf),
+    #[error("{0} is a plain folder, not a git repository")]
+    NotGit(PathBuf),
     #[error("project not found: {0}")]
     ProjectNotFound(String),
     #[error("account not found: {0}")]

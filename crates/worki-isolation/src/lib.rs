@@ -68,6 +68,16 @@ pub enum Isolation {
     },
 }
 
+/// What a project's folder is: a git repository with worktrees, or a plain folder that is its own
+/// only workspace and has no git data to protect.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum ProjectKind {
+    #[default]
+    Git,
+    Folder,
+}
+
 /// Per-project choice: follow the global default or pick a mechanism.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -586,6 +596,7 @@ pub const PROJECT_FOLDER: &str = "/worki/project";
 #[derive(Debug, Clone)]
 pub struct Workspace {
     pub repo: PathBuf,
+    pub kind: ProjectKind,
     pub worktree_root: PathBuf,
     pub worktree: Option<PathBuf>,
     /// Folders of agents in [`BUILT_IN_AGENTS`], by executable: the project's or the worktree's

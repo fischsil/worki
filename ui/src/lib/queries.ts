@@ -245,7 +245,7 @@ export function useAddProject() {
   const select = useUi((s) => s.select);
   return useMutation({
     mutationFn: async () => {
-      const path = await open({ directory: true, title: "Choose a git repository" });
+      const path = await open({ directory: true, title: "Choose a git repository or a folder" });
       return path ? api.addProject(path) : null;
     },
     onSuccess: (project) => {

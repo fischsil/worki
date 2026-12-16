@@ -115,6 +115,9 @@ fn bwrap_args(cwd: &Path, human_home: Option<&Path>, shared: &[PathBuf]) -> Vec<
             admin.join("commondir"),
             git_dir.join("config"),
         ]);
+    } else if human_home != Some(cwd) {
+        // A plain-folder project: grant_access only ever opens such a folder to the agent.
+        bind("--bind", cwd);
     }
     for path in shared {
         bind("--ro-bind-try", path);
@@ -207,6 +210,27 @@ mod tests {
             args[args.len() - 3..],
             ["--chdir".to_owned(), s(&sub), "--".into()]
         );
+    }
+
+    #[test]
+    fn binds_a_plain_folder_back_into_the_hidden_home() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().canonicalize().unwrap();
+        let folder = home.join("notes");
+        std::fs::create_dir_all(&folder).unwrap();
+
+        let args = bwrap_args(&folder, Some(&home), &[]);
+        let s = folder.display().to_string();
+        let tmpfs = args.iter().position(|a| a == "--tmpfs").unwrap();
+        let bound = args
+            .windows(3)
+            .position(|w| w == ["--bind", s.as_str(), s.as_str()])
+            .unwrap_or_else(|| panic!("folder bound in {args:?}"));
+        assert!(tmpfs < bound);
+        assert!(!args.iter().any(|a| a == "--ro-bind"));
+
+        let in_home = bwrap_args(&home, Some(&home), &[]);
+        assert!(!in_home.iter().any(|a| a == "--bind"));
     }
 
     #[test]

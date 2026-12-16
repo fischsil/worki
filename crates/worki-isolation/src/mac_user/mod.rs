@@ -9,8 +9,8 @@ use crate::none::shell_args;
 use crate::{
     check_output, command_path, current_user, ensure_relative, ensure_valid_env, file_contents,
     home_path, main_checkout_refused, pack_home_files, run_with_stdin, vault, Backend,
-    Capabilities, Check, Fix, Isolation, Launch, LaunchRequest, Workspace, AGENT_GROUP,
-    READ_FILE_SCRIPT, WRITE_FILE_SCRIPT,
+    Capabilities, Check, Fix, Isolation, Launch, LaunchRequest, ProjectKind, Workspace,
+    AGENT_GROUP, READ_FILE_SCRIPT, WRITE_FILE_SCRIPT,
 };
 
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
@@ -167,6 +167,43 @@ fn write_private(path: &Path, contents: &str) -> Result<PathBuf> {
     Ok(path.to_path_buf())
 }
 
+impl MacUser {
+    /// A plain folder has no `.git` to layer read-only parts onto, so the agent gets all of it.
+    /// worki never runs git there, so nothing the agent writes runs as you through worki.
+    fn grant_folder(&self, folder: &Path) -> Result<()> {
+        let folder = canonical(folder)?;
+        if !folder.is_dir() {
+            bail!("{} is not a folder", folder.display());
+        }
+        ACL.confine(std::slice::from_ref(&folder), &self.user)?;
+        ACL.grant_tree(&folder, &[&self.user, &self.human], Access::Full)
+    }
+
+    fn folder_checks(&self, folder: &Path) -> Vec<Check> {
+        let parent = folder.parent().filter(|p| self.can_list(p));
+        vec![
+            Check::new(
+                "access",
+                self.can_write(folder),
+                format!("{} can work in this folder", self.user),
+                format!("{} can't work in this folder", self.user),
+            )
+            .fix_if_failed(Fix::GrantAccess),
+            Check::new(
+                "confined",
+                parent.is_none(),
+                format!("Your other files are hidden from {}", self.user),
+                format!("Your other files are not hidden from {}", self.user),
+            )
+            .detail(match parent {
+                None => "Only the project folder is reachable.".to_string(),
+                Some(p) => format!("{} can list: {}", self.user, p.display()),
+            })
+            .fix_if_failed(Fix::GrantAccess),
+        ]
+    }
+}
+
 /// The `.git/worktrees/<name>` folder a linked worktree's `.git` file points to.
 fn worktree_admin_dir(worktree: &Path) -> Result<PathBuf> {
     let gitfile = std::fs::read_to_string(worktree.join(".git"))
@@ -214,6 +251,9 @@ impl Backend for MacUser {
     /// admin folder. `config` and `hooks` stay read-only so nothing the agent writes runs as you.
     fn grant_access(&self, ws: &Workspace) -> Result<()> {
         let user = &self.user;
+        if ws.kind == ProjectKind::Folder {
+            return self.grant_folder(&ws.repo);
+        }
         let git_dir = canonical(&ws.repo.join(".git"))?;
         if !git_dir.is_dir() {
             bail!("{} has no .git folder", ws.repo.display());
@@ -509,7 +549,9 @@ impl Backend for MacUser {
         );
         checks.extend(platform::checks(self));
 
-        if let Some(ws) = ws {
+        if let Some(ws) = ws.filter(|ws| ws.kind == ProjectKind::Folder) {
+            checks.extend(self.folder_checks(&ws.repo));
+        } else if let Some(ws) = ws {
             let objects = ws.repo.join(".git/objects");
             let ok = self.can_write(&objects) && !self.can_write(&ws.repo.join(".git/config"));
             checks.push(

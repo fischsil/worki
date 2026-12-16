@@ -29,7 +29,8 @@ and Docker Sandboxes (`sbx`, microVMs). The sbx spike is recorded in
   1. worktree rw; 2. `.git` ro; 3. rw on top: `.git/{objects,refs,logs}` and the worktree's admin
   dir; 4. ro pinned on top: `<wt>/.git`, `admin/gitdir`, `admin/commondir`.
   For the main checkout, `.git` stays writable but `hooks`, `info`, `modules`, `worktrees` and
-  `config` are ro (pre-created so the agent can't create them).
+  `config` are ro (pre-created so the agent can't create them). A plain-folder project is one rw
+  mount, with nothing created in it (`workspace_mounts`, [0019](0019-plain-folder-projects.md)).
   Apple `container` can't mount a ro file over a rw folder, so it gets pinned copies under
   `<data>/pins/<name>`, like rewritten pointers on Windows. Missing mount sources are re-created before start (git deletes
   `.git/worktrees` with the last linked worktree).

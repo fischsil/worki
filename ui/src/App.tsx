@@ -17,7 +17,7 @@ import { Button } from "./components/ui";
 import { WorktreeView } from "./components/WorktreeView";
 import { WorktreeEnvironmentDialog } from "./components/WorktreeIsolation";
 import { useActivityEvents } from "./lib/activities";
-import { api, errorMessage, isolationLabel, type SessionInfo } from "./lib/api";
+import { api, errorMessage, isGit, isolationLabel, type SessionInfo } from "./lib/api";
 import { notify, useAttention } from "./lib/attention";
 import { keys, useAddProject, useIsolationSettings, useProjects, useWorktrees } from "./lib/queries";
 import { useUi } from "./lib/store";
@@ -108,7 +108,7 @@ export function App() {
         return;
       }
       if (!modKey(e) || !project) return;
-      if (e.shiftKey && e.key.toLowerCase() === "n") {
+      if (e.shiftKey && e.key.toLowerCase() === "n" && isGit(project)) {
         e.preventDefault();
         openDialog({ kind: "newWorktree", projectId: project.id });
       } else if (!e.shiftKey && /^[1-9]$/.test(e.key)) {
@@ -190,10 +190,10 @@ function Welcome() {
             Choose isolation…
           </Button>
         </Step>
-        <Step n={2} title="Add a repository">
+        <Step n={2} title="Add a repository or a folder">
           <div className="flex gap-2">
             <Button variant="primary" onClick={() => addProject.mutate()}>
-              Add repository…
+              Add repository or folder…
             </Button>
             <Button onClick={() => openDialog({ kind: "addRemoteProject" })}>Add remote (SSH)…</Button>
           </div>

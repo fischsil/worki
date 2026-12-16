@@ -10,6 +10,7 @@ import {
   ChevronRight,
   X,
   MessageSquare,
+  Folder,
   FolderGit2,
   FolderOpen,
   GitBranch,
@@ -41,6 +42,7 @@ import {
   projectOfWorktree,
   type PullRequest,
   type Worktree,
+  isGit,
   worktreeLabel,
 } from "../lib/api";
 import { useWorktreeComments } from "../lib/review";
@@ -112,9 +114,9 @@ export function Sidebar() {
               </IconButton>
             )}
             items={[
-              { label: "Add local repository…", icon: <FolderGit2 size={13} />, onSelect: () => addProject.mutate() },
+              { label: "Add local repository or folder…", icon: <FolderGit2 size={13} />, onSelect: () => addProject.mutate() },
               {
-                label: "Add remote repository (SSH)…",
+                label: "Add remote repository or folder (SSH)…",
                 icon: <Server size={13} />,
                 onSelect: () => openDialog({ kind: "addRemoteProject" }),
               },
@@ -363,8 +365,9 @@ function ProjectNode({
   const accounts = useProjectAccounts(project);
   const showPullRequests = useUi((s) => s.showPullRequests);
   const onlyRequestedReviews = useUi((s) => s.onlyRequestedReviews);
-  const { data: prs = [] } = useOpenPullRequests(project.id, onlyRequestedReviews, showPullRequests);
-  const openPrs = showPullRequests ? prs : [];
+  const git = isGit(project);
+  const { data: prs = [] } = useOpenPullRequests(project.id, onlyRequestedReviews, showPullRequests && git);
+  const openPrs = showPullRequests && git ? prs : [];
   const prBranches = new Set(openPrs.map((pr) => pr.branch));
   const unassigned = worktrees.filter((w) => w.isMain || !w.branch || !prBranches.has(w.branch));
   const fetchProject = useFetchProject();
@@ -385,8 +388,12 @@ function ProjectNode({
         <button className="flex min-w-0 flex-1 items-center gap-1" onClick={() => toggle(project.id)}>
           <ChevronRight size={13} className={clsx("shrink-0 text-faint transition-transform", !collapsed && "rotate-90")} />
           {project.remote ? (
-            <Hint title={`Remote repository on ${project.remote.host}`} className="text-muted">
+            <Hint title={`Remote ${git ? "repository" : "folder"} on ${project.remote.host}`} className="text-muted">
               <Server size={14} />
+            </Hint>
+          ) : !git ? (
+            <Hint title={`Folder on this ${platform.host}, without git`} className="text-muted">
+              <Folder size={14} />
             </Hint>
           ) : (
             <Hint title={`Repository on this ${platform.host}`} className="text-muted">
@@ -401,9 +408,11 @@ function ProjectNode({
           </Hint>
         )}
         <div className="flex opacity-0 group-hover:opacity-100 has-[[data-open]]:opacity-100">
-          <IconButton label={kbd("New worktree (⌘⇧N)")} onClick={() => openDialog({ kind: "newWorktree", projectId: project.id })}>
-            <Plus size={14} />
-          </IconButton>
+          {git && (
+            <IconButton label={kbd("New worktree (⌘⇧N)")} onClick={() => openDialog({ kind: "newWorktree", projectId: project.id })}>
+              <Plus size={14} />
+            </IconButton>
+          )}
           <Menu
             trigger={(toggle) => (
               <IconButton label="Project actions" onClick={toggle}>
@@ -420,13 +429,15 @@ function ProjectNode({
           {unassigned.map((wt) => (
             <WorktreeRow key={wt.path} project={project} worktree={wt} />
           ))}
-          <button
-            onClick={() => openDialog({ kind: "newWorktree", projectId: project.id })}
-            className="flex h-7 items-center gap-2 rounded-md pl-7 text-left text-muted hover:bg-hover hover:text-fg"
-          >
-            <Plus size={13} />
-            New worktree
-          </button>
+          {git && (
+            <button
+              onClick={() => openDialog({ kind: "newWorktree", projectId: project.id })}
+              className="flex h-7 items-center gap-2 rounded-md pl-7 text-left text-muted hover:bg-hover hover:text-fg"
+            >
+              <Plus size={13} />
+              New worktree
+            </button>
+          )}
           <PullRequestSection
             id="mine"
             title="My pull requests"
@@ -601,9 +612,10 @@ function WorktreeRow({ project, worktree, openPr }: { project: Project; worktree
   const select = useUi((s) => s.select);
   const openDialog = useUi((s) => s.openDialog);
   const qc = useQueryClient();
-  const { data: status } = useWorktreeStatus(worktree.path, 30_000);
+  const git = isGit(project);
+  const { data: status } = useWorktreeStatus(git ? worktree.path : null, 30_000);
   const { data: sessions = [] } = useSessions();
-  const { data: pr } = usePullRequest(worktree.path, !worktree.isMain && !!worktree.branch);
+  const { data: pr } = usePullRequest(worktree.path, git && !worktree.isMain && !!worktree.branch);
   const comments = useWorktreeComments(worktree.path).length;
   const busy = useWorktreeActivity(worktree.path);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
@@ -656,7 +668,7 @@ function WorktreeRow({ project, worktree, openPr }: { project: Project; worktree
         selected ? "bg-selected" : "hover:bg-hover",
       )}
     >
-      <WorktreeIcon worktree={worktree} pr={pr} />
+      <WorktreeIcon worktree={worktree} pr={pr} git={git} />
       <span className={clsx("min-w-0 flex-1 truncate", worktree.prunable && "text-faint line-through")}>
         {worktreeLabel(worktree)}
       </span>
@@ -681,9 +693,12 @@ function projectActions(
   fetch: () => void,
   fetching: boolean,
 ) {
+  const git = isGit(project);
   return [
-    { label: "New worktree…", icon: <GitBranchPlus size={13} />, detail: kbd("⌘⇧N"), onSelect: () => openDialog({ kind: "newWorktree", projectId: project.id }) },
-    ...(fetching ? [] : [{ label: "Fetch from remote", icon: <RefreshCw size={13} />, onSelect: fetch }]),
+    ...(git
+      ? [{ label: "New worktree…", icon: <GitBranchPlus size={13} />, detail: kbd("⌘⇧N"), onSelect: () => openDialog({ kind: "newWorktree", projectId: project.id }) }]
+      : []),
+    ...(fetching || !git ? [] : [{ label: "Fetch from remote", icon: <RefreshCw size={13} />, onSelect: fetch }]),
     ...(project.remote
       ? []
       : [{ label: platform.revealLabel, icon: <FolderOpen size={13} />, onSelect: () => revealItemInDir(project.repoPath) }]),
@@ -692,7 +707,14 @@ function projectActions(
 }
 
 /** The main checkout's house, the pull request's state, or a plain branch. */
-function WorktreeIcon({ worktree, pr }: { worktree: Worktree; pr: PullRequest | null | undefined }) {
+function WorktreeIcon({ worktree, pr, git }: { worktree: Worktree; pr: PullRequest | null | undefined; git: boolean }) {
+  if (!git) {
+    return (
+      <Hint title="The project folder itself" className="text-faint">
+        <Folder size={13} />
+      </Hint>
+    );
+  }
   if (worktree.isMain) {
     return (
       <Hint title="Main checkout: the repository folder itself" className="text-faint">
