@@ -566,13 +566,15 @@ impl Backend for Ssh {
         if error.is_some() {
             return checks;
         }
-        let git = self.has("git");
-        checks.push(Check::new(
-            "git",
-            git,
-            format!("git is installed on {}", self.name()),
-            format!("git is not installed on {}", self.name()),
-        ));
+        let git = !ws.is_some_and(Workspace::is_folder) && self.has("git");
+        if !ws.is_some_and(Workspace::is_folder) {
+            checks.push(Check::new(
+                "git",
+                git,
+                format!("git is installed on {}", self.name()),
+                format!("git is not installed on {}", self.name()),
+            ));
+        }
         if self.keep_alive {
             let tmux = self.has("tmux");
             checks.push(
@@ -590,22 +592,37 @@ impl Backend for Ssh {
                 .fix_if_failed(Fix::Provision),
             );
         }
-        if let Some(ws) = ws {
-            let repo = ws.repo.to_string_lossy();
-            let found = git
-                && self
-                    .sh(
-                        "git -C \"$1\" rev-parse --git-dir >/dev/null 2>&1",
-                        &[&repo],
-                        None,
-                    )
+        match ws {
+            Some(ws) if ws.is_folder() => {
+                let path = ws.repo.to_string_lossy();
+                let found = self
+                    .sh("test -d \"$1\"", &[&path], None)
                     .is_ok_and(|o| o.status.success());
-            checks.push(Check::new(
-                "repo",
-                found,
-                format!("The repository exists at {repo}"),
-                format!("There is no repository at {repo}"),
-            ));
+                checks.push(Check::new(
+                    "repo",
+                    found,
+                    format!("The folder exists at {path}"),
+                    format!("There is no folder at {path}"),
+                ));
+            }
+            Some(ws) => {
+                let repo = ws.repo.to_string_lossy();
+                let found = git
+                    && self
+                        .sh(
+                            "git -C \"$1\" rev-parse --git-dir >/dev/null 2>&1",
+                            &[&repo],
+                            None,
+                        )
+                        .is_ok_and(|o| o.status.success());
+                checks.push(Check::new(
+                    "repo",
+                    found,
+                    format!("The repository exists at {repo}"),
+                    format!("There is no repository at {repo}"),
+                ));
+            }
+            None => {}
         }
         checks
     }

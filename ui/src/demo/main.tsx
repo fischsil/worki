@@ -79,15 +79,17 @@ const projects = [
   project("acme-web", "/Users/dev/src/acme-web"),
   project("payments-api", "/Users/dev/src/payments-api"),
   project("infra", "/Users/dev/src/infra"),
+  project("research-notes", "/Users/dev/Documents/research-notes", "folder"),
 ];
 
-function project(name: string, repoPath: string) {
+function project(name: string, repoPath: string, kind: "git" | "folder" = "git") {
   return {
     id: name,
     name,
     repoPath,
-    worktreeRoot: `${ROOT}/${name}`,
-    defaultBase: "main",
+    kind,
+    worktreeRoot: kind === "git" ? `${ROOT}/${name}` : repoPath,
+    defaultBase: kind === "git" ? "main" : "",
     isolation: { kind: "inherit" },
     setupScript: null,
     remote: null,
@@ -96,7 +98,7 @@ function project(name: string, repoPath: string) {
 
 const wt = (p: string, branch: string | null, isMain = false) => ({
   path: isMain ? projects.find((x) => x.id === p)!.repoPath : `${ROOT}/${p}/${branch!.replace(/\//g, "-")}`,
-  branch: branch ?? "main",
+  branch: (branch ?? "main") as string | null,
   base: null as string | null,
   head: "abc1234",
   isMain,
@@ -110,6 +112,7 @@ const worktrees: Record<string, ReturnType<typeof wt>[]> = {
   "acme-web": [wt("acme-web", null, true), wt("acme-web", "feat/checkout-redesign"), wt("acme-web", "fix/login-race"), wt("acme-web", "chore/react-19")],
   "payments-api": [wt("payments-api", null, true), wt("payments-api", "feat/refund-webhooks")],
   infra: [wt("infra", null, true), wt("infra", "feat/staging-cluster")],
+  "research-notes": [{ ...wt("research-notes", null, true), branch: null, head: "" }],
 };
 
 const checkout = worktrees["acme-web"][1].path;

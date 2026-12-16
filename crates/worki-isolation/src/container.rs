@@ -471,7 +471,7 @@ impl Container {
     /// engines won't start an environment whose mounted folder is gone.
     fn ensure_running(&self, listed: &Listed, ws: Option<&Workspace>) -> Result<()> {
         if let Some((ws, worktree)) = ws.and_then(|ws| Some((ws, ws.worktree.as_deref()?))) {
-            mounts(&ws.repo, worktree, admin_dir(worktree).as_deref());
+            workspace_mounts(ws, worktree);
         }
         if !listed.running {
             self.start(&listed.name)?;
@@ -1051,6 +1051,18 @@ fn parse_resources_mark(mark: &str) -> Resources {
         }
     }
     resources
+}
+
+/// A plain folder has no git data to protect: it is mounted writable as it is, and nothing is
+/// created in it.
+fn workspace_mounts(ws: &Workspace, worktree: &Path) -> Vec<Mount> {
+    if ws.is_folder() {
+        return vec![Mount {
+            path: worktree.to_path_buf(),
+            read_only: false,
+        }];
+    }
+    mounts(&ws.repo, worktree, admin_dir(worktree).as_deref())
 }
 
 /// The worktree writable, and of the repository's `.git` only what committing and fetching
@@ -1699,7 +1711,7 @@ impl Backend for Container {
                 self.image
             );
         }
-        let mounts = mounts(&ws.repo, worktree, admin_dir(worktree).as_deref());
+        let mounts = workspace_mounts(ws, worktree);
         self.create(&name, worktree, &mounts, ws)
     }
 
@@ -2177,6 +2189,7 @@ impl Backend for Container {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::ProjectKind;
 
     #[test]
     fn host_sign_in_keeps_the_login_in_its_folder() {
@@ -2218,6 +2231,7 @@ mod tests {
     fn environments_are_replaced_when_what_they_were_made_with_changes() {
         let ws = Workspace {
             repo: "/r".into(),
+            kind: ProjectKind::Git,
             worktree_root: "/w".into(),
             worktree: Some("/w/a".into()),
             agent_dirs: [
@@ -2444,6 +2458,7 @@ mod tests {
 
         let ws = Workspace {
             repo: r"C:\r".into(),
+            kind: ProjectKind::Git,
             worktree_root: r"C:\w".into(),
             worktree: Some(host.into()),
             agent_dirs: [("claude".to_owned(), r"C:\worki\claude".into())].into(),
@@ -2455,6 +2470,29 @@ mod tests {
         assert_eq!(
             MadeWith::of(&ws).agent_dirs["claude"],
             PathBuf::from("/c/worki/claude")
+        );
+    }
+
+    #[test]
+    fn a_plain_folder_is_mounted_as_it_is() {
+        let folder = PathBuf::from("/notes");
+        let ws = Workspace {
+            repo: folder.clone(),
+            kind: ProjectKind::Folder,
+            worktree_root: folder.clone(),
+            worktree: Some(folder.clone()),
+            agent_dirs: Default::default(),
+            logins: Default::default(),
+            shared_folder: None,
+            resources: Default::default(),
+            outdated: Outdated::Keep,
+        };
+        assert_eq!(
+            workspace_mounts(&ws, &folder),
+            [Mount {
+                path: folder.clone(),
+                read_only: false
+            }]
         );
     }
 

@@ -9,20 +9,41 @@ use crate::model::{
 use crate::prompt::Part;
 use crate::{Error, Result};
 
-/// Resolves any path inside a repository or one of its worktrees to the main checkout.
-pub async fn main_checkout(host: &Host, path: &Path) -> Result<PathBuf> {
-    let common = host
-        .git(
+/// Resolves any path inside a repository or one of its worktrees to the main checkout, or
+/// `None` when git reports that `path` is in no repository, or the host has no git to ask. Other
+/// failures (no such folder, dubious ownership) are errors, so a repository never passes for a
+/// folder.
+pub async fn main_checkout(host: &Host, path: &Path) -> Result<Option<PathBuf>> {
+    let (args, out) = match host
+        .git_output(
             path,
             ["rev-parse", "--path-format=absolute", "--git-common-dir"],
         )
         .await
-        .map_err(|_| Error::NotARepo(path.into()))?;
-    let common = PathBuf::from(common.trim());
+    {
+        Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        result => result?,
+    };
+    if !out.status.success() {
+        let err = Error::git(args.join(" "), &out);
+        return match &err {
+            _ if git_missing(&out) => Ok(None),
+            Error::Git { stderr, .. } if stderr.contains("not a git repository") => Ok(None),
+            _ => Err(err),
+        };
+    }
+    let common = PathBuf::from(String::from_utf8_lossy(&out.stdout).trim());
     match (common.file_name(), common.parent()) {
-        (Some(name), Some(parent)) if name == ".git" => Ok(parent.into()),
+        (Some(name), Some(parent)) if name == ".git" => Ok(Some(parent.into())),
         _ => Err(Error::NotARepo(path.into())),
     }
+}
+
+/// The shell couldn't find git (127), or macOS has only the stub that asks to install it.
+fn git_missing(out: &std::process::Output) -> bool {
+    out.status.code() == Some(127)
+        || String::from_utf8_lossy(&out.stderr)
+            .contains("xcrun: error: invalid active developer path")
 }
 
 pub async fn list_worktrees(host: &Host, repo: &Path) -> Result<Vec<Worktree>> {

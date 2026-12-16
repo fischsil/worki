@@ -68,6 +68,34 @@ pub enum Isolation {
     },
 }
 
+/// What a project's folder is: a git repository with worktrees, or a plain folder that is its own
+/// only workspace and has no git data to protect.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Default)]
+#[serde(rename_all = "camelCase")]
+pub enum ProjectKind {
+    #[default]
+    Git,
+    Folder,
+}
+
+impl ProjectKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Git => "git",
+            Self::Folder => "folder",
+        }
+    }
+
+    /// Anything but `git` is a folder, so a kind this version doesn't know never gets git run in it.
+    pub fn parse(text: &str) -> Self {
+        if text == "git" {
+            Self::Git
+        } else {
+            Self::Folder
+        }
+    }
+}
+
 /// Per-project choice: follow the global default or pick a mechanism.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, Default)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -586,6 +614,7 @@ pub const PROJECT_FOLDER: &str = "/worki/project";
 #[derive(Debug, Clone)]
 pub struct Workspace {
     pub repo: PathBuf,
+    pub kind: ProjectKind,
     pub worktree_root: PathBuf,
     pub worktree: Option<PathBuf>,
     /// Folders of agents in [`BUILT_IN_AGENTS`], by executable: the project's or the worktree's
@@ -601,6 +630,12 @@ pub struct Workspace {
     /// What to do with an existing environment made with other Claude Code folders, project
     /// folder or resources than `ws` asks for.
     pub outdated: Outdated,
+}
+
+impl Workspace {
+    pub fn is_folder(&self) -> bool {
+        self.kind == ProjectKind::Folder
+    }
 }
 
 /// CPUs and memory a container or sandbox gets when it's created.

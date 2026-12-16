@@ -43,6 +43,18 @@ pub struct ClaudeHome {
     pub login_dir: Option<PathBuf>,
 }
 
+/// Prints the folder and the home folder, resolved, then exits 3 when the folder or one above it
+/// has a `.git`: in one round trip, and without git, which the host may not have.
+const PLAIN_FOLDER_SCRIPT: &str = r#"cd "$1" || exit 4
+d=$(pwd -P)
+printf '%s\n' "$d"
+(cd "$HOME" && pwd -P)
+while :; do
+  [ -e "$d/.git" ] && exit 3
+  [ "$d" = / ] && exit 0
+  d=$(dirname "$d")
+done"#;
+
 pub struct ProjectService {
     store: Store,
 }
@@ -107,7 +119,10 @@ impl ProjectService {
         path: &Path,
     ) -> Result<Project> {
         let path = host.expand_tilde(path).await?;
-        let repo = git::main_checkout(&host, &path).await?;
+        let (repo, kind) = match git::main_checkout(&host, &path).await? {
+            Some(repo) => (repo, ProjectKind::Git),
+            None => (self.plain_folder(&host, &path).await?, ProjectKind::Folder),
+        };
         if self
             .store
             .find_by_repo(
@@ -122,28 +137,35 @@ impl ProjectService {
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_else(|| "project".into());
-        let config_base = RepoConfig::load(&host, &repo)
-            .await
-            .ok()
-            .flatten()
-            .and_then(|c| c.worktree.base);
-        let default_base = match config_base {
-            Some(base) => base,
-            None => git::default_base(&host, &repo).await,
-        };
-        let worktree_root = match &host {
-            Host::Local => paths::default_worktree_root(&name),
-            Host::Ssh(_) => host
-                .home()
-                .await?
-                .join("worki/worktrees")
-                .join(paths::slug(&name)),
+        let (default_base, worktree_root) = match kind {
+            ProjectKind::Folder => (String::new(), repo.clone()),
+            ProjectKind::Git => {
+                let config_base = RepoConfig::load(&host, &repo)
+                    .await
+                    .ok()
+                    .flatten()
+                    .and_then(|c| c.worktree.base);
+                let default_base = match config_base {
+                    Some(base) => base,
+                    None => git::default_base(&host, &repo).await,
+                };
+                let worktree_root = match &host {
+                    Host::Local => paths::default_worktree_root(&name),
+                    Host::Ssh(_) => host
+                        .home()
+                        .await?
+                        .join("worki/worktrees")
+                        .join(paths::slug(&name)),
+                };
+                (default_base, worktree_root)
+            }
         };
         let project = Project {
             id: uuid::Uuid::new_v4().to_string(),
             worktree_root,
             name,
             repo_path: repo,
+            kind,
             default_base,
             isolation: ProjectIsolation::Inherit,
             setup_script: None,
@@ -158,14 +180,17 @@ impl ProjectService {
         if let Some(name) = patch.name.filter(|n| !n.trim().is_empty()) {
             p.name = name.trim().into();
         }
-        if let Some(root) = patch.worktree_root {
+        if let Some(root) = patch.worktree_root.filter(|_| !p.is_folder()) {
             p.worktree_root = if p.remote.is_some() {
                 root
             } else {
                 paths::expand_tilde(&root)
             };
         }
-        if let Some(base) = patch.default_base.filter(|b| !b.trim().is_empty()) {
+        if let Some(base) = patch
+            .default_base
+            .filter(|b| !b.trim().is_empty() && !p.is_folder())
+        {
             p.default_base = base.trim().into();
         }
         if let Some(isolation) = patch.isolation {
@@ -1343,12 +1368,56 @@ impl ProjectService {
     /// The host a worktree or repository path belongs to, from the projects that contain it.
     pub fn host_for_path(&self, path: &Path) -> Result<Host> {
         Ok(self
+            .project_for_path(path)?
+            .map_or(Host::Local, |p| Host::of(&p)))
+    }
+
+    /// The project `path` belongs to: the one with the deepest folder holding it, a remote one
+    /// when a local and a remote project share a path.
+    fn project_for_path(&self, path: &Path) -> Result<Option<Project>> {
+        Ok(self
             .list_projects()?
-            .iter()
-            .filter(|p| p.remote.is_some())
-            .find(|p| p.contains(path))
-            .map(Host::of)
-            .unwrap_or(Host::Local))
+            .into_iter()
+            .filter(|p| p.contains(path))
+            .max_by_key(|p| (p.repo_path.components().count(), p.remote.is_some())))
+    }
+
+    /// `path` resolved, when it can be a plain-folder project: in no repository, even one git
+    /// rejects or a host without git can't see, and not the home folder or a folder holding it,
+    /// which every isolation would then open up.
+    async fn plain_folder(&self, host: &Host, path: &Path) -> Result<PathBuf> {
+        let out = host
+            .sh(PLAIN_FOLDER_SCRIPT, &[&path.to_string_lossy()])
+            .await?;
+        let text = String::from_utf8_lossy(&out.stdout);
+        let mut lines = text.lines().map(PathBuf::from);
+        let (folder, home) = (lines.next(), lines.next());
+        match (out.status.code(), folder, home) {
+            (Some(0), Some(folder), Some(home)) if home.starts_with(&folder) => {
+                Err(Error::HoldsHome(folder))
+            }
+            (Some(0), Some(folder), Some(_)) => Ok(folder),
+            (Some(3), Some(folder), _) => Err(Error::NotARepo(folder)),
+            _ => Err(Error::NotAFolder(path.into())),
+        }
+    }
+
+    /// The host to run git on for `path`. Plain-folder projects never run git: an agent there
+    /// may have written a `.git` with hooks or `core.fsmonitor` that git would run as the user.
+    fn git_host(&self, path: &Path) -> Result<Host> {
+        match self.project_for_path(path)? {
+            Some(p) if p.is_folder() => Err(Error::NotGit(p.repo_path)),
+            Some(p) => Ok(Host::of(&p)),
+            None => Ok(Host::Local),
+        }
+    }
+
+    fn git_project(&self, id: &str) -> Result<Project> {
+        let p = self.store.get_project(id)?;
+        if p.is_folder() {
+            return Err(Error::NotGit(p.repo_path));
+        }
+        Ok(p)
     }
 
     /// Where [`Self::create_worktree`] puts a new worktree named `name`.
@@ -1359,6 +1428,7 @@ impl ProjectService {
     pub fn workspace(project: &Project, worktree: Option<&Path>) -> Workspace {
         Workspace {
             repo: project.repo_path.clone(),
+            kind: project.kind,
             worktree_root: project.worktree_root.clone(),
             worktree: worktree.map(Path::to_path_buf),
             agent_dirs: Default::default(),
@@ -1505,6 +1575,17 @@ impl ProjectService {
 
     pub async fn list_worktrees(&self, id: &str) -> Result<Vec<Worktree>> {
         let p = self.store.get_project(id)?;
+        if p.is_folder() {
+            return Ok(vec![Worktree {
+                path: p.repo_path,
+                branch: None,
+                base: None,
+                head: String::new(),
+                is_main: true,
+                locked: false,
+                prunable: false,
+            }]);
+        }
         git::list_worktrees(&Host::of(&p), &p.repo_path).await
     }
 
@@ -1514,16 +1595,19 @@ impl ProjectService {
         only_requested: bool,
     ) -> Result<Vec<OpenPullRequest>> {
         let p = self.store.get_project(id)?;
+        if p.is_folder() {
+            return Ok(Vec::new());
+        }
         github::open_pull_requests(&Host::of(&p), &p.repo_path, only_requested).await
     }
 
     pub async fn list_branches(&self, id: &str) -> Result<Vec<String>> {
-        let p = self.store.get_project(id)?;
+        let p = self.git_project(id)?;
         git::list_branches(&Host::of(&p), &p.repo_path).await
     }
 
     pub async fn worktree_status(&self, path: &Path) -> Result<WorktreeStatus> {
-        git::status(&self.host_for_path(path)?, path).await
+        git::status(&self.git_host(path)?, path).await
     }
 
     pub async fn file_diff(
@@ -1532,24 +1616,24 @@ impl ProjectService {
         file: &str,
         base: Option<&str>,
     ) -> Result<String> {
-        git::file_diff(&self.host_for_path(worktree)?, worktree, file, base).await
+        git::file_diff(&self.git_host(worktree)?, worktree, file, base).await
     }
 
     pub async fn commit(&self, worktree: &Path, files: &[String], message: &str) -> Result<String> {
-        git::commit(&self.host_for_path(worktree)?, worktree, files, message).await
+        git::commit(&self.git_host(worktree)?, worktree, files, message).await
     }
 
     pub async fn branch_log(&self, worktree: &Path, base: Option<&str>) -> Result<Vec<CommitInfo>> {
-        git::branch_log(&self.host_for_path(worktree)?, worktree, base).await
+        git::branch_log(&self.git_host(worktree)?, worktree, base).await
     }
 
     pub async fn compare_base(&self, worktree: &Path, base: &str) -> Result<String> {
-        Ok(git::compare_base(&self.host_for_path(worktree)?, worktree, base).await)
+        Ok(git::compare_base(&self.git_host(worktree)?, worktree, base).await)
     }
 
     /// Changes what a worktree's branch is compared with, rebased onto and merged into.
     pub async fn retarget_branch(&self, worktree: &Path, branch: &str, base: &str) -> Result<()> {
-        let host = self.host_for_path(worktree)?;
+        let host = self.git_host(worktree)?;
         if !git::ref_exists(&host, worktree, base).await {
             return Err(Error::UnknownRef(base.into()));
         }
@@ -1557,17 +1641,17 @@ impl ProjectService {
     }
 
     pub async fn fetch(&self, worktree: &Path) -> Result<()> {
-        git::fetch(&self.host_for_path(worktree)?, worktree).await
+        git::fetch(&self.git_host(worktree)?, worktree).await
     }
 
     pub async fn update_from_base(&self, worktree: &Path, base: &str) -> Result<BaseUpdate> {
-        let host = self.host_for_path(worktree)?;
+        let host = self.git_host(worktree)?;
         let base = git::compare_base(&host, worktree, base).await;
         git::update_from_base(&host, worktree, &base).await
     }
 
     pub async fn pull_request(&self, worktree: &Path) -> Result<Option<PullRequest>> {
-        github::pull_request(&self.host_for_path(worktree)?, worktree).await
+        github::pull_request(&self.git_host(worktree)?, worktree).await
     }
 
     pub async fn set_pull_request_base(
@@ -1576,7 +1660,7 @@ impl ProjectService {
         number: u64,
         base: &str,
     ) -> Result<()> {
-        github::set_pull_request_base(&self.host_for_path(worktree)?, worktree, number, base).await
+        github::set_pull_request_base(&self.git_host(worktree)?, worktree, number, base).await
     }
 
     pub async fn create_pull_request(
@@ -1587,24 +1671,24 @@ impl ProjectService {
         body: &str,
         draft: bool,
     ) -> Result<PullRequest> {
-        let host = self.host_for_path(worktree)?;
+        let host = self.git_host(worktree)?;
         github::create_pull_request(&host, worktree, base, title, body, draft).await
     }
 
     pub async fn push(&self, worktree: &Path) -> Result<()> {
-        github::push(&self.host_for_path(worktree)?, worktree).await
+        github::push(&self.git_host(worktree)?, worktree).await
     }
 
     pub async fn pr_review_comments(&self, worktree: &Path, number: u64) -> Result<Vec<PrComment>> {
-        github::review_comments(&self.host_for_path(worktree)?, worktree, number).await
+        github::review_comments(&self.git_host(worktree)?, worktree, number).await
     }
 
     pub async fn github_image(&self, worktree: &Path, url: &str) -> Result<String> {
-        github::attachment_image(&self.host_for_path(worktree)?, worktree, url).await
+        github::attachment_image(&self.git_host(worktree)?, worktree, url).await
     }
 
     pub async fn pr_failed_checks(&self, worktree: &Path, number: u64) -> Result<Vec<FailedCheck>> {
-        github::failed_checks(&self.host_for_path(worktree)?, worktree, number).await
+        github::failed_checks(&self.git_host(worktree)?, worktree, number).await
     }
 
     /// Has an agent write the pull request's title and description following `instructions`.
@@ -1615,7 +1699,7 @@ impl ProjectService {
         instructions: &str,
         writer: &Writer,
     ) -> Result<PrDraft> {
-        let context = git::pr_context(&self.host_for_path(worktree)?, worktree, base).await?;
+        let context = git::pr_context(&self.git_host(worktree)?, worktree, base).await?;
         let (name, answer) = self
             .write_once(
                 worktree,
@@ -1637,7 +1721,7 @@ impl ProjectService {
         instructions: &str,
         writer: &Writer,
     ) -> Result<Vec<CommitDraft>> {
-        let context = git::commit_context(&self.host_for_path(worktree)?, worktree, files).await?;
+        let context = git::commit_context(&self.git_host(worktree)?, worktree, files).await?;
         let (name, answer) = self
             .write_once(
                 worktree,
@@ -1738,7 +1822,7 @@ impl ProjectService {
     }
 
     pub async fn branch_changes(&self, worktree: &Path, base: &str) -> Result<BranchChanges> {
-        git::branch_changes(&self.host_for_path(worktree)?, worktree, base).await
+        git::branch_changes(&self.git_host(worktree)?, worktree, base).await
     }
 
     pub async fn create_worktree(
@@ -1747,7 +1831,7 @@ impl ProjectService {
         req: CreateWorktree,
         log: impl Fn(LogLine) + Send + Sync + Clone + 'static,
     ) -> Result<CreatedWorktree> {
-        let project = self.store.get_project(id)?;
+        let project = self.git_project(id)?;
         let host = &Host::of(&project);
         let repo = &project.repo_path;
         let branch = &paths::branch_name(&req.name);
@@ -1791,7 +1875,7 @@ impl ProjectService {
         req: CreatePrWorktree,
         log: impl Fn(LogLine) + Send + Sync + Clone + 'static,
     ) -> Result<CreatedWorktree> {
-        let project = self.store.get_project(id)?;
+        let project = self.git_project(id)?;
         let host = &Host::of(&project);
         let repo = &project.repo_path;
         let path = Self::new_worktree_path(&project, &req.branch);
@@ -1891,7 +1975,7 @@ impl ProjectService {
     }
 
     pub async fn remove_worktree(&self, id: &str, req: RemoveWorktree) -> Result<()> {
-        let project = self.store.get_project(id)?;
+        let project = self.git_project(id)?;
         let host = &Host::of(&project);
         let repo = &project.repo_path;
         let wt = find_worktree(host, repo, &req.path).await?;

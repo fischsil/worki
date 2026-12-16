@@ -10,6 +10,7 @@ import {
   errorMessage,
   type Isolation,
   isContainer,
+  isGit,
   isolationLabel,
   type Project,
   type ProjectIsolation,
@@ -184,7 +185,7 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
               <Field label="Name">
                 <Input value={name} onChange={(e) => setName(e.target.value)} />
               </Field>
-              <Field label={remote ? "Repository on the host" : "Repository"}>
+              <Field label={`${isGit(project) ? "Repository" : "Folder"}${remote ? " on the host" : ""}`}>
                 <Input value={project.repoPath} readOnly className="text-muted" />
               </Field>
               {project.remote && (
@@ -198,27 +199,31 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
                   }}
                 />
               )}
-              <Field label="Worktree folder" hint="New worktrees are created in <folder>/<branch>.">
-                <Input value={worktreeRoot} onChange={(e) => setWorktreeRoot(e.target.value)} />
-              </Field>
-              <Field
-                label="Setup script"
-                note={
-                  scripts?.repoFile &&
-                  (setupScript.trim()
-                    ? "Overrides the script in .worki.toml."
-                    : "Empty — the script from .worki.toml is used.")
-                }
-                hint="Runs with zsh, where the worktree's agents run. $WORKI_ROOT_PATH, $WORKI_WORKTREE_PATH and $WORKI_BRANCH are set, and $WORKI_PROJECT_DIR when the project folder is on."
-              >
-                <Textarea
-                  rows={8}
-                  className="font-mono text-[12px]"
-                  value={setupScript}
-                  onChange={(e) => setSetupScript(e.target.value)}
-                  placeholder={scripts?.repoFile ?? 'cp "$WORKI_ROOT_PATH/.env" .env\npnpm install'}
-                />
-              </Field>
+              {isGit(project) && (
+                <>
+                  <Field label="Worktree folder" hint="New worktrees are created in <folder>/<branch>.">
+                    <Input value={worktreeRoot} onChange={(e) => setWorktreeRoot(e.target.value)} />
+                  </Field>
+                  <Field
+                    label="Setup script"
+                    note={
+                      scripts?.repoFile &&
+                      (setupScript.trim()
+                        ? "Overrides the script in .worki.toml."
+                        : "Empty — the script from .worki.toml is used.")
+                    }
+                    hint="Runs with zsh, where the worktree's agents run. $WORKI_ROOT_PATH, $WORKI_WORKTREE_PATH and $WORKI_BRANCH are set, and $WORKI_PROJECT_DIR when the project folder is on."
+                  >
+                    <Textarea
+                      rows={8}
+                      className="font-mono text-[12px]"
+                      value={setupScript}
+                      onChange={(e) => setSetupScript(e.target.value)}
+                      placeholder={scripts?.repoFile ?? 'cp "$WORKI_ROOT_PATH/.env" .env\npnpm install'}
+                    />
+                  </Field>
+                </>
+              )}
               {environment && (
                 <DelegationField
                   projectId={project.id}
@@ -232,7 +237,7 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
             <>
               {!remote && (
                 <IsolationPicker
-                  label="Isolation for new worktrees"
+                  label={isGit(project) ? "Isolation for new worktrees" : "Isolation"}
                   value={isolation}
                   onChange={setIsolation}
                   allowInherit

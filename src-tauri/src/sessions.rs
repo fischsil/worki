@@ -712,7 +712,7 @@ pub async fn restore_agent_sessions(
                 continue;
             }
         };
-        let main = worki_isolation::same_dir(&s.worktree_path, &project.repo_path);
+        let main = project.is_main_checkout(&s.worktree_path);
         let agent = profiles
             .iter()
             .find(|p| p.id == s.profile_id)
@@ -720,8 +720,7 @@ pub async fn restore_agent_sessions(
         let place = if main {
             format!("{} (main checkout)", project.name)
         } else {
-            let folder = s.worktree_path.file_name().unwrap_or_default();
-            format!("{}/{}", project.name, folder.to_string_lossy())
+            session_name(&project, &s.worktree_path)
         };
         let user_isolation = matches!(
             state

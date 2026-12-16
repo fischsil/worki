@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
-pub use worki_isolation::{Isolation, ProjectIsolation};
+pub use worki_isolation::{Isolation, ProjectIsolation, ProjectKind};
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -10,6 +10,8 @@ pub struct Project {
     pub id: String,
     pub name: String,
     pub repo_path: PathBuf,
+    #[serde(default)]
+    pub kind: ProjectKind,
     pub worktree_root: PathBuf,
     pub default_base: String,
     pub isolation: ProjectIsolation,
@@ -20,6 +22,16 @@ pub struct Project {
 }
 
 impl Project {
+    pub fn is_folder(&self) -> bool {
+        self.kind == ProjectKind::Folder
+    }
+
+    /// Whether `path` is the repository folder itself, which some isolations refuse. A plain
+    /// folder has no main checkout: the folder is its only workspace.
+    pub fn is_main_checkout(&self, path: &Path) -> bool {
+        !self.is_folder() && worki_isolation::same_dir(path, &self.repo_path)
+    }
+
     /// Whether `path` is in the main checkout or under the worktree folder.
     pub fn contains(&self, path: &Path) -> bool {
         path.starts_with(&self.repo_path) || path.starts_with(&self.worktree_root)

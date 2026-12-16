@@ -16,7 +16,10 @@ settings simple to evolve.
   (`agents`, `isolation`, `openers`, `sshHosts`, `agentSessions`, `worktreeIsolation`,
   `snapshots`, `keepAwake`, `snapshotCleanup`, `projectEnvironments`, …).
 - **Migrations**: append-only `MIGRATIONS` array applied by `PRAGMA user_version`.
-- **Worktrees are discovered**, not stored: `git worktree list --porcelain`. Extra facts live in
+- `projects.kind` (`git` or `folder`, [0019](0019-plain-folder-projects.md)) is stored, since
+  worki must not run git in a folder to find out.
+- **Worktrees are discovered**, not stored: `git worktree list --porcelain`; a plain folder is
+  its own only workspace. Extra facts live in
   git or the filesystem — base in `branch.<b>.workibase`, creation time from the admin dir's
   `commondir` mtime. Order: main checkout, then newest first.
 - **Paths**: data dir `~/Library/Application Support/worki`; per project `projects/<slug>/`

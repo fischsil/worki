@@ -32,5 +32,6 @@ apply. The same code must work locally and on an SSH host.
 ## Don't break
 
 - Never run git outside `Host`.
+- Never run git in a plain-folder project ([0019](0019-plain-folder-projects.md)).
 - Pushes keep `--force-with-lease --force-if-includes`.
 - A failed rebase leaves the worktree as it was.

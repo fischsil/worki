@@ -3,7 +3,7 @@ use std::sync::Mutex;
 
 use rusqlite::{params, Connection, OptionalExtension, Row};
 
-use crate::model::Project;
+use crate::model::{Project, ProjectKind};
 use crate::{Error, Result};
 
 const MIGRATIONS: &[&str] = &[
@@ -42,10 +42,13 @@ const MIGRATIONS: &[&str] = &[
     DROP TABLE projects;
     ALTER TABLE projects_v2 RENAME TO projects;
 "#,
+    r#"
+    ALTER TABLE projects ADD COLUMN kind TEXT NOT NULL DEFAULT 'git';
+"#,
 ];
 
 const SELECT_PROJECT: &str =
-    "SELECT id, name, repo_path, worktree_root, default_base, run_as, setup_script, remote FROM projects";
+    "SELECT id, name, repo_path, worktree_root, default_base, run_as, setup_script, remote, kind FROM projects";
 
 pub struct Store {
     conn: Mutex<Connection>,
@@ -112,8 +115,8 @@ impl Store {
 
     pub fn insert_project(&self, p: &Project) -> Result<()> {
         self.conn().execute(
-            "INSERT INTO projects (id, name, repo_path, worktree_root, default_base, run_as, setup_script, remote, position)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, (SELECT COALESCE(MAX(position), -1) + 1 FROM projects))",
+            "INSERT INTO projects (id, name, repo_path, worktree_root, default_base, run_as, setup_script, remote, kind, position)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, (SELECT COALESCE(MAX(position), -1) + 1 FROM projects))",
             params![
                 p.id,
                 p.name,
@@ -123,6 +126,7 @@ impl Store {
                 serde_json::to_string(&p.isolation)?,
                 p.setup_script,
                 p.remote.as_ref().map(serde_json::to_string).transpose()?,
+                p.kind.as_str(),
             ],
         )?;
         Ok(())
@@ -207,6 +211,7 @@ fn row_to_project(r: &Row) -> rusqlite::Result<Project> {
         isolation,
         setup_script: r.get(6)?,
         remote: json_column(r, 7)?,
+        kind: ProjectKind::parse(&r.get::<_, String>(8)?),
     })
 }
 
@@ -227,6 +232,7 @@ mod tests {
             },
             setup_script: Some("echo hi".into()),
             remote: None,
+            kind: ProjectKind::Git,
         }
     }
 
@@ -244,6 +250,12 @@ mod tests {
             host_id: None,
         });
         store.insert_project(&remote).unwrap();
+        let mut folder = project("d", "/r/d");
+        folder.kind = ProjectKind::Folder;
+        store.insert_project(&folder).unwrap();
+        assert_eq!(store.get_project("d").unwrap().kind, ProjectKind::Folder);
+        assert_eq!(store.get_project("a").unwrap().kind, ProjectKind::Git);
+        store.delete_project("d").unwrap();
         assert_eq!(
             store
                 .find_by_repo(Path::new("/r/a"), Some("devbox"))

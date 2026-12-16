@@ -1,9 +1,9 @@
 import clsx from "clsx";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { ArrowUp, GitBranch, GitCompareArrows, MoreHorizontal, PanelBottom, Send, X } from "lucide-react";
+import { ArrowUp, Folder, GitBranch, GitCompareArrows, MoreHorizontal, PanelBottom, Send, X } from "lucide-react";
 
 import { kbd, modKey } from "../lib/platform";
-import { branchName, type ChangedFile, errorMessage, type Project, remoteDefaultBase, type Worktree, worktreeLabel } from "../lib/api";
+import { branchName, type ChangedFile, errorMessage, isGit, type Project, remoteDefaultBase, type Worktree, worktreeLabel } from "../lib/api";
 import { useBranchChanges, useCompareBase, useSessions, useWorktreeStatus } from "../lib/queries";
 import { type ReviewComment, reviewPrompt, reviewTarget, sendReview, useReview, useWorktreeComments } from "../lib/review";
 import { useUi } from "../lib/store";
@@ -20,11 +20,12 @@ import { worktreeActions } from "./worktreeActions";
 
 export function WorktreeView({ project, worktree }: { project: Project; worktree: Worktree }) {
   const openDialog = useUi((s) => s.openDialog);
-  const showChanges = useUi((s) => s.showChanges);
+  const git = isGit(project);
+  const showChanges = useUi((s) => s.showChanges) && git;
   const toggleChanges = useUi((s) => s.toggleChanges);
   const showTerminal = useUi((s) => s.showTerminal);
   const toggleTerminal = useUi((s) => s.toggleTerminal);
-  const { data: status, error } = useWorktreeStatus(worktree.path, 5_000);
+  const { data: status, error } = useWorktreeStatus(git ? worktree.path : null, 5_000);
   const [diffFile, setDiffFile] = useState<string | null>(null);
   const [focus, setFocus] = useState<{ id: string } | null>(null);
   const [diffExpanded, setDiffExpanded] = useState(false);
@@ -56,7 +57,7 @@ export function WorktreeView({ project, worktree }: { project: Project; worktree
   const comments = useWorktreeComments(worktree.path);
   const scope = useUi((s) => s.changesScope);
   const setScope = useUi((s) => s.setChangesScope);
-  const base = useCompareBase(worktree.path, worktree.base ?? remoteDefaultBase(project));
+  const base = useCompareBase(worktree.path, git ? (worktree.base ?? remoteDefaultBase(project)) : null);
   const hasBranchTab = !!base;
   const onBase = !!worktree.branch && !!base && branchName(base) === worktree.branch;
   const tab = scope === "branch" && hasBranchTab ? "branch" : "uncommitted";
@@ -68,9 +69,15 @@ export function WorktreeView({ project, worktree }: { project: Project; worktree
   return (
     <div className="worktree-view flex h-full flex-col">
       <header data-tauri-drag-region className="worktree-header flex h-13 shrink-0 items-center gap-3.5 border-b border-line bg-bar px-5">
-        <Hint title={worktree.branch ? `Branch ${worktree.branch}` : "Detached HEAD: no branch checked out"} className="text-muted">
-          <GitBranch size={15} />
-        </Hint>
+        {git ? (
+          <Hint title={worktree.branch ? `Branch ${worktree.branch}` : "Detached HEAD: no branch checked out"} className="text-muted">
+            <GitBranch size={15} />
+          </Hint>
+        ) : (
+          <Hint title="A folder without git: no branches, changes or pull requests" className="text-muted">
+            <Folder size={15} />
+          </Hint>
+        )}
         <div data-tauri-drag-region className="flex min-w-0 flex-1 items-baseline gap-2">
           <h1 className="truncate text-[14px] font-semibold">{worktreeLabel(worktree)}</h1>
           <span className="truncate text-xs text-faint">{project.name}</span>
@@ -92,18 +99,20 @@ export function WorktreeView({ project, worktree }: { project: Project; worktree
         >
           <PanelBottom size={14} />
         </IconButton>
-        <IconButton
-          label={`${showChanges ? "Hide" : "Show"} changes (${kbd("⌘J")})${pending > 0 ? ` · ${plural(pending, "local comment")}` : ""}`}
-          onClick={toggleChanges}
-          className={clsx("relative", showChanges && "text-fg")}
-        >
-          <GitCompareArrows size={14} />
-          {pending > 0 && (
-            <span className="absolute -top-0.5 -right-0.5 flex size-3.5 items-center justify-center rounded-full bg-accent text-[9px] font-semibold text-accent-fg">
-              {pending}
-            </span>
-          )}
-        </IconButton>
+        {git && (
+          <IconButton
+            label={`${showChanges ? "Hide" : "Show"} changes (${kbd("⌘J")})${pending > 0 ? ` · ${plural(pending, "local comment")}` : ""}`}
+            onClick={toggleChanges}
+            className={clsx("relative", showChanges && "text-fg")}
+          >
+            <GitCompareArrows size={14} />
+            {pending > 0 && (
+              <span className="absolute -top-0.5 -right-0.5 flex size-3.5 items-center justify-center rounded-full bg-accent text-[9px] font-semibold text-accent-fg">
+                {pending}
+              </span>
+            )}
+          </IconButton>
+        )}
       </header>
 
       <div className="worktree-panes flex min-h-0 flex-1 overflow-hidden">

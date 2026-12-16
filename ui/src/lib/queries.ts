@@ -5,8 +5,10 @@ import { useState } from "react";
 import {
   api,
   errorMessage,
+  FOLDER_ADDED,
   type Isolation,
   type IsolationSettings,
+  isGit,
   type Project,
   type ProjectEnvironment,
   type Remote,
@@ -245,13 +247,14 @@ export function useAddProject() {
   const select = useUi((s) => s.select);
   return useMutation({
     mutationFn: async () => {
-      const path = await open({ directory: true, title: "Choose a git repository" });
+      const path = await open({ directory: true, title: "Choose a git repository or a folder" });
       return path ? api.addProject(path) : null;
     },
     onSuccess: (project) => {
       if (!project) return;
       qc.invalidateQueries({ queryKey: keys.projects });
       select(project.id, project.repoPath);
+      if (!isGit(project)) toast(FOLDER_ADDED);
     },
   });
 }

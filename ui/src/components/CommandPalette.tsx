@@ -4,6 +4,7 @@ import {
   AppWindow,
   Box,
   Camera,
+  Folder,
   FolderGit2,
   GitBranch,
   GitBranchPlus,
@@ -21,7 +22,7 @@ import {
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 
 import { kbd } from "../lib/platform";
-import { api, canChat, defaultOpener, errorMessage, worktreeLabel } from "../lib/api";
+import { api, canChat, defaultOpener, errorMessage, isGit, worktreeLabel } from "../lib/api";
 import { runCommand } from "../lib/commands";
 import { keys, useAddProject, useAgentSettings, useFetchProject, useOpenerSettings, useProjects } from "../lib/queries";
 import { useUi } from "../lib/store";
@@ -88,7 +89,9 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         icon: <SquareTerminal size={14} />,
         run: () => runCommand({ kind: "newSession", profileId: null }),
       });
-      out.push({ id: "changes", label: "Toggle changes panel", detail: kbd("⌘J"), icon: <GitCompareArrows size={14} />, run: toggleChanges });
+      if (!project || isGit(project)) {
+        out.push({ id: "changes", label: "Toggle changes panel", detail: kbd("⌘J"), icon: <GitCompareArrows size={14} />, run: toggleChanges });
+      }
       out.push({
         id: "terminal",
         label: `Toggle ${terminalPanelName(project)}`,
@@ -128,19 +131,21 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
       }
     }
     if (project) {
-      out.push({
-        id: "newWorktree",
-        label: `New worktree in ${project.name}…`,
-        detail: kbd("⌘⇧N"),
-        icon: <GitBranchPlus size={14} />,
-        run: () => openDialog({ kind: "newWorktree", projectId: project.id }),
-      });
-      out.push({
-        id: "fetch",
-        label: `Fetch ${project.name} from remote`,
-        icon: <RefreshCw size={14} />,
-        run: () => fetchRemote(project),
-      });
+      if (isGit(project)) {
+        out.push({
+          id: "newWorktree",
+          label: `New worktree in ${project.name}…`,
+          detail: kbd("⌘⇧N"),
+          icon: <GitBranchPlus size={14} />,
+          run: () => openDialog({ kind: "newWorktree", projectId: project.id }),
+        });
+        out.push({
+          id: "fetch",
+          label: `Fetch ${project.name} from remote`,
+          icon: <RefreshCw size={14} />,
+          run: () => fetchRemote(project),
+        });
+      }
       out.push({
         id: "projectSettings",
         label: `${project.name} settings…`,
@@ -148,10 +153,10 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         run: () => openDialog({ kind: "projectSettings", projectId: project.id }),
       });
     }
-    out.push({ id: "addLocal", label: "Add local repository…", icon: <FolderGit2 size={14} />, run: () => addRepository() });
+    out.push({ id: "addLocal", label: "Add local repository or folder…", icon: <FolderGit2 size={14} />, run: () => addRepository() });
     out.push({
       id: "addRemote",
-      label: "Add remote repository (SSH)…",
+      label: "Add remote repository or folder (SSH)…",
       icon: <Server size={14} />,
       run: () => openDialog({ kind: "addRemoteProject" }),
     });
@@ -176,7 +181,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
           id: `wt:${w.path}`,
           label: worktreeLabel(w),
           detail: p.name,
-          icon: w.isMain ? <House size={14} /> : <GitBranch size={14} />,
+          icon: !isGit(p) ? <Folder size={14} /> : w.isMain ? <House size={14} /> : <GitBranch size={14} />,
           run: () => select(p.id, w.path),
         });
       }

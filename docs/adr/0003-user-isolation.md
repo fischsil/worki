@@ -31,7 +31,9 @@ later run as the human.
     siblings, and adds an inherit-only deny so new entries start denied. On world-open paths it
     only touches folders the user owns. Removal purges by exact ACE text.
 - **Refuses the main checkout** (`linked_worktree`): ACLs can't layer read-only `.git/config` and
-  hooks under a writable checkout the way mounts can.
+  hooks under a writable checkout the way mounts can. A plain-folder project has no `.git`, so the
+  agent gets the whole folder (`grant_folder`) and Linux binds it back in
+  ([0019](0019-plain-folder-projects.md)).
 - "Use my installation": `share_host_executable` grants read-only on the install dir and symlinks
   the binary into the agent's `~/.local/bin`.
 
@@ -84,5 +86,5 @@ through one interface, `acl::Acl`, implemented with `chmod +a` (`acl/macos.rs`) 
 
 - The agent's primary group is never staff.
 - `.git/config`, `.git/hooks` and pointer files are never writable by the agent.
-- Never run User Isolation in the main checkout.
+- Never run User Isolation in the main checkout of a git project (plain folders: ADR 0019).
 - Secrets only via `--preserve-env`.

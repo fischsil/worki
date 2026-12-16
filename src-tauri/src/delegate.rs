@@ -467,6 +467,7 @@ mod tests {
             id: id.into(),
             name: id.to_uppercase(),
             repo_path: PathBuf::from(format!("/{id}")),
+            kind: Default::default(),
             worktree_root: PathBuf::from(format!("/{id}-wt")),
             default_base: "main".into(),
             isolation: Default::default(),
