@@ -2,11 +2,10 @@ import { useEffect } from "react";
 
 import { api } from "./api";
 import { useSessions } from "./queries";
-import { isDesktop } from "./transport";
 
 /** A macOS notification, only while worki is in the background. */
 export async function notify(title: string, body: string) {
-  if (document.hasFocus() || !isDesktop()) return;
+  if (document.hasFocus()) return;
   await api.showNotification(title, body).catch(() => {});
 }
 
@@ -15,6 +14,6 @@ export function useAttention() {
   const { data: sessions = [] } = useSessions();
   const waiting = sessions.filter((s) => s.state.kind === "running" && s.activity === "waiting").length;
   useEffect(() => {
-    if (isDesktop()) api.setBadgeCount(waiting || null).catch(() => {});
+    api.setBadgeCount(waiting || null).catch(() => {});
   }, [waiting]);
 }

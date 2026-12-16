@@ -166,7 +166,7 @@ impl Server {
 
     pub fn init_script(&self) -> std::io::Result<String> {
         Ok(format!(
-            r#"window.__WORKI_WS__ = {{ port: {}, token: "{}" }};"#,
+            r#"window.__WORKI_WS__ = {{ url: "ws://127.0.0.1:{}/ws", token: "{}" }};"#,
             self.port()?,
             self.settings.token
         ))
@@ -237,8 +237,13 @@ async fn serve_file(mut stream: TcpStream, ui: &Path) -> std::io::Result<()> {
         Some((mime, body)) => ("200 OK", mime, body),
         None => ("404 Not Found", "text/plain", b"Not found".to_vec()),
     };
+    let cache = if path.starts_with("/assets/") {
+        "max-age=31536000, immutable"
+    } else {
+        "no-cache"
+    };
     let header = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nCache-Control: no-cache\r\nConnection: close\r\n\r\n",
+        "HTTP/1.1 {status}\r\nContent-Type: {mime}\r\nContent-Length: {}\r\nCache-Control: {cache}\r\nConnection: close\r\n\r\n",
         body.len()
     );
     stream.write_all(header.as_bytes()).await?;

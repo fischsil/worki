@@ -59,21 +59,11 @@ fn token() -> anyhow::Result<String> {
     Ok(token)
 }
 
-#[cfg(unix)]
 fn write_private(path: &std::path::Path, text: &str) -> std::io::Result<()> {
     use std::io::Write;
-    use std::os::unix::fs::OpenOptionsExt;
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)?
-        .write_all(text.as_bytes())
-}
-
-#[cfg(windows)]
-fn write_private(path: &std::path::Path, text: &str) -> std::io::Result<()> {
-    std::fs::write(path, text)
+    let mut file = std::fs::File::create_new(path)?;
+    worki_isolation::os::set_mode(path, worki_isolation::os::Mode::Private)?;
+    file.write_all(text.as_bytes())
 }
 
 async fn stopped() {

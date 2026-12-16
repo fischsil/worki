@@ -231,19 +231,26 @@ pub fn drag_drop(app: &AppHandle, event: &tauri::DragDropEvent) {
         _ => return,
     };
     let position = position.map(|p| serde_json::json!({ "x": p.x, "y": p.y }));
-    crate::rpc::emit(
-        app,
+    app.state::<worki_app::App>().emit(
         "drag-drop",
         serde_json::json!({ "type": kind, "paths": paths, "position": position }),
     );
 }
 
-/// Tells the user why worki can't start, then quits.
-pub fn refuse_start(app: &AppHandle, reason: String) {
-    let app = app.clone();
-    app.dialog()
-        .message(reason)
-        .title("worki is already running")
-        .kind(MessageDialogKind::Error)
-        .show(move |_| app.exit(1));
+/// Runs a windowless app that only tells the user why worki can't start.
+pub fn refuse_start(mut context: tauri::Context, reason: String) {
+    context.config_mut().app.windows.clear();
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(move |app| {
+            let handle = app.handle().clone();
+            app.dialog()
+                .message(reason)
+                .title("worki is already running")
+                .kind(MessageDialogKind::Error)
+                .show(move |_| handle.exit(1));
+            Ok(())
+        })
+        .run(context)
+        .ok();
 }

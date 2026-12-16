@@ -83,17 +83,6 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
 
 pub fn run() {
     let context = tauri::generate_context!();
-    let mut origins = vec!["tauri://localhost".into(), "http://tauri.localhost".into()];
-    if cfg!(debug_assertions) {
-        origins.extend(
-            context
-                .config()
-                .build
-                .dev_url
-                .as_ref()
-                .map(|url| url.origin().ascii_serialization()),
-        );
-    }
     let _guard = match worki_app::logging::init(&worki_app::logging::log_dir()) {
         Ok(guard) => Some(guard),
         Err(e) => {
@@ -108,9 +97,31 @@ pub fn run() {
         std::env::consts::ARCH
     );
     tauri::async_runtime::set(worki_app::runtime::handle().clone());
+    let _lock = match worki_app::lock_data_dir() {
+        Ok(lock) => lock,
+        Err(e) => {
+            tracing::error!("{e:#}");
+            return native::refuse_start(context, format!("{e:#}"));
+        }
+    };
+    let core = worki_app::start().expect("starting worki");
+    let mut origins = vec!["tauri://localhost".into(), "http://tauri.localhost".into()];
+    if cfg!(debug_assertions) {
+        origins.extend(
+            context
+                .config()
+                .build
+                .dev_url
+                .as_ref()
+                .map(|url| url.origin().ascii_serialization()),
+        );
+    }
     let ws = ws::Server::bind("127.0.0.1:0", ws::Origins::Only(origins), ws::new_token())
         .expect("binding the websocket server");
     let app = tauri::Builder::default()
+        .manage(core.clone())
+        .manage(core.state::<worki_app::AppState>().projects.clone())
+        .manage(native::PendingUpdate::default())
         .plugin(
             tauri::plugin::Builder::<tauri::Wry>::new("worki-ws")
                 .js_init_script(ws.init_script().expect("reading the websocket port"))
@@ -119,7 +130,7 @@ pub fn run() {
         .menu(app_menu)
         .on_menu_event(|app, event| {
             if event.id() == OPEN_SETTINGS {
-                crate::rpc::emit(app, OPEN_SETTINGS, ());
+                app.state::<worki_app::App>().emit(OPEN_SETTINGS, ());
             } else if event.id() == SHOW_LOGS {
                 let dir = worki_app::logging::log_dir();
                 std::fs::create_dir_all(&dir).ok();
@@ -132,21 +143,9 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
-        .setup(|app| {
-            let lock = match worki_app::lock_data_dir() {
-                Ok(lock) => lock,
-                Err(e) => {
-                    tracing::error!("{e:#}");
-                    native::refuse_start(app.handle(), format!("{e:#}"));
-                    return Ok(());
-                }
-            };
-            app.manage(lock);
-            let core = worki_app::start()?;
-            app.manage(core.clone());
-            app.manage(core.state::<worki_app::AppState>().projects.clone());
-            app.manage(native::PendingUpdate::default());
+        .setup(move |app| {
             let handle = app.handle().clone();
+            let events = core.events().clone();
             let dispatch: ws::Dispatch = Arc::new(move |conn, cmd, args| {
                 if COMMANDS.contains(&cmd) {
                     dispatch(handle.clone(), conn, cmd, args)
@@ -154,7 +153,6 @@ pub fn run() {
                     worki_app::dispatch(core.clone(), conn, cmd, args)
                 }
             });
-            let events = app.state::<worki_app::App>().events().clone();
             tauri::async_runtime::spawn(ws.serve(dispatch, events));
 
             if let Some(window) = app.get_webview_window("main") {
@@ -209,12 +207,10 @@ fn quit(app: &AppHandle) {
     if QUITTING.swap(true, Ordering::SeqCst) {
         return;
     }
-    crate::rpc::emit(app, "app-quitting", ());
+    app.state::<worki_app::App>().emit("app-quitting", ());
     let app = app.clone();
     std::thread::spawn(move || {
-        if let Some(core) = app.try_state::<worki_app::App>() {
-            worki_app::stop_everything(&core);
-        }
+        worki_app::stop_everything(&app.state::<worki_app::App>());
         STOPPED.store(true, Ordering::SeqCst);
         app.exit(0);
     });

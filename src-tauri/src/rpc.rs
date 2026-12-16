@@ -1,18 +1,11 @@
-use serde::Serialize;
 use serde_json::Value;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 pub use worki_app::ws::{Conn, Reply, Stream};
 pub type Ctx = AppHandle;
 
 pub mod prelude {
     pub use tauri::Manager as _;
-}
-
-pub fn emit(app: &AppHandle, event: &str, payload: impl Serialize) {
-    if let Some(core) = app.try_state::<worki_app::App>() {
-        core.emit(event, payload);
-    }
 }
 
 /// Where Tauri ran commands that aren't `async`; dictation and the openers rely on it. Queued at

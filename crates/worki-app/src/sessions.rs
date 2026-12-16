@@ -50,7 +50,7 @@ pub async fn spawn_session(
         }
     }
     start_session(
-        &state,
+        state,
         project_id,
         worktree_path,
         profile_id,
@@ -740,10 +740,10 @@ pub async fn restore_agent_sessions(
             let state = app.state::<AppState>();
             let id = s.id.clone();
             let started = if s.chat {
-                continue_chat(&state, &project, s.worktree_path, s.profile_id, s.id).await
+                continue_chat(state, &project, s.worktree_path, s.profile_id, s.id).await
             } else {
                 start_session(
-                    &state,
+                    state,
                     s.project_id,
                     s.worktree_path,
                     Some(s.profile_id),
@@ -829,12 +829,12 @@ pub async fn reconnect_session(
     cols: u16,
     rows: u16,
 ) -> CmdResult<SessionInfo> {
-    let info = session_info(&state, &id)?;
-    let host = remote_of(&state, &info).ok_or("this session can't be reconnected")?;
-    let project = project_for(&state, &info.worktree_path)?;
+    let info = session_info(state, &id)?;
+    let host = remote_of(state, &info).ok_or("this session can't be reconnected")?;
+    let project = project_for(state, &info.worktree_path)?;
     if info.kind == worki_pty::SessionKind::Chat {
         let profile_id = info.profile_id.clone().ok_or("this chat has no agent")?;
-        return continue_chat(&state, &project, info.worktree_path, profile_id, id).await;
+        return continue_chat(state, &project, info.worktree_path, profile_id, id).await;
     }
     let (host, exists) = crate::spawn_traced(move || {
         let exists = host.session_exists(&id);
@@ -849,7 +849,7 @@ pub async fn reconnect_session(
         .sessions
         .spawn(attach_spec(&host, &project, info, cols, rows))
         .map_err(err)?;
-    relink(&state, &project, &info).await;
+    relink(state, &project, &info).await;
     Ok(info)
 }
 
@@ -960,7 +960,7 @@ pub async fn restore_remote_sessions(state: State<'_, AppState>) -> CmdResult<us
                 .sessions
                 .spawn(attach_spec(&host, project, info, 120, 32))
             {
-                relink(&state, project, &info).await;
+                relink(state, project, &info).await;
                 attached += 1;
             }
         }
@@ -1058,7 +1058,7 @@ pub async fn spawn_chat_session(
             return Err(format!("session {id} is still open"));
         }
     }
-    start_chat(&state, project_id, worktree_path, profile_id, resume_id).await
+    start_chat(state, project_id, worktree_path, profile_id, resume_id).await
 }
 
 /// Starts a chat, under `id` when it continues a conversation worki ran before.
@@ -1439,7 +1439,7 @@ pub async fn change_chat_setting(
         let session = state.sessions.list().into_iter().find(|s| s.id == id);
         if let Some(session) = session.filter(is_claude) {
             let path = &session.worktree_path;
-            let project = project_for(&state, path)?;
+            let project = project_for(state, path)?;
             let isolation = state
                 .projects
                 .isolation_for_worktree(&project, path)
@@ -1523,7 +1523,7 @@ pub fn dismiss_attention(state: State<'_, AppState>, id: String) -> CmdResult<()
 
 #[worki_macros::command]
 pub fn close_session(state: State<'_, AppState>, id: String) -> CmdResult<()> {
-    end_remote(&state, &id);
+    end_remote(state, &id);
     state.app.state::<McpLinks>().end(&id);
     state.projects.forget_session(&id).ok();
     state.sessions.close(&id).map_err(err)

@@ -530,7 +530,7 @@ pub async fn create_worktree(
     project_id: String,
     req: CreateWorktree,
 ) -> CmdResult<CreatedWorktree> {
-    create_worktree_tracked(&state, project_id, req).await
+    create_worktree_tracked(state, project_id, req).await
 }
 
 /// Creates a worktree as an activity, with its steps and setup output in the activity log.
@@ -606,7 +606,7 @@ pub async fn remove_worktree(
     project_id: String,
     req: RemoveWorktree,
 ) -> CmdResult<()> {
-    let conversations = conversations_in(&state, &project_id, &req.path);
+    let conversations = conversations_in(state, &project_id, &req.path);
     state.close_sessions(|s| s.worktree_path == req.path);
     let scope = Scope::worktree(&req.path).in_project(&project_id);
     track(
@@ -615,7 +615,7 @@ pub async fn remove_worktree(
         scope,
         |log| async move {
             log.step("Deleting the agents' conversations…");
-            discard_conversations(&state, conversations).await;
+            discard_conversations(state, conversations).await;
             log.step("Removing the worktree and its environment…");
             state
                 .projects

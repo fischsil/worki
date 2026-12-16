@@ -44,7 +44,7 @@ pub async fn isolation_doctor(
     project_id: Option<String>,
 ) -> CmdResult<Vec<Check>> {
     isolation.validate().map_err(err)?;
-    let ws = workspace(&state, project_id.as_deref())?;
+    let ws = workspace(state, project_id.as_deref())?;
     crate::spawn_traced(move || {
         let mut checks = isolation.backend().doctor(ws.as_ref());
         checks.extend(worki_isolation::os::checks());
@@ -65,7 +65,7 @@ pub async fn isolation_fix(
     isolation.validate().map_err(err)?;
     // Without a project, re-confine every project using this isolation; that also removes
     // broader grants made by older versions.
-    let workspaces: Vec<Workspace> = match workspace(&state, project_id.as_deref())? {
+    let workspaces: Vec<Workspace> = match workspace(state, project_id.as_deref())? {
         Some(ws) => vec![ws],
         None => {
             let projects = state.projects.list_projects().map_err(err)?;

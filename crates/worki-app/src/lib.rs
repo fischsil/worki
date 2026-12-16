@@ -16,38 +16,7 @@ mod sessions;
 mod snippets;
 pub mod ws;
 
-pub use state::State;
-
-mod state {
-    use std::ops::Deref;
-
-    pub struct State<'a, T: 'static>(&'a T);
-
-    impl<'a, T> State<'a, T> {
-        pub fn inner(&self) -> &'a T {
-            self.0
-        }
-    }
-
-    impl<T> Clone for State<'_, T> {
-        fn clone(&self) -> Self {
-            *self
-        }
-    }
-
-    impl<T> Copy for State<'_, T> {}
-
-    impl<T> Deref for State<'_, T> {
-        type Target = T;
-        fn deref(&self) -> &T {
-            self.0
-        }
-    }
-
-    pub(crate) fn new<'a, T>(state: &'a T) -> State<'a, T> {
-        State(state)
-    }
-}
+pub type State<'a, T> = &'a T;
 
 use std::any::{Any, TypeId};
 use std::collections::HashMap;
@@ -136,7 +105,7 @@ impl App {
             .unwrap()
             .get(&TypeId::of::<T>())
             .unwrap_or_else(|| panic!("{} isn't managed", std::any::type_name::<T>()));
-        state::new(state.downcast_ref().expect("managed under its own type"))
+        state.downcast_ref().expect("managed under its own type")
     }
 
     pub fn events(&self) -> &Events {

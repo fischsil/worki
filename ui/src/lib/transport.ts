@@ -1,6 +1,6 @@
 declare global {
   interface Window {
-    __WORKI_WS__?: { port: number; token: string };
+    __WORKI_WS__?: { url: string; token: string };
   }
 }
 
@@ -38,8 +38,7 @@ export const isDesktop = () => !!window.__WORKI_WS__ || !!mock;
 /** The desktop window gets its socket from Tauri; a browser connects back to the server that
  * served the page, with the token from the link `worki-server` printed. */
 function server(): { url: string; token: string | null } {
-  const desktop = window.__WORKI_WS__;
-  if (desktop) return { url: `ws://127.0.0.1:${desktop.port}/ws`, token: desktop.token };
+  if (window.__WORKI_WS__) return window.__WORKI_WS__;
   const fromLink = new URLSearchParams(location.hash.slice(1)).get("token");
   if (fromLink) {
     localStorage.setItem(TOKEN_KEY, fromLink);

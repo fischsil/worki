@@ -281,7 +281,7 @@ impl Delegation {
             confined,
             ..
         } = crate::runtime::block_on(prepare(
-            &state,
+            state,
             &target.project.id,
             &target.worktree.path,
             Some(&profile.id),

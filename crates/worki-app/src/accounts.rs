@@ -125,9 +125,9 @@ pub async fn log_in_account(
 ) -> CmdResult<Account> {
     let account = state.projects.account(&id).map_err(err)?;
     if account.agent == CLAUDE {
-        log_in_claude_account(&state, &logins, account, on_event).await
+        log_in_claude_account(state, logins, account, on_event).await
     } else {
-        log_in_linked_account(&state, &logins, account, on_event).await
+        log_in_linked_account(state, logins, account, on_event).await
     }
 }
 
@@ -179,7 +179,7 @@ pub async fn obtain_account_token(
     let scratch = throwaway_config("setup-token")?;
     let (command, config) = ("claude setup-token", scratch.path().to_owned());
     let output = run_sign_in(
-        &logins,
+        logins,
         format!("token:{id}"),
         command,
         move || account_launch(&config, None, command, true),
