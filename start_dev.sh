@@ -9,4 +9,13 @@ if [ ! -d node_modules ] || [ pnpm-lock.yaml -nt node_modules/.modules.yaml ]; t
   pnpm install --frozen-lockfile
 fi
 
+TARGET_LIMIT_GB=${WORKI_TARGET_LIMIT_GB:-20}
+if [ -d target ]; then
+  target_gb=$(( $(du -sk target | cut -f1) / 1024 / 1024 ))
+  if [ "$target_gb" -ge "$TARGET_LIMIT_GB" ]; then
+    echo "target is ${target_gb} GB (limit ${TARGET_LIMIT_GB} GB): running cargo clean"
+    cargo clean
+  fi
+fi
+
 exec pnpm tauri dev "$@"
