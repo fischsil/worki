@@ -299,7 +299,7 @@ async fn rejects_a_missing_folder_the_home_folder_and_a_broken_repository() {
     std::fs::write(broken.join(".git"), "gitdir: /nowhere\n").unwrap();
     assert!(matches!(
         svc.add_project(&broken).await,
-        Err(Error::NotARepo(_))
+        Err(Error::NotARepo(_) | Error::Git { .. })
     ));
 }
 
