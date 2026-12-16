@@ -153,6 +153,17 @@ impl Isolation {
         !matches!(self, Self::None | Self::Ssh { .. })
     }
 
+    /// Sessions and chats run in tmux on the host and outlive worki and the connection.
+    pub fn keeps_sessions_alive(&self) -> bool {
+        matches!(
+            self,
+            Self::Ssh {
+                keep_alive: true,
+                ..
+            }
+        )
+    }
+
     /// Each worktree gets its own container or sandbox, which a snapshot can be saved from and
     /// which can share a Claude Code account's folder.
     pub fn is_container(&self) -> bool {
@@ -316,7 +327,8 @@ pub struct LaunchRequest {
     /// Keeps stdin open without a terminal, for agents worki talks to over a pipe.
     pub stdin: bool,
     pub env: Vec<(String, String)>,
-    /// Set for terminal sessions; backends that keep sessions alive on their own name them by it.
+    /// Set for terminal sessions and chats; backends that keep sessions alive on their own name
+    /// them by it.
     pub session: Option<SessionMeta>,
 }
 

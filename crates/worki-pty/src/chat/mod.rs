@@ -6,6 +6,7 @@ mod acp;
 mod claude;
 mod codex;
 mod host;
+mod journal;
 
 use std::collections::BTreeMap;
 
@@ -196,7 +197,12 @@ pub(crate) fn data_url(media_type: &str, data: &str) -> String {
 
 /// Something the user attaches to a message. worki reads files itself and sends their content,
 /// so attachments work even where the agent can't reach the file.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase"
+)]
 pub enum Attachment {
     Text {
         name: String,
@@ -279,7 +285,7 @@ impl Attachment {
 }
 
 /// A setting the user changes while chatting.
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", content = "value", rename_all = "camelCase")]
 pub enum ChatSetting {
     Model(String),
@@ -307,7 +313,7 @@ pub struct QuestionOption {
 }
 
 /// The user's answer to a [`ChatEvent::Permission`].
-#[derive(Debug, Clone, Deserialize, PartialEq)]
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum PermissionAnswer {
     Allow,

@@ -49,7 +49,9 @@ fn chats_with_claude_code() {
         run_as: None,
         cwd: None,
         protocol: Box::new(ClaudeProtocol::new(id.clone())),
-        history: Vec::new(),
+        transcript: None,
+        journal: None,
+        reattach: false,
         on_conversation: None,
     })
     .unwrap();

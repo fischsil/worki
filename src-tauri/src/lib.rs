@@ -36,6 +36,9 @@ pub struct AppState {
 impl AppState {
     pub(crate) fn close_sessions(&self, matches: impl Fn(&SessionInfo) -> bool) {
         for session in self.sessions.list().iter().filter(|s| matches(s)) {
+            if session.kind == worki_pty::SessionKind::Chat {
+                sessions::end_remote(self, &session.id);
+            }
             self.sessions.close(&session.id).ok();
         }
     }

@@ -54,12 +54,18 @@ alternative.
   ([0017](0017-agents-delegate-through-worki-mcp.md)).
 - **Stop**: close stdin, kill after `STOP_GRACE` (3 s) — an immediate kill would only stop
   `docker exec`/`sbx exec`, not the agent.
+- **Agents that keep running** (kept-alive SSH chats, [0007](0007-remote-projects-over-ssh.md)):
+  every user action is a `Call` that `perform` applies to the protocol, and the same code replays
+  it from the chat's journal. Stopping such a chat only ends the local relay; closing it ends the
+  agent on the host.
 
 ## Don't break
 
 - Record `PermissionResolved` before sending the answer.
 - No image data in the replay history.
 - Never send a second ACP `session/prompt` while one runs.
-- Chat stop closes stdin first.
+- Chat stop closes stdin first (except for agents that keep running).
+- A protocol's state must follow only from `start()`, its calls and the lines it parsed, so
+  replaying the journal rebuilds it. New user actions go through `Call` and `perform`.
 - Status for chats comes from events: waiting = an open Permission; working = User/UserRead until
   TurnEnded/Exited.

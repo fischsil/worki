@@ -13,12 +13,14 @@ use anyhow::{bail, Result};
 
 use crate::{
     check_output, ensure_relative, file_contents, home_path, run_with_stdin, valid_env_name,
-    Backend, Check, Fix, Isolation, Launch, LaunchRequest, Workspace,
+    Backend, Check, Fix, Isolation, Launch, LaunchRequest, SessionMeta, Workspace,
 };
 
 /// tmux socket name (`tmux -L`) on the remote host.
 pub const TMUX_SOCKET: &str = "worki";
 pub const TMUX_PREFIX: &str = "worki-";
+/// Where kept-alive chats keep their input FIFO, output and exit code, under `$HOME`.
+const CHAT_DIRS: &str = ".worki/chats";
 
 /// Extra PATH entries for non-login commands: where package managers put git and tmux.
 const PATH_PRELUDE: &str =
@@ -294,6 +296,66 @@ fn env_file(env: &[(String, String)]) -> String {
         .collect()
 }
 
+/// Relays a kept-alive chat's agent (run by [`chat_wrapper`]) for one connection, with `$1` the
+/// session id: prints how much output there is so far, then all of it and what follows, and
+/// feeds stdin to the agent. Ends when the agent exits (with its code), its tmux session ends or
+/// stdin closes.
+fn chat_attach_script() -> String {
+    format!(
+        "d=\"$HOME/{CHAT_DIRS}/$1\"; n=\"{TMUX_PREFIX}$1\"
+[ -p \"$d/in\" ] || {{ echo 'The chat has ended on the host.' >&2; exit 1; }}
+exec 4<&0
+printf 'worki-chat-size %s\\n' \"$(wc -c < \"$d/out\" | tr -d ' ')\"
+cat <&4 > \"$d/in\" & w=$!
+tail -c +1 -f \"$d/out\" & t=$!
+while kill -0 $w 2>/dev/null && [ ! -e \"$d/exit\" ] && tmux -L {TMUX_SOCKET} has-session -t \"$n\" 2>/dev/null; do sleep 1; done
+[ -e \"$d/exit\" ] && sleep 1
+kill $t $w 2>/dev/null
+[ -e \"$d/exit\" ] || {{ echo 'worki stopped relaying the chat.' >&2; exit 1; }}
+tail -n 20 \"$d/err\" >&2
+c=$(cat \"$d/exit\"); [ \"$c\" = 255 ] && c=1
+exit \"$c\""
+    )
+}
+
+/// Runs a chat's agent (`inner`) in its own folder on the host: its input from a FIFO it also
+/// holds open for writing, so it never reads an end when worki disconnects; its output and the
+/// exit code in files.
+fn chat_wrapper(session_id: &str, inner: &str) -> String {
+    format!(
+        "d=\"$HOME/{CHAT_DIRS}/\"{id}; exec 3<>\"$d/in\"; sh -c {inner} <&3 >>\"$d/out\" 2>>\"$d/err\"; \
+         echo $? > \"$d/exit.tmp\"; mv \"$d/exit.tmp\" \"$d/exit\"",
+        id = shell_quote(session_id),
+        inner = shell_quote(&format!("{PATH_PRELUDE}{inner}")),
+    )
+}
+
+/// Shell code that starts `command` in a detached tmux session for `session`, tagged so
+/// [`parse_tmux_sessions`] finds it again.
+fn tmux_start(session: &SessionMeta, cwd: &str, command: &str, kind: Option<&str>) -> String {
+    let name = shell_quote(&tmux_name(&session.id));
+    let cwd = shell_quote(cwd);
+    let tags = [
+        ("worktree", cwd.clone()),
+        ("title", shell_quote(&session.title)),
+        (
+            "profile",
+            shell_quote(session.profile_id.as_deref().unwrap_or("")),
+        ),
+        ("kind", shell_quote(kind.unwrap_or(""))),
+    ]
+    .map(|(tag, value)| {
+        format!("tmux -L {TMUX_SOCKET} set-option -t {name} @worki_{tag} {value} >/dev/null")
+    })
+    .join(" && ");
+    format!(
+        "mkdir -p \"$HOME/.worki\" && printf %s {conf} > \"$HOME/.worki/tmux.conf\" && \
+         tmux -L {TMUX_SOCKET} -f \"$HOME/.worki/tmux.conf\" new-session -d -s {name} -c {cwd} {command} && {tags}",
+        conf = shell_quote(TMUX_CONF),
+        command = shell_quote(&format!("sh -c {}", shell_quote(command))),
+    )
+}
+
 pub fn tmux_name(session_id: &str) -> String {
     format!("{TMUX_PREFIX}{session_id}")
 }
@@ -305,6 +367,7 @@ pub struct RemoteSession {
     pub worktree: PathBuf,
     pub title: String,
     pub profile_id: Option<String>,
+    pub chat: bool,
 }
 
 pub fn parse_tmux_sessions(text: &str) -> Vec<RemoteSession> {
@@ -319,11 +382,13 @@ pub fn parse_tmux_sessions(text: &str) -> Vec<RemoteSession> {
                 .unwrap_or("Session")
                 .to_owned();
             let profile_id = f.next().filter(|s| !s.is_empty()).map(str::to_owned);
+            let chat = f.next() == Some("chat");
             Some(RemoteSession {
                 id,
                 worktree,
                 title,
                 profile_id,
+                chat,
             })
         })
         .collect()
@@ -414,7 +479,7 @@ impl Ssh {
         let listing = self.checked(
             &format!(
                 "command -v tmux >/dev/null 2>&1 || exit 0; tmux -L {TMUX_SOCKET} list-sessions -F \
-                 '#{{session_name}}\t#{{@worki_worktree}}\t#{{@worki_title}}\t#{{@worki_profile}}' 2>/dev/null; exit 0"
+                 '#{{session_name}}\t#{{@worki_worktree}}\t#{{@worki_title}}\t#{{@worki_profile}}\t#{{@worki_kind}}' 2>/dev/null; exit 0"
             ),
             &[],
             None,
@@ -432,13 +497,62 @@ impl Ssh {
         .is_ok_and(|o| o.status.success())
     }
 
+    /// Ends the session and removes what a chat kept on the host.
     pub fn kill_session(&self, session_id: &str) -> Result<()> {
         self.sh(
-            &format!("tmux -L {TMUX_SOCKET} kill-session -t \"$1\" 2>/dev/null; exit 0"),
-            &[&tmux_name(session_id)],
+            &format!(
+                "tmux -L {TMUX_SOCKET} kill-session -t \"$1\" 2>/dev/null; \
+                 case \"$2\" in ''|*/*|.|..) ;; *) rm -rf \"$HOME/{CHAT_DIRS}/$2\" ;; esac; exit 0"
+            ),
+            &[&tmux_name(session_id), session_id],
             None,
         )?;
         Ok(())
+    }
+
+    /// Whether a kept-alive chat's agent still runs on the host. An error means worki couldn't
+    /// tell, such as when the host can't be reached.
+    pub fn chat_running(&self, session_id: &str) -> Result<bool> {
+        let out = self.checked(
+            &format!(
+                "[ -p \"$HOME/{CHAT_DIRS}/$1/in\" ] && tmux -L {TMUX_SOCKET} has-session -t \"$2\" 2>/dev/null \
+                 && echo running; exit 0"
+            ),
+            &[session_id, &tmux_name(session_id)],
+            None,
+            "checking the chat",
+        )?;
+        Ok(out.trim() == "running")
+    }
+
+    /// Program and args that relay the kept-alive chat `id` on the host, its output from the
+    /// start (see [`chat_attach_script`]).
+    pub fn chat_attach_launch(&self, session_id: &str) -> Launch {
+        self.piped_launch(&remote_sh(&chat_attach_script(), &[session_id]))
+    }
+
+    fn piped_launch(&self, remote_command: &str) -> Launch {
+        let SshCommand { mut args, env } = ssh_command(&self.target, false);
+        args.push(remote_command.to_owned());
+        Launch {
+            program: crate::os::tool("ssh"),
+            args,
+            env,
+            clear_env: false,
+            cwd: home_dir(),
+        }
+    }
+
+    fn start_chat(&self, session: &SessionMeta, cwd: &str, inner: &str) -> Result<Launch> {
+        self.install_tmux()?;
+        let script =
+            format!(
+            "d=\"$HOME/{CHAT_DIRS}/$1\"; rm -rf \"$d\" && mkdir -p \"$d\" && chmod 700 \"$d\" && \
+             mkfifo \"$d/in\" && : > \"$d/out\" && {}",
+            tmux_start(session, cwd, &chat_wrapper(&session.id, inner), Some("chat")),
+        );
+        self.checked(&script, &[&session.id], None, "starting the chat")?;
+        Ok(self.chat_attach_launch(&session.id))
     }
 
     fn install_tmux(&self) -> Result<()> {
@@ -485,6 +599,13 @@ impl Backend for Ssh {
             env = shell_quote(&env_path),
         );
 
+        if let Some(session) = req
+            .session
+            .as_ref()
+            .filter(|_| self.keep_alive && !req.interactive && req.stdin)
+        {
+            return self.start_chat(session, &cwd, &inner);
+        }
         let Some(session) = req
             .session
             .as_ref()
@@ -493,33 +614,14 @@ impl Backend for Ssh {
             if req.interactive {
                 return Ok(self.interactive_launch(&inner, home_dir()));
             }
-            let SshCommand { mut args, env } = ssh_command(&self.target, false);
-            args.push(remote_sh(&inner, &[]));
-            return Ok(Launch {
-                program: crate::os::tool("ssh"),
-                args,
-                env,
-                clear_env: false,
-                cwd: home_dir(),
-            });
+            return Ok(self.piped_launch(&remote_sh(&inner, &[])));
         };
 
-        if !self.has("tmux") {
-            self.install_tmux()?;
-        }
-        let name = shell_quote(&tmux_name(&session.id));
-        let conf = shell_quote(TMUX_CONF);
+        self.install_tmux()?;
         let script = format!(
-            "mkdir -p \"$HOME/.worki\" && printf %s {conf} > \"$HOME/.worki/tmux.conf\" && \
-             tmux -L {TMUX_SOCKET} -f \"$HOME/.worki/tmux.conf\" new-session -d -s {name} -c {cwd_q} {inner_q} && \
-             tmux -L {TMUX_SOCKET} set-option -t {name} @worki_worktree {cwd_q} >/dev/null && \
-             tmux -L {TMUX_SOCKET} set-option -t {name} @worki_title {title} >/dev/null && \
-             tmux -L {TMUX_SOCKET} set-option -t {name} @worki_profile {profile} >/dev/null; \
-             exec tmux -L {TMUX_SOCKET} attach-session -t {name}",
-            cwd_q = shell_quote(&cwd),
-            inner_q = shell_quote(&format!("sh -c {}", shell_quote(&format!("{PATH_PRELUDE}{inner}")))),
-            title = shell_quote(&session.title),
-            profile = shell_quote(session.profile_id.as_deref().unwrap_or("")),
+            "{}; exec tmux -L {TMUX_SOCKET} attach-session -t {}",
+            tmux_start(session, &cwd, &format!("{PATH_PRELUDE}{inner}"), None),
+            shell_quote(&tmux_name(&session.id)),
         );
         Ok(self.interactive_launch(&script, home_dir()))
     }
@@ -720,8 +822,65 @@ mod tests {
     }
 
     #[test]
+    fn relays_a_chat_agent_across_connections() {
+        use std::io::{BufRead, BufReader, Write};
+        let home = tempfile::tempdir().unwrap();
+        let bin = home.path().join("bin");
+        let dir = home.path().join(CHAT_DIRS).join("c1");
+        std::fs::create_dir_all(&bin).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(bin.join("tmux"), "#!/bin/sh\nexit 0\n").unwrap();
+        crate::os::set_mode(&bin.join("tmux"), crate::os::Mode::Executable).unwrap();
+        crate::os::sh_c(&format!(
+            "mkfifo {0}/in && : > {0}/out",
+            shell_quote(&dir.to_string_lossy())
+        ))
+        .status()
+        .unwrap();
+        let path = format!("{}:/usr/bin:/bin", bin.display());
+        let agent = "while read l; do [ \"$l\" = quit ] && exit 7; echo \"$l\"; done";
+        let mut wrapper = crate::os::sh_c(&chat_wrapper("c1", agent))
+            .env("HOME", home.path())
+            .env("PATH", &path)
+            .spawn()
+            .unwrap();
+        let attach = || {
+            crate::os::sh_c(&remote_sh(&chat_attach_script(), &["c1"]))
+                .env("HOME", home.path())
+                .env("PATH", &path)
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .stderr(Stdio::piped())
+                .spawn()
+                .unwrap()
+        };
+        let read_line = |out: &mut BufReader<std::process::ChildStdout>| {
+            let mut line = String::new();
+            out.read_line(&mut line).unwrap();
+            line
+        };
+
+        let mut first = attach();
+        let mut out = BufReader::new(first.stdout.take().unwrap());
+        assert_eq!(read_line(&mut out), "worki-chat-size 0\n");
+        first.stdin.as_mut().unwrap().write_all(b"hello\n").unwrap();
+        assert_eq!(read_line(&mut out), "hello\n");
+        drop(first.stdin.take());
+        assert_eq!(first.wait().unwrap().code(), Some(1));
+        assert!(!dir.join("exit").exists());
+
+        let mut second = attach();
+        let mut out = BufReader::new(second.stdout.take().unwrap());
+        assert_eq!(read_line(&mut out), "worki-chat-size 6\n");
+        assert_eq!(read_line(&mut out), "hello\n");
+        second.stdin.as_mut().unwrap().write_all(b"quit\n").unwrap();
+        assert_eq!(second.wait().unwrap().code(), Some(7));
+        assert!(wrapper.wait().unwrap().success());
+    }
+
+    #[test]
     fn parses_tmux_listing() {
-        let text = "worki-abc\t/w/feat\tClaude Code\tclaude\nother\t\t\t\nworki-def\t/w/x\t\t\nworki-ghi\t\t\t\n";
+        let text = "worki-abc\t/w/feat\tClaude Code\tclaude\t\nother\t\t\t\t\nworki-def\t/w/x\t\t\tchat\nworki-ghi\t\t\t\t\n";
         let s = parse_tmux_sessions(text);
         assert_eq!(s.len(), 2);
         assert_eq!(
@@ -730,9 +889,11 @@ mod tests {
                 id: "abc".into(),
                 worktree: "/w/feat".into(),
                 title: "Claude Code".into(),
-                profile_id: Some("claude".into())
+                profile_id: Some("claude".into()),
+                chat: false,
             }
         );
+        assert!(s[1].chat);
         assert_eq!(
             (s[1].title.as_str(), s[1].profile_id.as_deref()),
             ("Session", None)

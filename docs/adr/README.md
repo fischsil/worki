@@ -18,7 +18,7 @@ under a "Changed" heading, or add a new ADR and mark the old one superseded.
 | [0004](0004-container-isolation.md) | Container isolation (Docker, Podman, Apple, sbx) | Same-path mounts, `.git` config/hooks/pointers read-only, only `worki-*` touched |
 | [0005](0005-secrets.md) | Secrets | One vault item (Keychain, or Secret Service on Linux), scoped keys, values never in argv |
 | [0006](0006-git-and-github-via-cli.md) | Git and GitHub via CLI | All git through `Host`; `gh` for GitHub; push only with lease |
-| [0007](0007-remote-projects-over-ssh.md) | Remote projects over SSH | `Host::Ssh` for git, `Isolation::Ssh` for sessions, tmux keeps them alive |
+| [0007](0007-remote-projects-over-ssh.md) | Remote projects over SSH | `Host::Ssh` for git, `Isolation::Ssh` for sessions, tmux keeps them and chats alive |
 | [0008](0008-persistence.md) | Persistence | Two SQLite tables, JSON settings keys, append-only migrations, worktrees discovered |
 | [0009](0009-agent-status-in-band.md) | Agent status travels in-band | OSC markers through `$WORKI_TTY`; Claude hooks via `--settings`; no hook socket |
 | [0010](0010-pty-sessions-in-process.md) | PTY sessions live in the app | 4 MiB replay, raw-byte channel, restart = saved sessions + agent resume |

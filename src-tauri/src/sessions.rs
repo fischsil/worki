@@ -24,7 +24,7 @@ use worki_pty::{ChatSpec, OnConversation, SessionInfo, SessionState, SpawnSpec};
 
 use crate::activity::{track, Log, Scope};
 use crate::delegate::{start_link, McpLinks};
-use crate::{blocking, err, AppState, CmdResult};
+use crate::{blocking, err, err_chain, AppState, CmdResult};
 
 #[tauri::command]
 pub fn list_sessions(state: State<'_, AppState>) -> Vec<SessionInfo> {
@@ -183,13 +183,7 @@ async fn start_session(
     let launch = blocking(move || backend_isolation.backend().launch(&req)).await?;
 
     let remote = project.remote.is_some();
-    let resumable = matches!(
-        isolation,
-        Isolation::Ssh {
-            keep_alive: true,
-            ..
-        }
-    );
+    let resumable = isolation.keeps_sessions_alive();
     let saved = match (&profile, &profile_id) {
         (Some(p), Some(profile_id)) if resumes(p) && !resumable => Some(SavedSession {
             id: id.clone(),
@@ -747,14 +741,7 @@ pub async fn restore_agent_sessions(
             let state = app.state::<AppState>();
             let id = s.id.clone();
             let started = if s.chat {
-                start_chat(
-                    &state,
-                    s.project_id,
-                    s.worktree_path,
-                    s.profile_id,
-                    Some(s.id),
-                )
-                .await
+                continue_chat(&state, &project, s.worktree_path, s.profile_id, s.id).await
             } else {
                 start_session(
                     &state,
@@ -846,6 +833,10 @@ pub async fn reconnect_session(
     let info = session_info(&state, &id)?;
     let host = remote_of(&state, &info).ok_or("this session can't be reconnected")?;
     let project = project_for(&state, &info.worktree_path)?;
+    if info.kind == worki_pty::SessionKind::Chat {
+        let profile_id = info.profile_id.clone().ok_or("this chat has no agent")?;
+        return continue_chat(&state, &project, info.worktree_path, profile_id, id).await;
+    }
     let (host, exists) = crate::spawn_traced(move || {
         let exists = host.session_exists(&id);
         (host, exists)
@@ -935,9 +926,10 @@ pub async fn restore_remote_sessions(state: State<'_, AppState>) -> CmdResult<us
         };
         let current = state.sessions.list();
         for remote in found {
-            if current
-                .iter()
-                .any(|s| s.id == remote.id && s.state == SessionState::Running)
+            if remote.chat
+                || current
+                    .iter()
+                    .any(|s| s.id == remote.id && s.state == SessionState::Running)
             {
                 continue;
             }
@@ -977,8 +969,64 @@ pub async fn restore_remote_sessions(state: State<'_, AppState>) -> CmdResult<us
     Ok(attached)
 }
 
+/// Continues the chat `id`: attaches to its agent when that kept running on the host (see
+/// [`run_chat`]), else ends what is left of it there and resumes the conversation. Fails without
+/// changing anything when the host can't be reached, so a later try can still attach.
+async fn continue_chat(
+    state: &AppState,
+    project: &Project,
+    worktree: PathBuf,
+    profile_id: String,
+    id: String,
+) -> CmdResult<SessionInfo> {
+    let kept_alive = state
+        .projects
+        .isolation_for_worktree(project, &worktree)
+        .is_ok_and(|isolation| isolation.keeps_sessions_alive());
+    if let Some(remote) = project.remote.as_ref().filter(|_| kept_alive) {
+        let host = Ssh::new(remote.target(), true);
+        let chat = id.clone();
+        let (host, running) = crate::spawn_traced(move || {
+            let running = chat_journal(&chat)
+                .is_file()
+                .then(|| host.chat_running(&chat));
+            (host, running)
+        })
+        .await
+        .map_err(err)?;
+        if running.transpose().map_err(err_chain)? == Some(true) {
+            let attached = run_chat(
+                state,
+                project.id.clone(),
+                worktree.clone(),
+                profile_id.clone(),
+                Some(id.clone()),
+                true,
+            )
+            .await;
+            match attached {
+                Ok(info) => return Ok(info),
+                Err(e) => tracing::warn!("attaching to chat {id}: {e}; resuming it instead"),
+            }
+        }
+        let chat = id.clone();
+        crate::spawn_traced(move || end_remote_on(&host, &chat))
+            .await
+            .map_err(err)?;
+    }
+    run_chat(
+        state,
+        project.id.clone(),
+        worktree,
+        profile_id,
+        Some(id),
+        false,
+    )
+    .await
+}
+
 /// Ends the session's remote side too, for kept-alive sessions.
-fn end_remote(state: &AppState, id: &str) {
+pub(crate) fn end_remote(state: &AppState, id: &str) {
     let Some(host) = session_info(state, id)
         .ok()
         .and_then(|info| remote_of(state, &info))
@@ -986,11 +1034,14 @@ fn end_remote(state: &AppState, id: &str) {
         return;
     };
     let id = id.to_owned();
-    std::thread::spawn(move || {
-        if let Err(e) = host.kill_session(&id) {
-            tracing::warn!("ending remote session {id}: {e:#}");
-        }
-    });
+    std::thread::spawn(move || end_remote_on(&host, &id));
+}
+
+fn end_remote_on(host: &Ssh, id: &str) {
+    if let Err(e) = host.kill_session(id) {
+        tracing::warn!("ending remote session {id}: {e:#}");
+    }
+    std::fs::remove_file(chat_journal(id)).ok();
 }
 
 /// Starts an agent as a chat instead of in a terminal. Its output (see `attach_session`) is one
@@ -1018,6 +1069,19 @@ pub(crate) async fn start_chat(
     worktree_path: PathBuf,
     profile_id: String,
     id: Option<String>,
+) -> CmdResult<SessionInfo> {
+    run_chat(state, project_id, worktree_path, profile_id, id, false).await
+}
+
+/// Starts a chat, or with `reattach` attaches to the kept-alive remote chat `id` whose agent
+/// kept running.
+async fn run_chat(
+    state: &AppState,
+    project_id: String,
+    worktree_path: PathBuf,
+    profile_id: String,
+    id: Option<String>,
+    reattach: bool,
 ) -> CmdResult<SessionInfo> {
     let resuming = id.is_some();
     let Prepared {
@@ -1064,16 +1128,30 @@ pub(crate) async fn start_chat(
         &id,
     )
     .await;
-    let (agent, req) = chat_request(&profile, &worktree_path, env, &id, &claude, mcp, confined)
+    let (agent, mut req) = chat_request(&profile, &worktree_path, env, &id, &claude, mcp, confined)
         .ok_or_else(|| {
             format!(
                 "{} can't run as a chat yet; start it in a terminal",
                 profile.name
             )
         })?;
-    let backend_isolation = isolation.clone();
-    let launch = blocking(move || backend_isolation.backend().launch(&req)).await?;
-    let mut protocol: Box<dyn ChatProtocol> = match (agent, acp_agent(agent)) {
+    req.session = Some(SessionMeta {
+        id: id.clone(),
+        title: title.clone(),
+        profile_id: Some(profile_id.clone()),
+    });
+    let keeps_running = isolation.keeps_sessions_alive();
+    let launch = match (reattach, project.remote.as_ref()) {
+        (true, Some(remote)) if keeps_running => {
+            Ssh::new(remote.target(), true).chat_attach_launch(&id)
+        }
+        (true, _) => return Err("this chat can't be attached to".into()),
+        (false, _) => {
+            let backend_isolation = isolation.clone();
+            blocking(move || backend_isolation.backend().launch(&req)).await?
+        }
+    };
+    let protocol: Box<dyn ChatProtocol> = match (agent, acp_agent(agent)) {
         (_, Some(acp)) => {
             let mut protocol =
                 AcpProtocol::new(acp, isolation.agent_path(&worktree_path).to_string_lossy())
@@ -1099,11 +1177,10 @@ pub(crate) async fn start_chat(
         )),
         (_, None) => Box::new(ClaudeProtocol::new(id.clone()).with_remote_control(remote_control)),
     };
-    let history = if resuming {
-        let transcript = read_transcript(&isolation, &worktree_path, agent, &id).await;
-        protocol.history(&transcript)
+    let transcript = if resuming && !reattach {
+        Some(read_transcript(&isolation, &worktree_path, agent, &id).await)
     } else {
-        Vec::new()
+        None
     };
     let info = state
         .sessions
@@ -1119,7 +1196,9 @@ pub(crate) async fn start_chat(
             run_as: (isolation != Isolation::None).then(|| isolation.label()),
             cwd: project.remote.is_some().then_some(launch.cwd),
             protocol,
-            history,
+            transcript,
+            journal: keeps_running.then(|| chat_journal(&id)),
+            reattach,
             on_conversation: acp_agent(agent).map(|_| {
                 record_acp_session(agent, isolation.clone(), worktree_path.clone(), id.clone())
             }),
@@ -1140,6 +1219,13 @@ pub(crate) async fn start_chat(
         tracing::warn!("saving session {}: {e:#}", info.id);
     }
     Ok(info)
+}
+
+/// Where worki records what it asked of a kept-alive chat's agent, to catch up after a restart.
+fn chat_journal(id: &str) -> PathBuf {
+    worki_core::paths::data_dir()
+        .join("chats")
+        .join(format!("{}.jsonl", worki_core::paths::slug(id)))
 }
 
 /// The command that continues the agent session `id` in the user's own terminal, in the

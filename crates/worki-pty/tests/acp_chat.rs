@@ -48,7 +48,9 @@ fn spawn(
         run_as: None,
         cwd: None,
         protocol: Box::new(protocol),
-        history: Vec::new(),
+        transcript: None,
+        journal: None,
+        reattach: false,
         on_conversation: Some(Box::new(move |c: &str| {
             *record.lock().unwrap() = Some(c.to_owned())
         })),

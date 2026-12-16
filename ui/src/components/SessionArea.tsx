@@ -240,7 +240,7 @@ export function SessionArea({ project, worktree }: { project: Project; worktree:
             <TerminalView key={`${active.id}-${active.createdAt}`} sessionId={active.id} active />
           ))}
         {active?.state.kind === "exited" &&
-          (active.resumable && active.state.code !== 0 ? (
+          (active.resumable && (active.kind === "chat" ? active.state.code === 255 : active.state.code !== 0) ? (
             <ExitBanner message={<>Connection to {active.runAs ?? "the host"} lost. The session keeps running there.</>}>
               <Button variant="primary" onClick={() => reconnect(active)}>
                 <RotateCcw size={12} />

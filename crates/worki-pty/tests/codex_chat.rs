@@ -39,7 +39,9 @@ fn spawn(host: &SessionHost, dir: &std::path::Path, id: &str, protocol: CodexPro
         run_as: None,
         cwd: None,
         protocol: Box::new(protocol),
-        history: Vec::new(),
+        transcript: None,
+        journal: None,
+        reattach: false,
         on_conversation: None,
     })
     .unwrap();
