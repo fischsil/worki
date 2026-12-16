@@ -19,6 +19,7 @@ document.addEventListener("contextmenu", (e) => {
 
 await loadBuiltInAgents();
 
+
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <QueryClientProvider client={queryClient}>

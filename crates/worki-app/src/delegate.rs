@@ -10,8 +10,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use crate::App;
 use serde_json::{json, Value};
-use tauri::{AppHandle, Manager};
 use worki_core::launch::{
     delegate_request, mcp_link_command, takes_mcp, ChatAgent, DELEGATE_MAX_RUN_SECS,
 };
@@ -20,7 +20,7 @@ use worki_isolation::LaunchRequest;
 use worki_pty::mcp::{Cancel, McpLink, ToolOutcome, ToolSpec, Tools};
 
 use crate::sessions::{prepare, Prepared};
-use crate::{blocking, err, AppState};
+use crate::{blocking, err, AppState, State};
 
 #[derive(Default)]
 pub struct McpLinks(Mutex<HashMap<String, McpLink>>);
@@ -94,7 +94,7 @@ pub async fn start_link(
 
 /// The tools of one agent session, which runs in `worktree` of `project_id`.
 struct Delegation {
-    app: AppHandle,
+    app: App,
     project_id: String,
     worktree: PathBuf,
 }
@@ -147,7 +147,7 @@ fn pick<'a>(
 }
 
 impl Delegation {
-    fn state(&self) -> tauri::State<'_, AppState> {
+    fn state(&self) -> State<'_, AppState> {
         self.app.state::<AppState>()
     }
 
@@ -182,7 +182,7 @@ impl Delegation {
         projects
             .into_iter()
             .flat_map(|project| {
-                let worktrees = tauri::async_runtime::block_on(service.list_worktrees(&project.id))
+                let worktrees = crate::runtime::block_on(service.list_worktrees(&project.id))
                     .unwrap_or_default();
                 worktrees.into_iter().map(move |worktree| Target {
                     project: project.clone(),
@@ -280,8 +280,8 @@ impl Delegation {
             env,
             confined,
             ..
-        } = tauri::async_runtime::block_on(prepare(
-            &state,
+        } = crate::runtime::block_on(prepare(
+            state,
             &target.project.id,
             &target.worktree.path,
             Some(&profile.id),

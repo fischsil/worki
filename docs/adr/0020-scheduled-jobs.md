@@ -32,7 +32,7 @@ worktrees, isolation and secrets.
   project (ADR 0019) has only its folder, so a job there is a "global" job. The main checkout
   refuses User Isolation when the job is saved (ADR 0003), and a run is skipped while another
   session is open there.
-- **Scheduler** (`src-tauri/src/jobs.rs`): a 10 s tick in the app process (ADR 0010, no daemon).
+- **Scheduler** (`crates/worki-app/src/jobs.rs`): a 10 s tick in the app process (ADR 0010, no daemon).
   `take_due_jobs` moves each due job's `next_run_at` on before it starts, so a job is never due
   twice. A run due more than 5 minutes ago (worki was closed) runs once if the job catches up,
   else is recorded as skipped. A job whose previous run is still active records a skipped run.

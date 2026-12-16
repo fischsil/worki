@@ -3,8 +3,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
 
-use tauri::ipc::{Channel, InvokeResponseBody};
-use tauri::{Emitter, Manager, State};
+use crate::ws::Stream;
 use worki_core::launch::{
     acp_mcp_server, chat_history_command, chat_prompt, chat_request, continue_command,
     delete_conversation_command, record_acp_session_command, resumes, session_env, session_request,
@@ -24,16 +23,16 @@ use worki_pty::{ChatSpec, OnConversation, SessionInfo, SessionState, SpawnSpec};
 
 use crate::activity::{track, Log, Scope};
 use crate::delegate::{start_link, McpLinks};
-use crate::{blocking, err, err_chain, AppState, CmdResult};
+use crate::{blocking, err, err_chain, App, AppState, CmdResult, State};
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn list_sessions(state: State<'_, AppState>) -> Vec<SessionInfo> {
     state.sessions.list()
 }
 
 /// `profile_id: None` opens a plain shell. Runs inside the project's isolation. `resume_id`
 /// reuses a closed session's id, so a Claude session continues its conversation.
-#[tauri::command]
+#[worki_macros::command]
 #[allow(clippy::too_many_arguments)]
 pub async fn spawn_session(
     state: State<'_, AppState>,
@@ -51,7 +50,7 @@ pub async fn spawn_session(
         }
     }
     start_session(
-        &state,
+        state,
         project_id,
         worktree_path,
         profile_id,
@@ -65,7 +64,7 @@ pub async fn spawn_session(
 
 /// Opens the user's own shell in the worktree for its terminal panel: on this Mac outside the
 /// worktree's isolation, or on the host of a remote project.
-#[tauri::command]
+#[worki_macros::command]
 pub async fn spawn_worktree_shell(
     state: State<'_, AppState>,
     project_id: String,
@@ -298,7 +297,7 @@ fn check_account(state: &AppState, id: &str, check: AccountCheck) {
 }
 
 /// Checks the running sessions that sign in with the account login folder `dir` again.
-pub fn recheck_account(app: &tauri::AppHandle, dir: &Path) {
+pub fn recheck_account(app: &App, dir: &Path) {
     let running: Vec<String> = app
         .state::<AppState>()
         .sessions
@@ -322,9 +321,9 @@ pub fn recheck_account(app: &tauri::AppHandle, dir: &Path) {
     }
 }
 
-fn run_check(app: &tauri::AppHandle, id: &str, check: AccountCheck) {
+fn run_check(app: &App, id: &str, check: AccountCheck) {
     let (app, id) = (app.clone(), id.to_owned());
-    tauri::async_runtime::spawn(async move {
+    crate::runtime::spawn(async move {
         match read_account(&check.isolation, &check.req, check.token_name).await {
             Ok(account) => {
                 app.state::<AppState>()
@@ -475,7 +474,7 @@ async fn ready_agent(
             worktree_path: worktree.to_owned(),
             agent: agent.clone(),
         };
-        state.app.emit(events::AGENT_INSTALLED, event).ok();
+        state.app.emit(events::AGENT_INSTALLED, event);
     }
     if isolation.is_container() {
         projects
@@ -686,9 +685,9 @@ async fn prepare_steps(
 
 /// Starts the agent sessions that were open when worki last quit again, all at once, resuming
 /// their conversations.
-#[tauri::command]
+#[worki_macros::command]
 pub async fn restore_agent_sessions(
-    app: tauri::AppHandle,
+    app: App,
     state: State<'_, AppState>,
 ) -> CmdResult<RestoreReport> {
     static RESTORED: AtomicBool = AtomicBool::new(false);
@@ -737,14 +736,14 @@ pub async fn restore_agent_sessions(
         }
         let label = format!("{agent} in {place}");
         let app = app.clone();
-        tasks.push(tauri::async_runtime::spawn(async move {
+        tasks.push(crate::runtime::spawn(async move {
             let state = app.state::<AppState>();
             let id = s.id.clone();
             let started = if s.chat {
-                continue_chat(&state, &project, s.worktree_path, s.profile_id, s.id).await
+                continue_chat(state, &project, s.worktree_path, s.profile_id, s.id).await
             } else {
                 start_session(
-                    &state,
+                    state,
                     s.project_id,
                     s.worktree_path,
                     Some(s.profile_id),
@@ -823,19 +822,19 @@ fn attach_spec(
 }
 
 /// Attaches again to a kept-alive remote session after its connection ended.
-#[tauri::command]
+#[worki_macros::command]
 pub async fn reconnect_session(
     state: State<'_, AppState>,
     id: String,
     cols: u16,
     rows: u16,
 ) -> CmdResult<SessionInfo> {
-    let info = session_info(&state, &id)?;
-    let host = remote_of(&state, &info).ok_or("this session can't be reconnected")?;
-    let project = project_for(&state, &info.worktree_path)?;
+    let info = session_info(state, &id)?;
+    let host = remote_of(state, &info).ok_or("this session can't be reconnected")?;
+    let project = project_for(state, &info.worktree_path)?;
     if info.kind == worki_pty::SessionKind::Chat {
         let profile_id = info.profile_id.clone().ok_or("this chat has no agent")?;
-        return continue_chat(&state, &project, info.worktree_path, profile_id, id).await;
+        return continue_chat(state, &project, info.worktree_path, profile_id, id).await;
     }
     let (host, exists) = crate::spawn_traced(move || {
         let exists = host.session_exists(&id);
@@ -850,7 +849,7 @@ pub async fn reconnect_session(
         .sessions
         .spawn(attach_spec(&host, &project, info, cols, rows))
         .map_err(err)?;
-    relink(&state, &project, &info).await;
+    relink(state, &project, &info).await;
     Ok(info)
 }
 
@@ -891,7 +890,7 @@ fn project_for(state: &AppState, path: &Path) -> CmdResult<Project> {
 
 /// Picks up sessions still running on remote hosts (after worki restarted or lost the
 /// connection) and attaches to them. Returns how many were attached.
-#[tauri::command]
+#[worki_macros::command]
 pub async fn restore_remote_sessions(state: State<'_, AppState>) -> CmdResult<usize> {
     let projects: Vec<Project> = state
         .projects
@@ -961,7 +960,7 @@ pub async fn restore_remote_sessions(state: State<'_, AppState>) -> CmdResult<us
                 .sessions
                 .spawn(attach_spec(&host, project, info, 120, 32))
             {
-                relink(&state, project, &info).await;
+                relink(state, project, &info).await;
                 attached += 1;
             }
         }
@@ -1046,7 +1045,7 @@ fn end_remote_on(host: &Ssh, id: &str) {
 
 /// Starts an agent as a chat instead of in a terminal. Its output (see `attach_session`) is one
 /// chat event as JSON per line. `resume_id` continues a closed chat's conversation.
-#[tauri::command]
+#[worki_macros::command]
 pub async fn spawn_chat_session(
     state: State<'_, AppState>,
     project_id: String,
@@ -1059,7 +1058,7 @@ pub async fn spawn_chat_session(
             return Err(format!("session {id} is still open"));
         }
     }
-    start_chat(&state, project_id, worktree_path, profile_id, resume_id).await
+    start_chat(state, project_id, worktree_path, profile_id, resume_id).await
 }
 
 /// Starts a chat, under `id` when it continues a conversation worki ran before.
@@ -1230,7 +1229,7 @@ fn chat_journal(id: &str) -> PathBuf {
 
 /// The command that continues the agent session `id` in the user's own terminal, in the
 /// isolation it ran in (see `continue_command`).
-#[tauri::command]
+#[worki_macros::command]
 pub fn session_continue_command(state: State<'_, AppState>, id: String) -> CmdResult<String> {
     let (worktree, profile_id) = match state.sessions.list().into_iter().find(|s| s.id == id) {
         Some(info) => (info.worktree_path, info.profile_id),
@@ -1292,7 +1291,7 @@ fn record_acp_session(
             record_acp_session_command(agent, &id, acp_session),
         );
         let (isolation, id) = (isolation.clone(), id.clone());
-        tauri::async_runtime::spawn(async move {
+        crate::runtime::spawn(async move {
             if let Err(e) = run_captured_in(&isolation, req).await {
                 tracing::warn!("recording the chat session of {id}: {e}");
             }
@@ -1385,7 +1384,7 @@ pub enum AttachmentInput {
     },
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn send_chat_message(
     state: State<'_, AppState>,
     id: String,
@@ -1412,7 +1411,7 @@ pub async fn send_chat_message(
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn answer_chat_permission(
     state: State<'_, AppState>,
     id: String,
@@ -1425,7 +1424,7 @@ pub fn answer_chat_permission(
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn change_chat_setting(
     state: State<'_, AppState>,
     id: String,
@@ -1440,7 +1439,7 @@ pub async fn change_chat_setting(
         let session = state.sessions.list().into_iter().find(|s| s.id == id);
         if let Some(session) = session.filter(is_claude) {
             let path = &session.worktree_path;
-            let project = project_for(&state, path)?;
+            let project = project_for(state, path)?;
             let isolation = state
                 .projects
                 .isolation_for_worktree(&project, path)
@@ -1460,7 +1459,7 @@ async fn allow_remote_control(isolation: &Isolation) {
     }
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn stop_chat_tasks(
     state: State<'_, AppState>,
     id: String,
@@ -1469,52 +1468,45 @@ pub fn stop_chat_tasks(
     state.sessions.stop_tasks(&id, &task_ids).map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn background_chat_commands(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     state.sessions.background(&id).map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn chat_image(state: State<'_, AppState>, id: String, image: usize) -> CmdResult<String> {
     state.sessions.chat_image(&id, image).map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn interrupt_chat(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     state.sessions.interrupt(&id).map_err(err)
 }
 
 /// Streams the session's replay buffer followed by live output as raw bytes.
-#[tauri::command]
+#[worki_macros::command]
 pub fn attach_session(
     state: State<'_, AppState>,
     id: String,
-    on_data: Channel<InvokeResponseBody>,
+    on_data: Stream<Vec<u8>>,
 ) -> CmdResult<u64> {
     state
         .sessions
-        .attach(
-            &id,
-            Box::new(move |bytes: &[u8]| {
-                on_data
-                    .send(InvokeResponseBody::Raw(bytes.to_vec()))
-                    .is_ok()
-            }),
-        )
+        .attach(&id, Box::new(move |bytes: &[u8]| on_data.send_bytes(bytes)))
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn detach_session(state: State<'_, AppState>, id: String, sink_id: u64) {
     state.sessions.detach(&id, sink_id)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn write_session(state: State<'_, AppState>, id: String, data: String) -> CmdResult<()> {
     state.sessions.write(&id, data.as_bytes()).map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn resize_session(
     state: State<'_, AppState>,
     id: String,
@@ -1524,14 +1516,14 @@ pub fn resize_session(
     state.sessions.resize(&id, cols, rows).map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn dismiss_attention(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     state.sessions.dismiss_attention(&id).map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn close_session(state: State<'_, AppState>, id: String) -> CmdResult<()> {
-    end_remote(&state, &id);
+    end_remote(state, &id);
     state.app.state::<McpLinks>().end(&id);
     state.projects.forget_session(&id).ok();
     state.sessions.close(&id).map_err(err)

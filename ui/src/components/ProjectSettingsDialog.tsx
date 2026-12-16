@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ask, message } from "@tauri-apps/plugin-dialog";
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { ask, message } from "../lib/native";
+import { revealItemInDir } from "../lib/native";
 import { Bot, Box, FolderOpen, KeyRound, Settings, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 

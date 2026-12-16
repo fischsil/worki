@@ -9,7 +9,7 @@ nothing happens out of sight, and nothing blocks the UI.
 
 ## Decision
 
-- Long operations run in `activity::track(app, title, scope, |log| …)` (`src-tauri/src/activity.rs`):
+- Long operations run in `activity::track(app, title, scope, |log| …)` (`crates/worki-app/src/activity.rs`):
   emits `activity` and `activity-log` events, keeps the last 50 activities (500 lines each, running
   ones never evicted), and a drop guard marks it finished ("Stopped.") if the future is dropped.
   `log.fail()` marks failure while the result still succeeds (e.g. a failed setup script).
@@ -19,7 +19,7 @@ nothing happens out of sight, and nothing blocks the UI.
   into `spawn_blocking`; `Command::traced()` / `Host::run` report each command line.
 - **Redaction** (`worki-isolation/src/trace.rs`): in `NAME=value` args, the value is hidden when NAME
   contains TOKEN, KEY, SECRET, PASSWORD, PASSWD or CREDENTIAL; lines are capped at 400 chars.
-- **Log file** (`src-tauri/src/logging.rs`): `tracing` goes to stderr and to a daily file
+- **Log file** (`crates/worki-app/src/logging.rs`): `tracing` goes to stderr and to a daily file
   `worki.<date>.log` in Tauri's `app_log_dir` (`~/Library/Logs/io.fibe.worki`,
   `~/.local/share/io.fibe.worki/logs`), seven files kept; Help › Show Log Folder opens it. Each
   activity writes its start, steps, commands (already redacted) and end there. Command output

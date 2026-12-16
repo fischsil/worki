@@ -1,5 +1,5 @@
 import { type QueryClient, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open } from "./native";
 import { useState } from "react";
 
 import {
@@ -16,10 +16,12 @@ import {
 } from "./api";
 import { useUi } from "./store";
 import { toast } from "./toast";
+import { offers } from "./transport";
 
 export const keys = {
   projects: ["projects"] as const,
   keepAwake: ["keepAwake"] as const,
+  browserAccess: ["browserAccess"] as const,
   chatImage: (sessionId: string, image: number) => ["chatImage", sessionId, image] as const,
   activities: ["activities"] as const,
   worktrees: (projectId: string) => ["worktrees", projectId] as const,
@@ -58,7 +60,8 @@ export const keys = {
 
 export const useJobs = () => useQuery({ queryKey: keys.jobs, queryFn: api.listJobs });
 
-export const useOpenerSettings = () => useQuery({ queryKey: keys.openers, queryFn: api.openerSettings });
+export const useOpenerSettings = () =>
+  useQuery({ queryKey: keys.openers, queryFn: api.openerSettings, enabled: offers("open_in_app") });
 
 export const useAppIcon = (app: string) =>
   useQuery({ queryKey: keys.appIcon(app), queryFn: () => api.appIcon(app), staleTime: Infinity });

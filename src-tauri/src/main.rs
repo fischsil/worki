@@ -6,5 +6,5 @@ fn main() {
     if std::env::var_os("APPIMAGE").is_some() {
         std::env::remove_var("GTK_MODULES");
     }
-    worki_app::run()
+    worki_desktop::run()
 }

@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { api, defaultOpener, errorMessage, type OpenerApp } from "../lib/api";
 import { useAppIcon, useOpenerSettings } from "../lib/queries";
 import { useUi } from "../lib/store";
+import { offers } from "../lib/transport";
+import { RemoteOpenInMenu } from "./RemoteOpenIn";
 
 export function AppIcon({ app, size = 16 }: { app: OpenerApp; size?: number }) {
   const { data: icon } = useAppIcon(app.path);
@@ -19,6 +21,10 @@ export function AppIcon({ app, size = 16 }: { app: OpenerApp; size?: number }) {
  * editors; the arrow lists all configured apps.
  */
 export function OpenInMenu({ path, file }: { path: string; file?: string | null }) {
+  return offers("open_in_app") ? <AppOpenInMenu path={path} file={file} /> : <RemoteOpenInMenu path={path} />;
+}
+
+function AppOpenInMenu({ path, file }: { path: string; file?: string | null }) {
   const { data: settings } = useOpenerSettings();
   const openDialog = useUi((s) => s.openDialog);
   const [open, setOpen] = useState(false);

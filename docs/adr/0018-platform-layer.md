@@ -45,10 +45,13 @@ OS in several ways: `not(target_os = "macos")` meaning Linux, `cfg` blocks insid
   - `worki-isolation::acl`, `mac_user`: User Isolation ([0003](0003-user-isolation.md)). `acl`
     is `cfg(unix)`; `mac_user` is `unavailable.rs` on Windows.
   - `worki-core::openers` and `src-tauri::openers`: "Open in".
-  - `src-tauri::awake`: each OS file gives the `command()` that holds the computer awake;
+  - `worki-app::awake`: each OS file gives the `command()` that holds the computer awake;
     `unix.rs` runs it as a `Hold`, released on drop. `windows.rs` gives its own `hold()`, a
     thread that keeps `SetThreadExecutionState` until the `Hold` is dropped.
   - `src-tauri::dictation`: picked by path in `lib.rs`.
+  - `src-tauri::tray`: `HIDE_ON_CLOSE`, whether closing the window keeps worki running in the
+    tray. Off on Linux, where some desktops show no tray icon. `TEMPLATE_ICON`: macOS gets a
+    black template glyph (`icons/tray-template.png`); the others the color app icon.
 - **Isolation availability** is `Isolation::available()`; `validate` refuses what it rejects.
   `PLATFORMS[*].unavailableIsolations` in the UI says the same for the picker.
 - **UI**: `ui/src/lib/platform.ts` has one entry per OS in `PLATFORMS`; components read

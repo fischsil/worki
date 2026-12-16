@@ -3,7 +3,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
-use tauri::{AppHandle, Emitter, Manager, State};
+use crate::{App, State};
 use worki_core::jobs::{self, Due, Job, JobOverview, JobRun, JobSpec, Place, RunStatus, Schedule};
 use worki_core::launch::ChatAgent;
 use worki_core::{CreateWorktree, Project, ProjectKind};
@@ -54,8 +54,8 @@ impl From<&str> for RunError {
     }
 }
 
-pub fn start_scheduler(app: AppHandle) {
-    tauri::async_runtime::spawn(async move {
+pub fn start_scheduler(app: App) {
+    crate::runtime::spawn(async move {
         interrupt_runs(&app);
         loop {
             tick(&app).await;
@@ -64,10 +64,10 @@ pub fn start_scheduler(app: AppHandle) {
     });
 }
 
-async fn tick(app: &AppHandle) {
+async fn tick(app: &App) {
     let state = app.state::<AppState>();
-    let mut changed = refresh_runs(app, &state);
-    close_ended_chats(app, &state);
+    let mut changed = refresh_runs(app, state);
+    close_ended_chats(app, state);
     match state.projects.take_due_jobs(jobs::now()) {
         Ok(due) => {
             for (job, due) in due {
@@ -82,7 +82,7 @@ async fn tick(app: &AppHandle) {
                         )
                         .map(drop)
                         .map_err(err),
-                    Due::Run => launch(app, &state, job).map(drop),
+                    Due::Run => launch(app, state, job).map(drop),
                 };
                 if let Err(e) = result {
                     tracing::warn!("starting a job run: {e}");
@@ -92,25 +92,25 @@ async fn tick(app: &AppHandle) {
         Err(e) => tracing::warn!("reading due jobs: {e:#}"),
     }
     if changed {
-        app.emit(CHANGED, ()).ok();
+        app.emit(CHANGED, ());
     }
 }
 
 /// Runs still active from the last time worki ran lost their session when it quit. Each keeps
 /// its session id, so "Open session" can resume the chat.
-fn interrupt_runs(app: &AppHandle) {
+fn interrupt_runs(app: &App) {
     let state = app.state::<AppState>();
     for run in state.projects.active_job_runs().unwrap_or_default() {
         let message = match run.session_id {
             Some(_) => "worki was closed during the run",
             None => NEVER_STARTED,
         };
-        finish(&state, run, RunStatus::Failed, Some(message.into()));
+        finish(state, run, RunStatus::Failed, Some(message.into()));
     }
 }
 
 /// Moves active runs on from what their sessions do now.
-fn refresh_runs(app: &AppHandle, state: &AppState) -> bool {
+fn refresh_runs(app: &App, state: &AppState) -> bool {
     let runs = app.state::<JobRuns>();
     let active = match state.projects.active_job_runs() {
         Ok(active) => active,
@@ -182,7 +182,7 @@ fn refresh_runs(app: &AppHandle, state: &AppState) -> bool {
 
 /// Closes a finished run's chat once it has sat idle for [`KEEP_CHAT`]. A chat the user went on
 /// with after the run is theirs and stays.
-fn close_ended_chats(app: &AppHandle, state: &AppState) {
+fn close_ended_chats(app: &App, state: &AppState) {
     let runs = app.state::<JobRuns>();
     let mut ended = lock(&runs.ended);
     if ended.is_empty() {
@@ -228,7 +228,7 @@ fn save(state: &AppState, run: JobRun) {
     }
 }
 
-fn launch(app: &AppHandle, state: &AppState, job: Job) -> CmdResult<JobRun> {
+fn launch(app: &App, state: &AppState, job: Job) -> CmdResult<JobRun> {
     let projects = &state.projects;
     let active = projects.active_job_runs().map_err(err)?;
     if active.iter().any(|r| r.job_id == job.id) {
@@ -246,9 +246,9 @@ fn launch(app: &AppHandle, state: &AppState, job: Job) -> CmdResult<JobRun> {
     lock(&app.state::<JobRuns>().starting).insert(run.id.clone());
     let app = app.clone();
     let started = run.clone();
-    tauri::async_runtime::spawn(async move {
+    crate::runtime::spawn(async move {
         let state = app.state::<AppState>();
-        let result = run_job(&state, &job).await;
+        let result = run_job(state, &job).await;
         let run = match result {
             Ok((session_id, path, warnings)) => JobRun {
                 session_id: Some(session_id),
@@ -267,9 +267,9 @@ fn launch(app: &AppHandle, state: &AppState, job: Job) -> CmdResult<JobRun> {
                 ..started
             },
         };
-        save(&state, run.clone());
+        save(state, run.clone());
         lock(&app.state::<JobRuns>().starting).remove(&run.id);
-        app.emit(CHANGED, ()).ok();
+        app.emit(CHANGED, ());
     });
     Ok(run)
 }
@@ -396,17 +396,17 @@ async fn create_worktree(
     Ok(created.worktree.path)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn list_jobs(state: State<'_, AppState>) -> CmdResult<Vec<JobOverview>> {
     state.projects.job_overview().map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn job_runs(state: State<'_, AppState>, job_id: String) -> CmdResult<Vec<JobRun>> {
     state.projects.job_runs(&job_id).map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn save_job(
     state: State<'_, AppState>,
     id: Option<String>,
@@ -420,30 +420,30 @@ pub fn save_job(
         .map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub async fn delete_job(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     let conversations = state.projects.delete_job(&id).map_err(err)?;
-    discard_conversations(&state, conversations).await;
+    discard_conversations(state, conversations).await;
     Ok(())
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn set_job_enabled(state: State<'_, AppState>, id: String, enabled: bool) -> CmdResult<Job> {
     state.projects.set_job_enabled(&id, enabled).map_err(err)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn run_job_now(state: State<'_, AppState>, id: String) -> CmdResult<JobRun> {
     let job = state.projects.job(&id).map_err(err)?;
-    launch(&state.app, &state, job)
+    launch(&state.app, state, job)
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn next_job_run(schedule: Schedule) -> Option<i64> {
     jobs::next_run(&schedule, jobs::now())
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn dismiss_job_run(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     state.projects.dismiss_job_run(&id).map_err(err)
 }

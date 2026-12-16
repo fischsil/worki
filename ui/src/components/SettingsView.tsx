@@ -7,12 +7,14 @@ import { AppearanceSettings } from "./AppearanceSettings";
 import { GeneralSettings } from "./GeneralSettings";
 import { IsolationDialog } from "./IsolationDialog";
 import { OpenInSettings } from "./OpenInSettings";
+import { RemoteOpenInSettings } from "./RemoteOpenIn";
 import { type SettingsPage, SettingsWindow } from "./SettingsWindow";
 import { SnapshotSettings } from "./SnapshotSettings";
 import { SshHostsSettings } from "./SshHostsSettings";
 import { Dialog, EmbeddedDialog } from "./ui";
 import { VariablesEditor } from "./VariablesEditor";
 import { platform } from "../lib/platform";
+import { offers } from "../lib/transport";
 
 export const SETTINGS_PAGES: SettingsPage<SettingsTab>[] = [
   { id: "general", label: "General", icon: <Settings size={14} /> },
@@ -45,7 +47,7 @@ export function SettingsView({ tab }: { tab: SettingsTab }) {
         <div key={tab} className="flex min-h-0 flex-1 flex-col gap-12 overflow-y-auto px-6 pt-5 pb-8">
           {tab === "general" && <GeneralSettings />}
           {tab === "appearance" && <AppearanceSettings />}
-          {tab === "openIn" && <OpenInSettings />}
+          {tab === "openIn" && (offers("open_in_app") ? <OpenInSettings /> : <RemoteOpenInSettings />)}
           {tab === "agents" && agents && <AgentSettingsDialog settings={agents} onClose={closeDialog} />}
           {tab === "isolation" && isolation && <IsolationDialog current={isolation.default} onClose={closeDialog} />}
           {tab === "snapshots" && <SnapshotSettings />}

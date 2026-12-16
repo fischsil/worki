@@ -2,9 +2,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::ws::Stream;
+use crate::State;
 use serde::Serialize;
-use tauri::ipc::Channel;
-use tauri::{Emitter, Manager, State};
 use worki_core::agents;
 use worki_core::{secrets, Isolation, LogLine};
 use worki_isolation::{host_which, Backend, BuiltInAgent, LaunchRequest};
@@ -39,7 +39,7 @@ pub struct AuthStatus {
 }
 
 /// Per-agent availability inside `isolation`, with what the human has that could be reused.
-#[tauri::command]
+#[worki_macros::command]
 pub async fn agent_statuses(
     state: State<'_, AppState>,
     isolation: Isolation,
@@ -103,7 +103,7 @@ pub struct BuiltInAgentInfo {
 }
 
 /// The agents worki knows, in the order it shows them.
-#[tauri::command]
+#[worki_macros::command]
 pub fn built_in_agents() -> Vec<BuiltInAgentInfo> {
     worki_isolation::BUILT_IN_AGENTS
         .iter()
@@ -118,7 +118,7 @@ pub fn built_in_agents() -> Vec<BuiltInAgentInfo> {
 }
 
 /// Reuses the human's installation of `executable` inside `isolation`.
-#[tauri::command]
+#[worki_macros::command]
 pub async fn share_agent(isolation: Isolation, executable: String) -> CmdResult<String> {
     isolation.validate().map_err(err)?;
     blocking(move || agents::share_install(isolation.backend().as_ref(), &executable)).await
@@ -143,20 +143,20 @@ pub fn account_from_auth_status(output: &str) -> Option<worki_pty::Account> {
 /// the isolation's secret. Claude Code can't tell whose account a token is, so sessions that sign
 /// in with it show `name` instead. macOS keeps interactive logins only in the Keychain, which agent
 /// users lack.
-#[tauri::command]
+#[worki_macros::command]
 pub async fn sign_in_agent(
     state: State<'_, AppState>,
     isolation: Isolation,
     executable: String,
     name: Option<String>,
-    on_log: Channel<LogLine>,
+    on_log: Stream<LogLine>,
 ) -> CmdResult<()> {
     let scope = isolation.scope_key();
     let secret = BuiltInAgent::of(&executable)
         .and_then(|a| a.token_secret)
         .ok_or_else(|| format!("worki can't sign in {executable}"))?;
     let log = move |line: LogLine| {
-        on_log.send(line).ok();
+        on_log.send(line);
     };
     log(LogLine::Info(
         "Running `claude setup-token` — approve the request in your browser.".into(),
@@ -282,11 +282,10 @@ pub async fn sign_in_codex(
                     url,
                     code,
                 };
-                app.emit(events::AGENT_SIGN_IN, event).ok();
+                app.emit(events::AGENT_SIGN_IN, event);
             }
         });
-        app.emit(events::AGENT_SIGNED_IN, SignInEnded { worktree_path })
-            .ok();
+        app.emit(events::AGENT_SIGNED_IN, SignInEnded { worktree_path });
         match code? {
             Exit::Code(0) => Ok(()),
             Exit::Killed => anyhow::bail!("Codex sign-in was cancelled."),

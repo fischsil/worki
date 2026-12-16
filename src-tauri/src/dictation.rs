@@ -4,6 +4,7 @@
 use std::ptr::NonNull;
 use std::sync::{mpsc, Mutex};
 
+use crate::rpc::Stream;
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::AnyThread;
@@ -14,9 +15,8 @@ use objc2_speech::{
     SFSpeechRecognizer, SFSpeechRecognizerAuthorizationStatus,
 };
 use serde::Serialize;
-use tauri::ipc::Channel;
 
-use crate::{blocking, CmdResult};
+use worki_app::{blocking, CmdResult};
 
 #[derive(Clone, Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
@@ -55,7 +55,7 @@ impl Dictation {
 static CURRENT: Mutex<Option<Dictation>> = Mutex::new(None);
 
 /// Asks for speech recognition the first time; false when the user turned it down.
-#[tauri::command]
+#[worki_macros::command]
 pub async fn dictation_access() -> CmdResult<bool> {
     let status = unsafe { SFSpeechRecognizer::authorizationStatus() };
     if status != SFSpeechRecognizerAuthorizationStatus::NotDetermined {
@@ -73,8 +73,8 @@ pub async fn dictation_access() -> CmdResult<bool> {
 }
 
 /// Starts listening; `on_event` gets the text until `stop_dictation` or `cancel_dictation`.
-#[tauri::command]
-pub fn start_dictation(on_event: Channel<DictationEvent>) -> CmdResult<()> {
+#[worki_macros::command]
+pub fn start_dictation(on_event: Stream<DictationEvent>) -> CmdResult<()> {
     cancel_dictation();
     if !dictation_turned_on() {
         return Err("Turn on Dictation in System Settings › Keyboard. Apple's speech recognition needs it, even on this Mac.".into());
@@ -124,14 +124,14 @@ pub fn start_dictation(on_event: Channel<DictationEvent>) -> CmdResult<()> {
             if let Some(result) = unsafe { result.as_ref() } {
                 let text = unsafe { result.bestTranscription().formattedString() }.to_string();
                 let done = unsafe { result.isFinal() };
-                on_event.send(DictationEvent::Text { text, done }).ok();
+                on_event.send(DictationEvent::Text { text, done });
                 if done {
                     return;
                 }
             }
             if let Some(error) = unsafe { error.as_ref() } {
                 let message = error.localizedDescription().to_string();
-                on_event.send(DictationEvent::Failed { message }).ok();
+                on_event.send(DictationEvent::Failed { message });
             }
         },
     );
@@ -162,14 +162,14 @@ fn dictation_turned_on() -> bool {
 }
 
 /// Stops listening; the final text follows as the last event.
-#[tauri::command]
+#[worki_macros::command]
 pub fn stop_dictation() {
     if let Some(dictation) = CURRENT.lock().unwrap().as_ref() {
         dictation.stop_listening();
     }
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn cancel_dictation() {
     if let Some(dictation) = CURRENT.lock().unwrap().take() {
         dictation.stop_listening();

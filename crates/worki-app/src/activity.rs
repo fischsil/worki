@@ -8,8 +8,8 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use crate::{App, State};
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager, State};
 use worki_core::trace::{self, Sink};
 use worki_core::LogLine;
 
@@ -91,7 +91,7 @@ impl Scope {
 /// Where an activity's steps go; cheap to clone into callbacks.
 #[derive(Clone)]
 pub struct Log {
-    app: AppHandle,
+    app: App,
     id: u64,
     title: Arc<str>,
 }
@@ -114,7 +114,7 @@ impl Log {
         });
         if kept.is_some() {
             let event = LogEvent { id: self.id, line };
-            self.app.emit(events::ACTIVITY_LOG, event).ok();
+            self.app.emit(events::ACTIVITY_LOG, event);
         }
     }
 
@@ -134,7 +134,7 @@ impl Log {
 /// Runs `work` as an activity named `title`: it shows as running with the steps `work` logs,
 /// then as done or failed with the error.
 pub async fn track<T, E, F>(
-    app: AppHandle,
+    app: App,
     title: impl Into<String>,
     scope: Scope,
     work: impl FnOnce(Log) -> F,
@@ -159,7 +159,7 @@ where
     result
 }
 
-fn start(app: &AppHandle, title: String, scope: Scope) -> Log {
+fn start(app: &App, title: String, scope: Scope) -> Log {
     let activities = app.state::<Activities>();
     let activity = Activity {
         id: activities.next.fetch_add(1, Ordering::SeqCst),
@@ -182,7 +182,7 @@ fn start(app: &AppHandle, title: String, scope: Scope) -> Log {
             list.remove(at);
         }
     }
-    app.emit(events::ACTIVITY, &activity).ok();
+    app.emit(events::ACTIVITY, &activity);
     tracing::info!("{}: started", activity.title);
     Log {
         app: app.clone(),
@@ -216,7 +216,7 @@ impl Drop for Finish {
                 Some(error) => tracing::warn!("{}: failed: {error}", activity.title),
                 None => tracing::info!("{}: done", activity.title),
             }
-            self.log.app.emit(events::ACTIVITY, activity).ok();
+            self.log.app.emit(events::ACTIVITY, activity);
         }
     }
 }
@@ -228,7 +228,7 @@ fn now() -> u64 {
         .unwrap_or_default()
 }
 
-#[tauri::command]
+#[worki_macros::command]
 pub fn activities(activities: State<'_, Activities>) -> Vec<Activity> {
     activities
         .list

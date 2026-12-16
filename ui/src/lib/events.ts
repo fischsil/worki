@@ -1,4 +1,4 @@
-import { listen } from "@tauri-apps/api/event";
+import { listen } from "./transport";
 import { useEffect, useRef } from "react";
 
 import type { LogLine, Operation, SessionInfo } from "./api";
@@ -20,6 +20,10 @@ export interface AppEvents {
   "agent-signed-in": { worktreePath: string };
   /** A job run started, changed status or ended. */
   "jobs-changed": null;
+  /** The browser sign-in link while browser access is on, else null. */
+  "browser-access-changed": string | null;
+  /** Files dragged over or dropped on the window; `position` in physical pixels. */
+  "drag-drop": { type: "enter" | "over" | "drop" | "leave"; paths: string[]; position: { x: number; y: number } | null };
 }
 
 /** Subscribes to `name` while mounted; `handler` may change between renders. */
@@ -27,9 +31,6 @@ export function useTauriEvent<K extends keyof AppEvents>(name: K, handler: (payl
   const latest = useRef(handler);
   latest.current = handler;
   useEffect(() => {
-    const unlisten = listen<AppEvents[K]>(name, ({ payload }) => latest.current(payload));
-    return () => {
-      unlisten.then((f) => f());
-    };
+    return listen(name, (payload) => latest.current(payload as AppEvents[K]));
   }, [name]);
 }

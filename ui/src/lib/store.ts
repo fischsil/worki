@@ -65,6 +65,9 @@ interface UiState {
   panelWidths: Record<Panel, number>;
   theme: Theme;
   rounded: boolean;
+  /** Where a browser's "Open in" reaches the backend: the host in this computer's SSH config. */
+  sshHost: string;
+  editor: "vscode" | "cursor";
   /** The permission mode last picked in a chat, per project and agent profile; new chats start in it. */
   permissionModes: Record<string, Record<string, string>>;
   terminalFontSize: number;
@@ -109,6 +112,8 @@ interface UiState {
   setPanelWidth: (panel: Panel, width: number) => void;
   setTheme: (theme: Theme) => void;
   setRounded: (rounded: boolean) => void;
+  setSshHost: (sshHost: string) => void;
+  setEditor: (editor: "vscode" | "cursor") => void;
   setPermissionMode: (projectId: string, profileId: string, mode: string) => void;
   setTerminalFontSize: (size: number) => void;
   setPanelFontSize: (size: number) => void;
@@ -147,7 +152,9 @@ export const useUi = create<UiState>()(
         terminal: PANEL_LIMITS.terminal.initial,
       },
       theme: "system",
-      rounded: false,
+      rounded: true,
+      sshHost: "",
+      editor: "vscode",
       permissionModes: {},
       terminalFontSize: 13,
       panelFontSize: 13,
@@ -194,6 +201,8 @@ export const useUi = create<UiState>()(
       },
       setTheme: (theme) => set({ theme }),
       setRounded: (rounded) => set({ rounded }),
+      setSshHost: (sshHost) => set({ sshHost }),
+      setEditor: (editor) => set({ editor }),
       setPermissionMode: (projectId, profileId, mode) =>
         set((s) => ({
           permissionModes: { ...s.permissionModes, [projectId]: { ...s.permissionModes[projectId], [profileId]: mode } },
@@ -225,6 +234,8 @@ export const useUi = create<UiState>()(
         panelWidths,
         theme,
         rounded,
+        sshHost,
+        editor,
         permissionModes,
         terminalFontSize,
         panelFontSize,
@@ -252,6 +263,8 @@ export const useUi = create<UiState>()(
         panelWidths,
         theme,
         rounded,
+        sshHost,
+        editor,
         permissionModes,
         terminalFontSize,
         panelFontSize,

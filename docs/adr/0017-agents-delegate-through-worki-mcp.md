@@ -21,7 +21,7 @@ A host socket or port isn't reachable from every isolation ([0009](0009-agent-st
   no token. A request on a session's pipes can only come from that session.
 - **worki speaks MCP on its end** (`worki-pty/src/mcp.rs`). `initialize` is answered at any time,
   so an agent that restarts its server reconnects. Each call runs on its own thread.
-- **Delegates** (`src-tauri/src/delegate.rs`) go through `prepare` and `delegate_request`. They
+- **Delegates** (`crates/worki-app/src/delegate.rs`) go through `prepare` and `delegate_request`. They
   print only their final answer (`claude -p`, `codex exec -o`, `agy -p`, `grok -p`). Their autonomy follows
   the target's isolation, the same as Codex chats: confined skips permissions, None may only edit.
   A `sh` wrapper kills the agent when its stdin closes, which worki does on cancel, when the

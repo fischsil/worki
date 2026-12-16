@@ -1,0 +1,27 @@
+[package]
+name = "worki-app"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+worki-core = { path = "../worki-core" }
+worki-pty = { path = "../worki-pty" }
+worki-isolation = { path = "../worki-isolation" }
+worki-macros = { path = "../worki-macros" }
+anyhow.workspace = true
+base64 = "0.23"
+dirs.workspace = true
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+serde.workspace = true
+serde_json.workspace = true
+tempfile.workspace = true
+tokio.workspace = true
+tokio-tungstenite = "0.27"
+tracing.workspace = true
+tracing-appender = "0.2"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+uuid.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.101", features = ["Win32_System_Power"] }

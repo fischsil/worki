@@ -7,6 +7,8 @@ import { useUi } from "../lib/store";
 import { checkForUpdates, useUpdates } from "../lib/updates";
 import { Button, Checkbox, ErrorText, Group, SettingsSection } from "./ui";
 import { platform } from "../lib/platform";
+import { offers } from "../lib/transport";
+import { BrowserAccess } from "./BrowserAccess";
 
 export function GeneralSettings() {
   const autoUpdate = useUi((s) => s.autoUpdate);
@@ -34,6 +36,8 @@ export function GeneralSettings() {
             <span className="text-[13px]">Keep the {platform.host} awake while agents run</span>
           </Checkbox>
         </Group>
+
+        {offers("set_browser_access") && <BrowserAccess />}
 
         <Group title="Updates">
           <Checkbox

@@ -24,6 +24,7 @@ const SAVED_SESSIONS_KEY: &str = "agentSessions";
 const WORKTREE_ISOLATION_KEY: &str = "worktreeIsolation";
 const SNAPSHOTS_KEY: &str = "snapshots";
 const KEEP_AWAKE_KEY: &str = "keepAwake";
+const BROWSER_ACCESS_KEY: &str = "browserAccess";
 const SNAPSHOT_CLEANUP_KEY: &str = "snapshotCleanup";
 /// [`ProjectEnvironment`]s by project id, where they aren't the default.
 const PROJECT_ENVIRONMENTS_KEY: &str = "projectEnvironments";
@@ -1086,6 +1087,15 @@ impl ProjectService {
 
     pub fn set_keep_awake(&self, on: bool) -> Result<()> {
         self.store.set_setting(KEEP_AWAKE_KEY, &on)
+    }
+
+    /// Let browsers on this computer use the desktop app's backend.
+    pub fn browser_access(&self) -> Result<bool> {
+        self.setting(BROWSER_ACCESS_KEY)
+    }
+
+    pub fn set_browser_access(&self, on: bool) -> Result<()> {
+        self.store.set_setting(BROWSER_ACCESS_KEY, &on)
     }
 
     /// Script run inside an environment before each snapshot of it is saved.

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { openUrl } from "@tauri-apps/plugin-opener";
+import { openUrl } from "../lib/native";
 import clsx from "clsx";
 import { Check, Copy, ExternalLink, KeyRound, LoaderCircle, PowerOff, Smartphone } from "lucide-react";
 

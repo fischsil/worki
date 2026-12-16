@@ -4,7 +4,7 @@ use worki_core::openers::{data_dirs, DesktopEntry};
 use worki_isolation::ssh::SshTarget;
 
 use super::{data_url, ssh_args, RemoteEditor};
-use crate::{err, CmdResult};
+use worki_app::{err, CmdResult};
 
 /// Known terminals: binary, working-folder flag (as `--flag=DIR`), and the arguments that put a
 /// command after them.

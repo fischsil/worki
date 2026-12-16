@@ -1,4 +1,4 @@
-import { revealItemInDir } from "@tauri-apps/plugin-opener";
+import { revealItemInDir } from "../lib/native";
 import { Copy, FolderOpen, Trash2 } from "lucide-react";
 
 import type { Project, Worktree } from "../lib/api";

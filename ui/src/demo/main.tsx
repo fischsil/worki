@@ -1,4 +1,4 @@
-import { mockIPC, mockWindows } from "@tauri-apps/api/mocks";
+import { mockEmit, mockTransport } from "../lib/transport";
 
 import { type JobSchedule, type ProjectEnvironment, REMOTE_CONTROL_SETTING, type RemoteControl, type RemoteControlAgent } from "../lib/api";
 
@@ -15,6 +15,7 @@ const EMPTY_CART = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://
 </svg>`)}`;
 const chatImages = [EMPTY_CART];
 let dictation: ReturnType<typeof setTimeout>[] = [];
+let browserLink: string | null = null;
 let stopDictation = () => {};
 const ROOT = "/Users/dev/worki/worktrees";
 const now = Math.floor(Date.now() / 1000);
@@ -766,6 +767,12 @@ function handle(cmd: string, args: Record<string, any>): unknown {
     case "set_keep_awake":
       keepAwake = args.on;
       return null;
+    case "browser_access":
+      return browserLink;
+    case "set_browser_access":
+      browserLink = args.on ? "http://127.0.0.1:7340/#token=demo" : null;
+      mockEmit("browser-access-changed", browserLink);
+      return browserLink;
     case "default_claude_settings":
       return DEFAULT_CLAUDE_SETTINGS;
     case "host_claude_settings":
@@ -982,9 +989,9 @@ function handle(cmd: string, args: Record<string, any>): unknown {
       const s = sessions.find((s) => s.id === args.id);
       const setActivity = (activity: string) =>
         s &&
-        import("@tauri-apps/api/event").then(({ emit }) => {
+        Promise.resolve().then(() => {
           Object.assign(s, { activity, attention: null });
-          emit("session-changed", s);
+          mockEmit("session-changed", structuredClone(s));
         });
       setActivity("working");
       let i = 0;
@@ -1014,9 +1021,9 @@ function handle(cmd: string, args: Record<string, any>): unknown {
         );
       const s = sessions.find((s) => s.id === args.id);
       if (allowed && s)
-        import("@tauri-apps/api/event").then(({ emit }) => {
+        Promise.resolve().then(() => {
           Object.assign(s, { activity: "idle", attention: null });
-          emit("session-changed", s);
+          mockEmit("session-changed", structuredClone(s));
         });
       return null;
     }
@@ -1025,9 +1032,9 @@ function handle(cmd: string, args: Record<string, any>): unknown {
         const s = sessions.find((s) => s.id === args.id)!;
         const pairing = s.profileId === "codex";
         const report = (remoteControl: Partial<RemoteControl>) =>
-          import("@tauri-apps/api/event").then(({ emit }) => {
+          Promise.resolve().then(() => {
             s.agent = { ...s.agent, remoteControl: { ...remoteOff, pairing, ...remoteControl } } as typeof s.agent;
-            emit("session-changed", s);
+            mockEmit("session-changed", structuredClone(s));
           });
         if (args.setting.kind === "remotePairing")
           report({ state: "connected", pairingCode: "ABCD-EFGH", pairingExpires: Date.now() / 1000 + 300 });
@@ -1051,10 +1058,10 @@ function handle(cmd: string, args: Record<string, any>): unknown {
     }
     case "session_continue_command":
       return `sbx exec -it -w ${checkout} -e IS_SANDBOX=1 worki-feat-checkout-redesign-3f2a bash -lc 'claude --resume ${args.id}'`;
-    case "plugin:updater|check":
-      return scene === "update"
-        ? { rid: 1, currentVersion: "0.2.2", version: "0.2.3", date: null, body: null, rawJson: {} }
-        : null;
+    case "check_update":
+      return scene === "update" ? { version: "0.2.3" } : null;
+    case "open_dialog":
+      return [];
     case "fetch_remote":
       return new Promise((resolve) => setTimeout(() => resolve(null), 800));
     case "list_branches":
@@ -1113,15 +1120,7 @@ function handle(cmd: string, args: Record<string, any>): unknown {
   }
 }
 
-mockWindows("main");
-// Real IPC serializes every reply, so the UI never holds the mock's own objects.
-mockIPC(
-  (cmd, args) => {
-    const reply = handle(cmd, (args ?? {}) as Record<string, any>);
-    return reply instanceof Promise ? reply.then((v) => structuredClone(v)) : structuredClone(reply);
-  },
-  { shouldMockEvents: true },
-);
+mockTransport((cmd, args) => handle(cmd, args as Record<string, any>));
 
 const ui = {
   selectedProjectId: new URLSearchParams(location.search).get("project") ?? "acme-web",
