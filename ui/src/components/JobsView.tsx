@@ -81,8 +81,8 @@ export function JobsView() {
         {isFetched && jobs.length === 0 ? (
           <Empty onCreate={() => openDialog({ kind: "job", jobId: null, projectId: null })} />
         ) : (
-          <div role="table" className="flex flex-col divide-y divide-line overflow-hidden rounded-lg border border-line">
-            <div role="row" className={clsx(ROW, "bg-panel/60 text-[11px] font-medium text-faint")}>
+          <div role="table" className="flex flex-col divide-y divide-line rounded-lg border border-line">
+            <div role="row" className={clsx(ROW, "rounded-t-lg bg-panel/60 text-[11px] font-medium text-faint")}>
               <span />
               <span>Job</span>
               <span>Project</span>
@@ -151,8 +151,12 @@ function JobRow({
   }
 
   return (
-    <div className={clsx(open && "bg-hover/40")}>
-      <div role="row" className={clsx(ROW, "cursor-pointer hover:bg-hover")} onClick={onToggle}>
+    <div className={clsx("group/job last:rounded-b-lg", open && "bg-hover/40")}>
+      <div
+        role="row"
+        className={clsx(ROW, "cursor-pointer hover:bg-hover", !open && "group-last/job:rounded-b-lg")}
+        onClick={onToggle}
+      >
         <ChevronRight size={13} className={clsx("text-faint transition-transform", open && "rotate-90")} />
         <span className={clsx("truncate", job.enabled ? "font-medium" : "text-muted")}>{job.name}</span>
         <span className="flex min-w-0 flex-col">
