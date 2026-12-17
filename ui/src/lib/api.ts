@@ -832,6 +832,8 @@ export const api = {
   /** The sign-in link while browsers may use the desktop app, else null. */
   browserAccess: () => call<string | null>("browser_access"),
   setBrowserAccess: (on: boolean) => call<string | null>("set_browser_access", { on }),
+  browserRemote: () => call<boolean>("browser_remote"),
+  setBrowserRemote: (on: boolean) => call<null>("set_browser_remote", { on }),
   setClaudeSettings: (settings: JsonObject) => call<void>("set_claude_settings", { settings }),
   hostClaudeSettings: () => call<JsonObject>("host_claude_settings"),
   defaultClaudeSettings: () => call<JsonObject>("default_claude_settings"),

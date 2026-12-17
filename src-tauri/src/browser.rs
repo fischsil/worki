@@ -23,6 +23,37 @@ pub fn set_browser_access(app: AppHandle, on: bool) -> CmdResult<Option<String>>
     set(&app, on).map_err(err)
 }
 
+#[worki_macros::command]
+pub fn browser_remote(app: AppHandle) -> CmdResult<bool> {
+    remote(&app).map_err(err)
+}
+
+/// Lets other computers in too, and restarts the listener on its new address if it runs.
+#[worki_macros::command]
+pub fn set_browser_remote(app: AppHandle, on: bool) -> CmdResult<()> {
+    let core = app.state::<worki_app::App>();
+    core.state::<AppState>()
+        .projects
+        .set_browser_remote(on)
+        .map_err(err)?;
+    if link(&app).is_some() {
+        switch(&app, false)
+            .and_then(|()| switch(&app, true))
+            .map_err(err)?;
+        crate::tray::browser_access_changed(&app, link(&app).is_some());
+        core.emit("browser-access-changed", link(&app));
+    }
+    Ok(())
+}
+
+fn remote(app: &AppHandle) -> anyhow::Result<bool> {
+    Ok(app
+        .state::<worki_app::App>()
+        .state::<AppState>()
+        .projects
+        .browser_remote()?)
+}
+
 /// The sign-in link while browser access is on.
 pub fn link(app: &AppHandle) -> Option<String> {
     browser_access(app.state())
@@ -65,7 +96,12 @@ fn switch(app: &AppHandle, on: bool) -> anyhow::Result<()> {
             let ui: ws::UiFiles =
                 Arc::new(move |path| resolver.get(path.to_owned()).map(|a| Cow::Owned(a.bytes)));
             let core = app.state::<worki_app::App>();
-            let (serving, link) = worki_app::browser_server(&core, ws::BROWSER_ADDRESS, ui)?;
+            let address = if remote(app)? {
+                ws::BROWSER_REMOTE_ADDRESS
+            } else {
+                ws::BROWSER_ADDRESS
+            };
+            let (serving, link) = worki_app::browser_server(&core, address, ui)?;
             *running = Some((tauri::async_runtime::spawn(serving), link));
         }
         (same, _) => *running = same,

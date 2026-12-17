@@ -251,6 +251,8 @@ pub(crate) fn quit(app: &AppHandle) {
 worki_macros::commands![
     browser::browser_access,
     browser::set_browser_access,
+    browser::browser_remote,
+    browser::set_browser_remote,
     openers::opener_settings,
     openers::save_opener_settings,
     openers::opener_app_from_path,

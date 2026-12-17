@@ -139,6 +139,9 @@ pub type UiFiles = Arc<dyn Fn(&str) -> Option<Cow<'static, [u8]>> + Send + Sync>
 /// Where browsers reach worki: `worki-server`'s default, and the desktop app's browser access.
 pub const BROWSER_ADDRESS: &str = "127.0.0.1:7340";
 
+/// The desktop app's browser access when other computers may connect too.
+pub const BROWSER_REMOTE_ADDRESS: &str = "0.0.0.0:7340";
+
 /// The token browsers sign in with, kept in the data folder so links keep working.
 pub fn browser_token() -> anyhow::Result<String> {
     use std::io::Write;
@@ -153,8 +156,12 @@ pub fn browser_token() -> anyhow::Result<String> {
     Ok(token)
 }
 
-/// The link that signs a browser in.
+/// The link that signs a browser in. A listener on every interface gets a link to this computer.
 pub fn browser_link(address: &str, token: &str) -> String {
+    let address = match address.parse::<std::net::SocketAddr>() {
+        Ok(a) if a.ip().is_unspecified() => format!("127.0.0.1:{}", a.port()),
+        _ => address.to_owned(),
+    };
     format!("http://{address}/#token={token}")
 }
 
@@ -509,5 +516,17 @@ mod tests {
         let (url, _, _) = start().await;
         let mut ws = connect(&url, "wrong").await;
         assert!(!matches!(ws.next().await, Some(Ok(Message::Text(_)))));
+    }
+
+    #[test]
+    fn links_to_this_computer_when_listening_everywhere() {
+        assert_eq!(
+            browser_link("0.0.0.0:7340", "t"),
+            "http://127.0.0.1:7340/#token=t"
+        );
+        assert_eq!(
+            browser_link("127.0.0.1:7340", "t"),
+            "http://127.0.0.1:7340/#token=t"
+        );
     }
 }

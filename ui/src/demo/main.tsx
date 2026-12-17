@@ -16,6 +16,7 @@ const EMPTY_CART = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://
 const chatImages = [EMPTY_CART];
 let dictation: ReturnType<typeof setTimeout>[] = [];
 let browserLink: string | null = null;
+let browserRemote = false;
 let stopDictation = () => {};
 const ROOT = "/Users/dev/worki/worktrees";
 const now = Math.floor(Date.now() / 1000);
@@ -773,6 +774,11 @@ function handle(cmd: string, args: Record<string, any>): unknown {
       browserLink = args.on ? "http://127.0.0.1:7340/#token=demo" : null;
       mockEmit("browser-access-changed", browserLink);
       return browserLink;
+    case "browser_remote":
+      return browserRemote;
+    case "set_browser_remote":
+      browserRemote = args.on;
+      return null;
     case "default_claude_settings":
       return DEFAULT_CLAUDE_SETTINGS;
     case "host_claude_settings":

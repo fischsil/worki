@@ -25,6 +25,7 @@ const WORKTREE_ISOLATION_KEY: &str = "worktreeIsolation";
 const SNAPSHOTS_KEY: &str = "snapshots";
 const KEEP_AWAKE_KEY: &str = "keepAwake";
 const BROWSER_ACCESS_KEY: &str = "browserAccess";
+const BROWSER_REMOTE_KEY: &str = "browserRemote";
 const SNAPSHOT_CLEANUP_KEY: &str = "snapshotCleanup";
 /// [`ProjectEnvironment`]s by project id, where they aren't the default.
 const PROJECT_ENVIRONMENTS_KEY: &str = "projectEnvironments";
@@ -1096,6 +1097,15 @@ impl ProjectService {
 
     pub fn set_browser_access(&self, on: bool) -> Result<()> {
         self.store.set_setting(BROWSER_ACCESS_KEY, &on)
+    }
+
+    /// Let browsers on other computers in too, not only on this one.
+    pub fn browser_remote(&self) -> Result<bool> {
+        self.setting(BROWSER_REMOTE_KEY)
+    }
+
+    pub fn set_browser_remote(&self, on: bool) -> Result<()> {
+        self.store.set_setting(BROWSER_REMOTE_KEY, &on)
     }
 
     /// Script run inside an environment before each snapshot of it is saved.
