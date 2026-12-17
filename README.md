@@ -69,29 +69,6 @@ computer, and shows all your agents side by side.
   limit what each one gets.
 - **No leftovers.** Environments go away with their worktree.
 
-## Several accounts, for every agent
-
-<p align="center">
-  <img src="docs/screenshots/accounts.png" alt="Claude Code's page under Settings › Agents: two accounts, one marked as default and shared by two projects" width="900">
-</p>
-
-Use your company's subscription for work projects and your own for side projects, at the same
-time. Each agent gets its own accounts: real subscription logins that renew themselves, one
-default per agent, and any project can pick another. Projects share a login, nothing else.
-
-## Chat or terminal
-
-<p align="center">
-  <img src="docs/screenshots/chat.png" alt="Claude Code as a chat: a diagram, a chart and a permission request" width="900">
-</p>
-
-- **A readable conversation.** Markdown answers, tool calls folded to one line, permission
-  requests and questions as buttons, diagrams and charts in place.
-- **Switch while you talk.** Model, effort and permission mode sit under the message box.
-- **Attach files and images**, or paste screenshots; they reach agents in any isolation.
-- **Continue on your phone** with Remote Control for Claude Code and Codex.
-- **Or use the terminal.** Real, GPU-rendered terminals that keep running while you switch.
-
 ## On your phone
 
 <p align="center">
@@ -125,6 +102,29 @@ every four hours. Each run gets a fresh worktree, one the job keeps, or the main
 isolation. The Jobs page shows every run and how long it took, and a run that waits for you
 shows under **Needs you**. Jobs run while worki is open.
 
+## Several accounts, for every agent
+
+<p align="center">
+  <img src="docs/screenshots/accounts.png" alt="Claude Code's page under Settings › Agents: two accounts, one marked as default and shared by two projects" width="900">
+</p>
+
+Use your company's subscription for work projects and your own for side projects, at the same
+time. Each agent gets its own accounts: real subscription logins that renew themselves, one
+default per agent, and any project can pick another. Projects share a login, nothing else.
+
+## Chat or terminal
+
+<p align="center">
+  <img src="docs/screenshots/chat.png" alt="Claude Code as a chat: a diagram, a chart and a permission request" width="900">
+</p>
+
+- **A readable conversation.** Markdown answers, tool calls folded to one line, permission
+  requests and questions as buttons, diagrams and charts in place.
+- **Switch while you talk.** Model, effort and permission mode sit under the message box.
+- **Attach files and images**, or paste screenshots; they reach agents in any isolation.
+- **Continue on your phone** with Remote Control for Claude Code and Codex.
+- **Or use the terminal.** Real, GPU-rendered terminals that keep running while you switch.
+
 ## From task to pull request
 
 <p align="center">
@@ -138,8 +138,6 @@ shows under **Needs you**. Jobs run while worki is open.
 
 ## Everything around it
 
-- **Nothing out of sight.** The Activity panel shows each step worki takes and the commands it
-  ran, with secrets hidden. A daily log file keeps the rest.
 - **See who needs you.** Waiting agents show under **Needs you**, with a notification.
 - **Remote projects** on an SSH host, with sessions in tmux that survive a dropped connection.
 - **Keyboard first.** ⌘K jumps anywhere, ⌘T starts an agent, ⌘J shows the changes.
