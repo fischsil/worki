@@ -138,6 +138,8 @@ export function listen(event: string, listener: (payload: unknown) => void): () 
 }
 
 /** Answers calls with `handler` instead of the backend: the demo and screenshots. */
+export const demo = () => !!mock;
+
 export function mockTransport(handler: Mock) {
   mock = handler;
 }

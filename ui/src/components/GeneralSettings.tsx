@@ -3,12 +3,14 @@ import { LoaderCircle, RefreshCw } from "lucide-react";
 import { errorMessage } from "../lib/api";
 import { useIsolationSettings, useUpdateIsolationSettings } from "../lib/queries";
 import { useKeepAwake } from "../lib/awake";
+import { useInstall } from "../lib/install";
 import { useUi } from "../lib/store";
 import { checkForUpdates, useUpdates } from "../lib/updates";
-import { Button, Checkbox, ErrorText, Group, SettingsSection } from "./ui";
+import { Button, Checkbox, ErrorText, Group, InfoText, SettingsSection } from "./ui";
 import { platform } from "../lib/platform";
 import { offers } from "../lib/transport";
 import { BrowserAccess } from "./BrowserAccess";
+import { InstallButton, installHelp } from "./InstallApp";
 
 export function GeneralSettings() {
   const autoUpdate = useUi((s) => s.autoUpdate);
@@ -38,6 +40,8 @@ export function GeneralSettings() {
         </Group>
 
         {offers("set_browser_access") && !platform.browserAccessInTray && <BrowserAccess />}
+
+        <InstallApp />
 
         <Group title="Updates">
           <Checkbox
@@ -102,5 +106,22 @@ export function GeneralSettings() {
         </Group>
       </div>
     </SettingsSection>
+  );
+}
+
+function InstallApp() {
+  const how = useInstall();
+  if (!how) return null;
+  return (
+    <Group title="App">
+      <InfoText>Install worki to open it from your home screen, full screen like an app.</InfoText>
+      {how === "prompt" ? (
+        <div>
+          <InstallButton label="Install worki" />
+        </div>
+      ) : (
+        <InfoText>{installHelp[how]}</InfoText>
+      )}
+    </Group>
   );
 }

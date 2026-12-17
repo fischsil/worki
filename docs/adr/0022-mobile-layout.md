@@ -114,6 +114,9 @@ A static sketch of the screens was made during the decision; it is not in the re
   `application/manifest+json`.
 - `ui/public/sw.js` has no fetch handler and no cache: worki is useless offline, and a cache would
   serve an old UI after an update. `main.tsx` registers it only in a browser, not in the window.
+- Installing: browsers that fire `beforeinstallprompt` (Chrome, Edge, Android) get an Install
+  button in an Install card at the top of the phone Inbox and in Settings › General › App
+  (`ui/src/lib/install.ts`); elsewhere both say how (Safari: Share › Add to Home Screen; others: the browser menu).
 - Installing needs a secure context: `localhost` or HTTPS, for example `tailscale serve`. Plain
   HTTP over a Tailscale address works as a page but doesn't install.
 - A home-screen app on iOS doesn't share Safari's storage, so it starts without the token. With

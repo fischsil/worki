@@ -8,6 +8,7 @@ import { useChat } from "../lib/chat";
 import { needsUserCount } from "../lib/jobs";
 import { useAgentCommand, useJobs, useProjects, useSessions, useWorktrees, useWorktreeStatus } from "../lib/queries";
 import { AgentIcon } from "./AgentIcon";
+import { InstallCard } from "./InstallApp";
 import { quickAllowable } from "../lib/risk";
 import { type MobileTab, useUi } from "../lib/store";
 import { plural } from "../lib/text";
@@ -135,6 +136,7 @@ function Inbox() {
   return (
     <div className="flex h-full flex-col overflow-y-auto px-3 pt-safe pb-4">
       <h1 className="px-1 pt-2 pb-1 text-[26px] font-bold">Inbox</h1>
+      <InstallCard />
       {nothing && (
         <p className="px-1 py-8 text-center text-[13px] text-faint">Nothing needs you, and no agent is running.</p>
       )}
