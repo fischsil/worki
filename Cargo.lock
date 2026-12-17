@@ -5695,7 +5695,7 @@ checksum = "1ebf944e87a7c253233ad6766e082e3cd714b5d03812acc24c318f549614536e"
 
 [[package]]
 name = "worki"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -5724,7 +5724,7 @@ dependencies = [
 
 [[package]]
 name = "worki-app"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -5748,7 +5748,7 @@ dependencies = [
 
 [[package]]
 name = "worki-core"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -5769,7 +5769,7 @@ dependencies = [
 
 [[package]]
 name = "worki-isolation"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "anyhow",
  "core-foundation 0.10.1",
@@ -5785,7 +5785,7 @@ dependencies = [
 
 [[package]]
 name = "worki-macros"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -5794,7 +5794,7 @@ dependencies = [
 
 [[package]]
 name = "worki-pty"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -5808,7 +5808,7 @@ dependencies = [
 
 [[package]]
 name = "worki-server"
-version = "0.10.0"
+version = "0.10.1"
 dependencies = [
  "anyhow",
  "rust-embed",
