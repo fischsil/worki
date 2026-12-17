@@ -1151,7 +1151,12 @@ mod tests {
         assert!(out.status.success());
         let mut left: Vec<String> = walkdir(home.path())
             .into_iter()
-            .map(|p| p.strip_prefix(home.path()).unwrap().display().to_string())
+            .map(|p| {
+                p.strip_prefix(home.path())
+                    .unwrap()
+                    .to_string_lossy()
+                    .replace('\\', "/")
+            })
             .collect();
         left.sort();
         left
