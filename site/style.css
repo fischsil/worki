@@ -432,6 +432,18 @@ main {
   gap: 24px;
 }
 
+.phones {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 24px;
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.phones .shot img {
+  border-radius: 24px;
+}
+
 .grid {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
@@ -558,6 +570,12 @@ footer nav {
 }
 
 @media (max-width: 640px) {
+  .phones {
+    gap: 10px;
+  }
+  .phones .shot img {
+    border-radius: 14px;
+  }
   body {
     font-size: 16px;
   }

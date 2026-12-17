@@ -2,7 +2,9 @@ import { mockEmit, mockTransport } from "../lib/transport";
 
 import { type JobSchedule, type ProjectEnvironment, REMOTE_CONTROL_SETTING, type RemoteControl, type RemoteControlAgent } from "../lib/api";
 
-const scene = new URLSearchParams(location.search).get("scene") ?? "main";
+const requested = new URLSearchParams(location.search).get("scene") ?? "main";
+const phone = requested.startsWith("phone-");
+const scene = phone ? requested.slice("phone-".length) : requested;
 
 const EMPTY_CART = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="480" height="270" font-family="-apple-system, sans-serif">
   <rect width="480" height="270" fill="#f6f6f7"/>
@@ -184,7 +186,7 @@ const session = (id: string, path: string, activity: string, extra: Record<strin
 });
 
 const sessions = [
-  ...(["agents", "start", "hero", "chat"].includes(scene) ? [] : [session("s1", checkout, "working", { account: { email: "me@example.com", plan: "pro", organization: null, token: false, tokenName: null } })]),
+  ...(phone || ["agents", "start", "hero", "chat"].includes(scene) ? [] : [session("s1", checkout, "working", { account: { email: "me@example.com", plan: "pro", organization: null, token: false, tokenName: null } })]),
   session("s2", login, "waiting", {
     attention: "Claude needs your permission to use Bash",
     ...(scene === "agents" && { profileId: "codex", title: "Codex", attention: "Codex wants to run pnpm install" }),
@@ -1153,7 +1155,17 @@ await import("../main");
 
 const { useUi } = await import("../lib/store");
 if (scene === "settings") useUi.getState().openDialog({ kind: "settings", tab: "isolation" });
-if (scene === "jobs") useUi.getState().openJobs("flaky");
+if (scene === "jobs") {
+  if (phone) useUi.getState().setMobileTab("jobs");
+  else useUi.getState().openJobs("flaky");
+}
+if (phone && scene === "chat") {
+  const open = () => {
+    if (document.querySelector("nav")) useUi.getState().select("acme-web", checkout);
+    else setTimeout(open, 100);
+  };
+  open();
+}
 if (scene === "job") useUi.getState().openDialog({ kind: "job", jobId: null, projectId: "acme-web" });
 if (scene === "accounts") {
   useUi.getState().openDialog({ kind: "settings", tab: "agents" });

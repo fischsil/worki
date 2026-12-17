@@ -92,6 +92,28 @@ default per agent, and any project can pick another. Projects share a login, not
 - **Continue on your phone** with Remote Control for Claude Code and Codex.
 - **Or use the terminal.** Real, GPU-rendered terminals that keep running while you switch.
 
+## On your phone
+
+<p align="center">
+  <img src="docs/screenshots/phone-main.png" alt="The phone inbox: one agent that needs permission, a job run waiting, and two agents running" width="260">
+  <img src="docs/screenshots/phone-chat.png" alt="A Claude Code chat on a phone, with a chart and a permission request" width="260">
+  <img src="docs/screenshots/phone-jobs.png" alt="The Jobs page on a phone, one card per job" width="260">
+</p>
+
+Turn on **Settings › General › Browser access**, and worki serves the same app to a browser. On a
+phone it switches to a layout of its own:
+
+- **An inbox** of the agents that need you, the ones still running and the ones ready to review.
+- **Answer from the inbox.** Allow a safe request with one tap. A risky command opens in full, and
+  Allow needs a hold.
+- **Follow any agent** in its chat, or watch its terminal.
+- **Install it** on your home screen, and it opens like an app.
+
+**Connect over Tailscale.** Turn on **Allow remote connections**, then open the link on your phone
+with your computer's Tailscale name in place of `127.0.0.1`. The traffic stays encrypted in your
+tailnet. To install worki as an app, the page needs HTTPS: `tailscale serve --bg 7340` gives it a
+`https://<computer>.<tailnet>.ts.net` address, and then remote connections can stay off.
+
 ## Scheduled jobs
 
 <p align="center">

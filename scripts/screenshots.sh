@@ -15,10 +15,15 @@ PROFILES=$(mktemp -d)
 trap 'kill "$VITE" 2>/dev/null; rm -rf "$PROFILES"' EXIT
 until curl -sf "http://localhost:$PORT/demo.html" >/dev/null; do sleep 0.3; done
 
-scenes=${*:-hero start main chat agents terminal branch isolation settings accounts activity jobs}
+scenes=${*:-hero start main chat agents terminal branch isolation settings accounts activity jobs phone-main phone-chat phone-jobs}
 for scene in $scenes; do
   # A fresh profile for every scene: what one scene saves would change the next.
   PROFILE="$PROFILES/$scene"
+  case $scene in phone-*)
+    node scripts/phone-screenshot.mjs "$CHROME" "$PROFILE" "http://localhost:$PORT/demo.html?scene=$scene" "$OUT/$scene.png"
+    echo "$OUT/$scene.png"
+    continue ;;
+  esac
   "$CHROME" --headless=new --disable-gpu --hide-scrollbars --force-dark-mode \
     --force-device-scale-factor=2 --window-size=1600,1000 --virtual-time-budget=20000 \
     --user-data-dir="$PROFILE" --screenshot="$OUT/$scene.png" \
