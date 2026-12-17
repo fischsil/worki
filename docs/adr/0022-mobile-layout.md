@@ -1,6 +1,6 @@
 # 0022 — Mobile layout
 
-Status: **Work in progress** (steps 1 and 2 implemented, not committed)
+Status: **Work in progress** (steps 1 and 2 implemented; step 3 without push, not committed)
 
 ## Context
 
@@ -33,7 +33,9 @@ to change for each command and event, and the leaf views (chat, diff) are the sa
 - **Home is an inbox, sorted by attention**, not the project tree: *Needs you* (permissions and
   questions, from sessions and job runs), *Running* (status and the last line), *To review*
   (finished, with a diff summary and the test result). A safe permission can be allowed from its
-  card. The project tree moves to a Projects tab. Tabs: Inbox, Projects, Jobs, New.
+  card. Inside a section the newest state change comes first (`SessionInfo.stateSince`), so a
+  request or result that just arrived is on top. The project tree moves to a Projects tab. Tabs:
+  Inbox, Projects, Jobs, New.
 - **Stack navigation**: inbox → session → back. A session shows Chat, Changes and Branch as tabs
   at the top instead of side panes. The browser's history holds the stack, so the back gesture
   works.
@@ -71,7 +73,7 @@ A static sketch of the screens was made during the decision; it is not in the re
 
 1. Mobile shell, inbox, stack navigation, chat and changes (tasks 1–4). No backend change.
 2. Terminal: view-only without resize, key bar.
-3. Web Push and PWA manifest.
+3. PWA manifest (done, below), then Web Push.
 4. New worktree from the phone.
 5. Commit, push and PR polish.
 
@@ -85,7 +87,8 @@ A static sketch of the screens was made during the decision; it is not in the re
   not persisted; `select()` opens the worktree.
 - Inbox: *Needs you* (waiting sessions and a link to job runs that need the user), *Running*,
   *To review* (idle sessions, one per worktree, with the uncommitted diff stat). A chat's plain
-  permission gets Allow and Deny on its card, with the full command.
+  permission gets Allow and Deny on its card, with the full command. `stateSince` changes when
+  `activity` or `state` changes, not on other output; a reattached remote session starts at 0.
 - `WorktreeView` on a phone: a Back header, Sessions / Changes / Branch tabs, one pane at a time;
   the diff replaces the file list and closes back to it. No terminal panel.
 - `TerminalView` on a phone: font 10 px, PTY size, stdin off until "Type", key bar.
@@ -96,6 +99,24 @@ A static sketch of the screens was made during the decision; it is not in the re
   to find its open permission; a field on `SessionInfo` would be cheaper. `WorktreeView` still
   holds the phone branch; a `MobileWorktree` in the shell with a `ChangesPanel` would separate
   them.
+- `JobsView` on a phone: one card per job (project, name, schedule · next run · agent, last
+  run), run rows that wrap, no table header.
+
+## Step 3 results (PWA, without push)
+
+- `ui/public/manifest.webmanifest` (standalone, start `/`), icons from the iOS app icon,
+  `apple-touch-icon` and `theme-color` in `index.html`. The server sends `.webmanifest` as
+  `application/manifest+json`.
+- `ui/public/sw.js` has no fetch handler and no cache: worki is useless offline, and a cache would
+  serve an old UI after an update. `main.tsx` registers it only in a browser, not in the window.
+- Installing needs a secure context: `localhost` or HTTPS, for example `tailscale serve`. Plain
+  HTTP over a Tailscale address works as a page but doesn't install.
+- A home-screen app on iOS doesn't share Safari's storage, so it starts without the token. With
+  no token or a refused one, `transport.ts` shows a sign-in form that takes the link or the token.
+- Checked: the files and their types from the dev app, and the sign-in form. Not checked: an
+  install on a real phone, and the Origin check behind `tailscale serve`, which needs the proxy to
+  pass the original `Host`. The browser pane registers the worker only for its own preview
+  origins, so the registration was checked on the demo server.
 
 ## Consequences
 

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::process::{Child, ChildStdin, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant};
 
 use anyhow::{anyhow, bail, Context, Result};
 
@@ -14,8 +14,8 @@ use super::journal::{same_start, Call, Journal};
 use super::{Attachment, ChatEvent, ChatProtocol, ChatSetting, PermissionAnswer, StateUpdate};
 use crate::activity::Tracker;
 use crate::{
-    lock, refresh, Activity, AgentState, Io, OnChange, Output, Session, SessionHost, SessionInfo,
-    SessionKind, SessionMap, SessionState, REPLAY_BYTES,
+    lock, now_ms, refresh, Activity, AgentState, Io, OnChange, Output, Session, SessionHost,
+    SessionInfo, SessionKind, SessionMap, SessionState, REPLAY_BYTES,
 };
 
 /// Lines of a chat agent's stderr kept to explain why it stopped.
@@ -214,6 +214,7 @@ impl SessionHost {
         };
         let stdin = child.stdin.take();
 
+        let now = now_ms();
         let info = SessionInfo {
             id: spec.id,
             kind: SessionKind::Chat,
@@ -231,10 +232,8 @@ impl SessionHost {
             agent: AgentState::default(),
             account: None,
             size: None,
-            created_at: SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(0),
+            created_at: now,
+            state_since: now,
         };
         let mut images = Vec::new();
         let mut history = history;
@@ -575,9 +574,7 @@ fn wait_chat(session: &Arc<Session>, sessions: &SessionMap, on_change: &OnChange
     emit(session, on_change, vec![ChatEvent::Exited { code, error }]);
     let info = {
         let mut info = lock(&session.info);
-        info.state = SessionState::Exited { code };
-        info.activity = Activity::Idle;
-        info.attention = None;
+        info.exit(code);
         info.clone()
     };
     if lock(sessions).contains_key(&info.id) {
@@ -629,9 +626,7 @@ fn keep_images(images: &mut Vec<String>, events: &mut [ChatEvent]) {
 /// One JSON line per event, stamped with when it was recorded (`at`, Unix milliseconds), so
 /// timers stay right when the history is replayed later.
 fn event_lines(events: &[ChatEvent]) -> Vec<u8> {
-    let at = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_or(0, |d| d.as_millis() as u64);
+    let at = now_ms();
     let mut bytes = Vec::new();
     for event in events {
         let Ok(mut json) = serde_json::to_value(event) else {

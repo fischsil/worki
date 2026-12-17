@@ -136,10 +136,15 @@ Branch `websocket-api-spike`: `crates/worki-app/src/ws.rs` and `ui/src/lib/trans
   `worki-server`, serves the UI from Tauri's assets. It answers only `worki-app`'s commands, so a
   browser never opens dialogs or apps on the Mac, and it shares the window's live sessions.
   Turning it off drops the listener and its connections.
+- **In debug builds** browser access reads `ui/dist` from disk on each request, because the window
+  loads Vite's dev server and a browser elsewhere can't. `start_dev.sh` runs `vite build --watch`
+  beside `tauri dev` to keep it current; a reload in the browser shows a UI change.
 - **Remote connections** (a second checkbox, stored as `browserRemote`, off by default): browser
   access listens on `0.0.0.0:7340` instead, so other computers reach it, for example over
   Tailscale. The link still names `127.0.0.1`; on another computer, use this computer's name in its
   place. Plain HTTP: only over an encrypted network. Changing it restarts the listener.
+- **Installable page**: the browser UI is a PWA (manifest, a service worker without a cache) and
+  shows a sign-in form when it has no working token; see [0022](0022-mobile-layout.md), step 3.
 - **Tray icon** (`src-tauri/src/tray`): Show worki, Browser Access, Open in Browser, Quit. On
   macOS and Windows, closing the window hides it and worki keeps running, so browser access stays
   up; the Dock icon or the tray brings the window back. Quit shows the window while sessions end.

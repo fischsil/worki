@@ -6,12 +6,12 @@ use std::future::Future;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::{App, State};
 use serde::Serialize;
 use worki_core::trace::{self, Sink};
 use worki_core::LogLine;
+use worki_pty::now_ms;
 
 use crate::CmdResult;
 
@@ -167,7 +167,7 @@ fn start(app: &App, title: String, scope: Scope) -> Log {
         project_id: scope.project_id,
         worktree_path: scope.worktree_path,
         status: Status::Running,
-        started_at: now(),
+        started_at: now_ms(),
         finished_at: None,
         error: None,
         lines: VecDeque::new(),
@@ -208,7 +208,7 @@ impl Drop for Finish {
                 Status::Done
             };
             a.error = error;
-            a.finished_at = Some(now());
+            a.finished_at = Some(now_ms());
             a.clone()
         });
         if let Some(activity) = finished {
@@ -219,13 +219,6 @@ impl Drop for Finish {
             self.log.app.emit(events::ACTIVITY, activity);
         }
     }
-}
-
-fn now() -> u64 {
-    SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or_default()
 }
 
 #[worki_macros::command]

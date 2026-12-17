@@ -652,6 +652,8 @@ export interface SessionInfo {
   account: Account | null;
   /** The PTY's size, as the last resize set it; null for a chat. */
   size: { cols: number; rows: number } | null;
+  /** When `activity` or `state` last changed, in Unix milliseconds. */
+  stateSince: number;
 }
 
 export interface AgentState {

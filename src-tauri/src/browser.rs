@@ -1,8 +1,13 @@
 use std::borrow::Cow;
+use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use tauri::{AppHandle, Manager, State};
 use worki_app::{err, ws, AppState, CmdResult};
+
+/// Where a debug build's browser access reads the UI on each request. The window loads Vite's dev
+/// server, which a browser elsewhere can't reach; `start_dev.sh` keeps this folder built instead.
+const DEV_UI: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../ui/dist");
 
 /// The listener that lets browsers in, and its sign-in link, while browser access is on.
 #[derive(Default)]
@@ -92,9 +97,16 @@ fn switch(app: &AppHandle, on: bool) -> anyhow::Result<()> {
     match (running.take(), on) {
         (Some((serving, _)), false) => serving.abort(),
         (None, true) => {
-            let resolver = app.asset_resolver();
-            let ui: ws::UiFiles =
-                Arc::new(move |path| resolver.get(path.to_owned()).map(|a| Cow::Owned(a.bytes)));
+            let ui: ws::UiFiles = if cfg!(debug_assertions) {
+                Arc::new(|path| {
+                    std::fs::read(Path::new(DEV_UI).join(path))
+                        .ok()
+                        .map(Cow::Owned)
+                })
+            } else {
+                let resolver = app.asset_resolver();
+                Arc::new(move |path| resolver.get(path.to_owned()).map(|a| Cow::Owned(a.bytes)))
+            };
             let core = app.state::<worki_app::App>();
             let address = if remote(app)? {
                 ws::BROWSER_REMOTE_ADDRESS

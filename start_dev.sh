@@ -18,4 +18,9 @@ if [ -d target ]; then
   fi
 fi
 
-exec pnpm tauri dev "$@"
+# Browser access serves ui/dist, not Vite's dev server: keep it built while worki runs.
+pnpm exec vite build --watch --minify false --logLevel warn &
+ui_watch=$!
+trap 'kill "$ui_watch" 2>/dev/null' EXIT INT TERM
+
+pnpm tauri dev "$@"

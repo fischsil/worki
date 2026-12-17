@@ -13,7 +13,7 @@ import { ActivityDot, sessionState, stateLabel } from "./ActivityDot";
 import { type Permission, summary, useAnswer } from "./ChatView";
 import { JobsView } from "./JobsView";
 import { Sidebar } from "./Sidebar";
-import { Button, DiffStat, ErrorText } from "./ui";
+import { Button, DiffStat, ErrorText, ProjectLabel } from "./ui";
 import { WorktreeView } from "./WorktreeView";
 
 /** The phone layout (ADR 0022): one screen at a time, an inbox as home, the worktree on top. */
@@ -127,9 +127,10 @@ function Inbox() {
   const { data: projects = [] } = useProjects();
   const { data: jobs = [] } = useJobs();
   const setTab = useUi((s) => s.setMobileTab);
-  const waiting = sessions.filter((s) => sessionState(s) === "waiting");
-  const working = sessions.filter((s) => sessionState(s) === "working");
-  const idle = sessions.filter((s) => sessionState(s) === "idle");
+  const newest = [...sessions].sort((a, b) => b.stateSince - a.stateSince);
+  const waiting = newest.filter((s) => sessionState(s) === "waiting");
+  const working = newest.filter((s) => sessionState(s) === "working");
+  const idle = newest.filter((s) => sessionState(s) === "idle");
   const idleWorktrees = [...new Set(idle.map((s) => s.worktreePath))];
   const jobsWaiting = needsUserCount(jobs);
   const nothing = waiting.length + working.length + idleWorktrees.length + jobsWaiting === 0;
@@ -240,12 +241,12 @@ function SessionCard({
   return (
     <Card warn={warn} onOpen={open}>
       <div className="flex min-w-0 items-center gap-2">
+        <ProjectLabel name={project?.name} />
+        <span className="shrink-0 truncate text-[12px] text-faint">{session.title}</span>
+      </div>
+      <div className="flex min-w-0 items-center gap-2">
         <ActivityDot state={sessionState(session)} />
         <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{session.worktreePath.split("/").pop()}</span>
-        <span className="shrink-0 truncate text-[12px] text-faint">
-          {session.title}
-          {project && ` · ${project.name}`}
-        </span>
       </div>
       {children}
     </Card>

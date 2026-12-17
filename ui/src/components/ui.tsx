@@ -582,6 +582,11 @@ export function WarnText({ children }: { children: ReactNode }) {
   return <p className="rounded-md border border-warn/30 bg-warn/10 px-3 py-2 text-xs text-warn">{children}</p>;
 }
 
+/** The project's name above a card's title on a phone. */
+export function ProjectLabel({ name }: { name: string | undefined }) {
+  return <span className="min-w-0 flex-1 truncate text-[12px] font-semibold tracking-wide text-accent uppercase">{name}</span>;
+}
+
 export function DiffStat({
   insertions,
   deletions,

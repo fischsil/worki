@@ -956,6 +956,7 @@ pub async fn restore_remote_sessions(state: State<'_, AppState>) -> CmdResult<us
                 account: None,
                 size: None,
                 created_at: 0,
+                state_since: 0,
             };
             if let Ok(info) = state
                 .sessions

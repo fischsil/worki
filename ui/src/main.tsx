@@ -17,6 +17,8 @@ document.addEventListener("contextmenu", (e) => {
   if (!editable && !window.getSelection()?.toString()) e.preventDefault();
 });
 
+if (!window.__WORKI_WS__ && "serviceWorker" in navigator) void navigator.serviceWorker.register("/sw.js");
+
 await loadBuiltInAgents();
 
 

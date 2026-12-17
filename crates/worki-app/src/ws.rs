@@ -319,6 +319,7 @@ fn file(ui: &UiFiles, path: &str) -> Option<(&'static str, Cow<'static, [u8]>)> 
         "js" | "mjs" => "text/javascript; charset=utf-8",
         "css" => "text/css; charset=utf-8",
         "json" | "map" => "application/json",
+        "webmanifest" => "application/manifest+json",
         "svg" => "image/svg+xml",
         "png" => "image/png",
         "jpg" | "jpeg" => "image/jpeg",
@@ -516,6 +517,15 @@ mod tests {
         let (url, _, _) = start().await;
         let mut ws = connect(&url, "wrong").await;
         assert!(!matches!(ws.next().await, Some(Ok(Message::Text(_)))));
+    }
+
+    #[test]
+    fn serves_the_manifest_as_a_web_app_manifest() {
+        let ui: UiFiles = Arc::new(|_| Some(Cow::Borrowed(&b"{}"[..])));
+        assert_eq!(
+            file(&ui, "/manifest.webmanifest").map(|(mime, _)| mime),
+            Some("application/manifest+json")
+        );
     }
 
     #[test]

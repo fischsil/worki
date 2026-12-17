@@ -42,7 +42,7 @@ export const offers = (cmd: string) => !!mock || commands.has(cmd);
  * served the page, with the token from the link `worki-server` printed. */
 function server(): { url: string; token: string | null } {
   if (window.__WORKI_WS__) return window.__WORKI_WS__;
-  const fromLink = new URLSearchParams(location.hash.slice(1)).get("token");
+  const fromLink = tokenOf(location.href);
   if (fromLink) {
     localStorage.setItem(TOKEN_KEY, fromLink);
     history.replaceState(null, "", location.pathname + location.search);
@@ -57,7 +57,7 @@ function open(): Promise<WebSocket> {
   ws.onclose = (e) => {
     if (e.code === REFUSED) {
       localStorage.removeItem(TOKEN_KEY);
-      document.body.textContent = "worki refused this browser. Open the link worki-server printed.";
+      signIn();
     } else if (!quitting) setTimeout(() => location.reload(), 1000);
   };
   return new Promise((resolve, reject) => {
@@ -70,6 +70,34 @@ function open(): Promise<WebSocket> {
       resolve(ws);
     };
   });
+}
+
+const tokenOf = (link: string) => new URLSearchParams(link.split("#")[1] ?? "").get("token");
+
+/** An app on an iPhone's home screen doesn't share the browser's storage, so it starts without the
+ * token: the user pastes the link once more. */
+function signIn() {
+  document.body.innerHTML = `
+    <form style="max-width:420px;margin:15vh auto;padding:0 20px;display:flex;flex-direction:column;gap:12px;font:15px system-ui">
+      <b style="font-size:22px">Sign in to worki</b>
+      <span>Paste the browser link from worki's settings or from worki-server. It holds the token.</span>
+      <input name="link" placeholder="http://…/#token=…" autocomplete="off" autocapitalize="off"
+        style="font:inherit;padding:10px;border-radius:8px;border:1px solid var(--line);background:transparent;color:inherit" />
+      <span id="error" style="color:var(--removed)"></span>
+      <button style="font:inherit;padding:10px;border-radius:8px;border:0;background:var(--accent);color:var(--accent-fg)">Sign in</button>
+    </form>`;
+  const form = document.querySelector("form")!;
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    const text = (new FormData(form).get("link") as string).trim();
+    const token = text.includes("#") ? tokenOf(text) : text;
+    if (!token) {
+      document.getElementById("error")!.textContent = "This link has no token.";
+      return;
+    }
+    localStorage.setItem(TOKEN_KEY, token);
+    location.reload();
+  };
 }
 
 function receive(frame: Frame) {

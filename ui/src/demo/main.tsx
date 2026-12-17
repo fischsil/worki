@@ -166,6 +166,7 @@ const session = (id: string, path: string, activity: string, extra: Record<strin
   activity,
   attention: null,
   createdAt: now,
+  stateSince: now,
   usage: [{ model: "claude-opus-5-5", input: 2400, output: 38_000, cacheWrite: 120_000, cacheWrite1h: 0, cacheRead: 1_400_000 }],
   agent: {
     model: "Opus 5.5",
@@ -188,7 +189,7 @@ const sessions = [
     attention: "Claude needs your permission to use Bash",
     ...(scene === "agents" && { profileId: "codex", title: "Codex", attention: "Codex wants to run pnpm install" }),
   }),
-  session("s3", refunds, "working"),
+  session("s3", refunds, "working", { stateSince: now + 5 }),
   ...(scene === "start" ? [] : [session("s5", checkout, scene === "chat" ? "waiting" : "working", {
     kind: "chat",
     attention: scene === "chat" ? "Allow Bash?" : null,

@@ -105,6 +105,24 @@ pub struct SessionInfo {
     /// The PTY's size, as the last resize set it; `None` for a chat.
     pub size: Option<TermSize>,
     pub created_at: u64,
+    /// When `activity` or `state` last changed, in Unix milliseconds.
+    pub state_since: u64,
+}
+
+impl SessionInfo {
+    fn exit(&mut self, code: u32) {
+        self.state = SessionState::Exited { code };
+        self.activity = Activity::Idle;
+        self.attention = None;
+        self.state_since = now_ms();
+    }
+}
+
+/// The time in Unix milliseconds.
+pub fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
 }
 
 /// Receives output bytes; returning `false` detaches it.
@@ -186,6 +204,7 @@ impl SessionHost {
 
         let reader = pair.master.try_clone_reader()?;
         let writer = pair.master.take_writer()?;
+        let now = now_ms();
         let info = SessionInfo {
             id: spec.id,
             kind: SessionKind::Terminal,
@@ -203,10 +222,8 @@ impl SessionHost {
             agent: AgentState::default(),
             account: None,
             size: Some(TermSize::new(spec.cols, spec.rows)),
-            created_at: SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .map(|d| d.as_millis() as u64)
-                .unwrap_or(0),
+            created_at: now,
+            state_since: now,
         };
         let session = Arc::new(Session {
             info: Mutex::new(info.clone()),
@@ -237,9 +254,7 @@ impl SessionHost {
                 let code = child.wait().map(|s| s.exit_code()).unwrap_or(1);
                 let info = {
                     let mut info = lock(&session.info);
-                    info.state = SessionState::Exited { code };
-                    info.activity = Activity::Idle;
-                    info.attention = None;
+                    info.exit(code);
                     info.clone()
                 };
                 if lock(&sessions).contains_key(&info.id) {
@@ -452,7 +467,10 @@ fn refresh(session: &Session, on_change: &OnChange) {
         {
             return;
         }
-        info.activity = activity;
+        if info.activity != activity {
+            info.activity = activity;
+            info.state_since = now_ms();
+        }
         info.attention = attention;
         info.turns_ended = turns_ended;
         info.clone()
