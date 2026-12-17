@@ -1,11 +1,12 @@
 import clsx from "clsx";
 import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { ArrowUp, Folder, GitBranch, GitCompareArrows, MoreHorizontal, PanelBottom, Send, X } from "lucide-react";
+import { ArrowUp, ChevronLeft, Folder, GitBranch, GitCompareArrows, MoreHorizontal, PanelBottom, Send, X } from "lucide-react";
 
 import { kbd, modKey } from "../lib/platform";
 import { branchName, type ChangedFile, errorMessage, isGit, type Project, remoteDefaultBase, type Worktree, worktreeLabel } from "../lib/api";
 import { useBranchChanges, useCompareBase, useSessions, useWorktreeStatus } from "../lib/queries";
 import { type ReviewComment, reviewPrompt, reviewTarget, sendReview, useReview, useWorktreeComments } from "../lib/review";
+import { useNarrow } from "../lib/narrow";
 import { useUi } from "../lib/store";
 import { plural } from "../lib/text";
 import { BranchCommits, BranchStatus, CommitBox, ConflictBox, PrSection, Section } from "./BranchPanel";
@@ -18,10 +19,16 @@ import { Button, DiffStat, ErrorText, Hint, IconButton, Menu, Select } from "./u
 import { WorktreeIsolationBadge } from "./WorktreeIsolation";
 import { worktreeActions } from "./worktreeActions";
 
-export function WorktreeView({ project, worktree }: { project: Project; worktree: Worktree }) {
+type MobilePane = "sessions" | "uncommitted" | "branch";
+
+/** `onBack`: the phone layout's Back button. */
+export function WorktreeView({ project, worktree, onBack }: { project: Project; worktree: Worktree; onBack?: () => void }) {
   const openDialog = useUi((s) => s.openDialog);
   const git = isGit(project);
-  const showChanges = useUi((s) => s.showChanges) && git;
+  const narrow = useNarrow();
+  const [mobilePane, setMobilePane] = useState<MobilePane>("sessions");
+  const changesToggled = useUi((s) => s.showChanges);
+  const showChanges = (narrow ? mobilePane !== "sessions" : changesToggled) && git;
   const toggleChanges = useUi((s) => s.toggleChanges);
   const showTerminal = useUi((s) => s.showTerminal);
   const toggleTerminal = useUi((s) => s.toggleTerminal);
@@ -65,6 +72,134 @@ export function WorktreeView({ project, worktree }: { project: Project; worktree
   const branch = useBranchChanges(worktree.path, base);
   const pending = comments.length;
   const [excluded, setExcluded] = useState<Set<string>>(new Set());
+
+  const changesBody = () => (
+    <>
+      <div className={clsx("selectable flex min-h-0 flex-1 flex-col", tab === "uncommitted" && "overflow-y-auto")}>
+        {tab === "uncommitted" && (
+          <>
+            <FileList
+              files={status?.changedFiles}
+              error={error}
+              empty="No uncommitted changes."
+              excluded={excluded}
+              onExclude={setExcluded}
+              comments={comments}
+              diffFile={diffFile}
+              onOpen={openFile}
+            />
+            {status?.conflicts.length ? (
+              <ConflictBox worktreePath={worktree.path} files={status.conflicts} stopped={status.stopped} />
+            ) : !!status?.changedFiles.length && (
+              <CommitBox
+                worktreePath={worktree.path}
+                files={status.changedFiles.map((f) => f.path).filter((p) => !excluded.has(p))}
+                total={status.changedFiles.length}
+              />
+            )}
+          </>
+        )}
+
+        {tab === "branch" && base && (
+          <>
+            {worktree.branch && branch.data && (
+              <BranchStatus
+                projectId={project.id}
+                worktreePath={worktree.path}
+                branch={worktree.branch}
+                base={base}
+                ahead={branch.data.commits}
+                behind={branch.data.behind}
+              />
+            )}
+            <BranchCommits worktreePath={worktree.path} base={base} />
+            <Section
+              scroll
+              className="min-h-24 flex-1"
+              title={`Files changed vs ${base}${branch.data ? ` (${branch.data.files.length})` : ""}`}
+              aside={branch.data && <DiffStat insertions={branch.data.insertions} deletions={branch.data.deletions} />}
+            >
+              <FileList
+                files={branch.data?.files}
+                error={branch.error}
+                empty={`Nothing changed since ${base}.`}
+                inSection
+                comments={comments}
+                diffFile={diffFile}
+                onOpen={openFile}
+              />
+            </Section>
+            {worktree.branch && !onBase && <PrSection worktree={worktree} base={base} />}
+          </>
+        )}
+      </div>
+      <ReviewBar worktreePath={worktree.path} onOpen={openComment} />
+    </>
+  );
+
+  if (narrow) {
+    const pick = (pane: MobilePane) => {
+      setMobilePane(pane);
+      if (pane !== "sessions") setScope(pane);
+      openFile(null);
+    };
+    return (
+      <div className="flex h-full flex-col bg-panel">
+        <header className="flex shrink-0 items-center gap-1 border-b border-line bg-bar px-1.5 pt-safe pb-1.5">
+          <button onClick={onBack} className="flex h-9 shrink-0 items-center pr-1 text-[15px] text-accent">
+            <ChevronLeft size={22} />
+            Back
+          </button>
+          <div className="flex min-w-0 flex-1 flex-col items-center">
+            <h1 className="max-w-full truncate text-[15px] font-semibold">{worktreeLabel(worktree)}</h1>
+            <span className="max-w-full truncate text-[11px] text-faint">{project.name}</span>
+          </div>
+          <Menu
+            trigger={(toggle) => (
+              <IconButton label="More actions" onClick={toggle} className="size-9">
+                <MoreHorizontal size={18} />
+              </IconButton>
+            )}
+            items={worktreeActions(project, worktree, openDialog)}
+          />
+        </header>
+        {git && (
+          <div className="flex shrink-0 gap-0.5 border-b border-line bg-bar px-3 pb-2">
+            <Segment on={mobilePane === "sessions"} onClick={() => pick("sessions")}>
+              Sessions
+            </Segment>
+            <Segment on={mobilePane === "uncommitted"} onClick={() => pick("uncommitted")}>
+              Changes{!!status?.changedFiles.length && <span className="text-faint"> {status.changedFiles.length}</span>}
+            </Segment>
+            {hasBranchTab && (
+              <Segment on={mobilePane === "branch"} onClick={() => pick("branch")}>
+                Branch
+              </Segment>
+            )}
+          </div>
+        )}
+        <div className="flex min-h-0 flex-1 flex-col">
+          {mobilePane === "sessions" || !git ? (
+            <SessionArea project={project} worktree={worktree} />
+          ) : shownDiff ? (
+            <div className="diff-wrap min-h-0 flex-1">
+              <DiffView
+                key={`${shownDiff}:${branchScope}`}
+                worktreePath={worktree.path}
+                file={shownDiff}
+                base={branchScope ? base : null}
+                focus={focus}
+                expanded
+                onClose={() => openFile(null)}
+              />
+            </div>
+          ) : (
+            <div className="flex min-h-0 flex-1 flex-col bg-bar pb-safe">{changesBody()}</div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="main-view flex h-full flex-col">
@@ -190,65 +325,7 @@ export function WorktreeView({ project, worktree }: { project: Project; worktree
               </IconButton>
             </div>
 
-            <div className={clsx("selectable flex min-h-0 flex-1 flex-col", tab === "uncommitted" && "overflow-y-auto")}>
-              {tab === "uncommitted" && (
-                <>
-                  <FileList
-                    files={status?.changedFiles}
-                    error={error}
-                    empty="No uncommitted changes."
-                    excluded={excluded}
-                    onExclude={setExcluded}
-                    comments={comments}
-                    diffFile={diffFile}
-                    onOpen={openFile}
-                  />
-                  {status?.conflicts.length ? (
-                    <ConflictBox worktreePath={worktree.path} files={status.conflicts} stopped={status.stopped} />
-                  ) : !!status?.changedFiles.length && (
-                    <CommitBox
-                      worktreePath={worktree.path}
-                      files={status.changedFiles.map((f) => f.path).filter((p) => !excluded.has(p))}
-                      total={status.changedFiles.length}
-                    />
-                  )}
-                </>
-              )}
-
-              {tab === "branch" && base && (
-                <>
-                  {worktree.branch && branch.data && (
-                    <BranchStatus
-                      projectId={project.id}
-                      worktreePath={worktree.path}
-                      branch={worktree.branch}
-                      base={base}
-                      ahead={branch.data.commits}
-                      behind={branch.data.behind}
-                    />
-                  )}
-                  <BranchCommits worktreePath={worktree.path} base={base} />
-                  <Section
-                    scroll
-                    className="min-h-24 flex-1"
-                    title={`Files changed vs ${base}${branch.data ? ` (${branch.data.files.length})` : ""}`}
-                    aside={branch.data && <DiffStat insertions={branch.data.insertions} deletions={branch.data.deletions} />}
-                  >
-                    <FileList
-                      files={branch.data?.files}
-                      error={branch.error}
-                      empty={`Nothing changed since ${base}.`}
-                      inSection
-                      comments={comments}
-                      diffFile={diffFile}
-                      onOpen={openFile}
-                    />
-                  </Section>
-                  {worktree.branch && !onBase && <PrSection worktree={worktree} base={base} />}
-                </>
-              )}
-            </div>
-            <ReviewBar worktreePath={worktree.path} onOpen={openComment} />
+            {changesBody()}
           </aside>
         )}
       </div>
@@ -512,3 +589,17 @@ function changeKind(code: string): string {
 const CONFLICT_CODES = new Set(["DD", "AU", "UD", "UA", "DU", "AA", "UU"]);
 
 const KIND_COLORS: Record<string, string> = { A: "text-added", U: "text-added", D: "text-removed", "!": "text-warn" };
+
+function Segment({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      className={clsx(
+        "h-8 flex-1 rounded-md text-[13px]",
+        on ? "bg-selected font-semibold text-fg" : "text-muted",
+      )}
+    >
+      {children}
+    </button>
+  );
+}

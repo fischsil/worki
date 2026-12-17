@@ -6,9 +6,14 @@ import { Unicode11Addon } from "@xterm/addon-unicode11";
 import { WebLinksAddon } from "@xterm/addon-web-links";
 import { WebglAddon } from "@xterm/addon-webgl";
 import { type ITheme, Terminal } from "@xterm/xterm";
-import { useEffect, useRef } from "react";
+import { useQuery } from "@tanstack/react-query";
+import clsx from "clsx";
+import { Keyboard } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { api, errorMessage } from "../lib/api";
+import { useNarrow } from "../lib/narrow";
+import { keys } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { useIsDark } from "../lib/theme";
 import { toast } from "../lib/toast";
@@ -65,8 +70,19 @@ export function TerminalView({ sessionId, active }: { sessionId: string; active:
   const container = useRef<HTMLDivElement>(null);
   const termRef = useRef<Terminal | null>(null);
   const dark = useIsDark();
-  const fontSize = useUi((s) => s.terminalFontSize);
+  const narrow = useNarrow();
+  const savedFontSize = useUi((s) => s.terminalFontSize);
+  const fontSize = narrow ? PHONE_FONT_SIZE : savedFontSize;
   const initial = useRef({ dark, fontSize });
+  const { data: size = null } = useQuery({
+    queryKey: keys.sessions,
+    queryFn: api.listSessions,
+    select: (all) => all.find((s) => s.id === sessionId)?.size ?? null,
+    enabled: narrow,
+  });
+  const [typing, setTyping] = useState(false);
+  const follow = useRef(narrow);
+  follow.current = narrow;
 
   useEffect(() => {
     const term = new Terminal({
@@ -100,13 +116,17 @@ export function TerminalView({ sessionId, active }: { sessionId: string; active:
 
     let disposed = false;
     let lastSize = "";
+    let sendTimer: ReturnType<typeof setTimeout> | undefined;
     const fitNow = () => {
-      if (disposed || !container.current?.offsetWidth || !fit.proposeDimensions()) return false;
+      if (disposed) return false;
+      if (follow.current) return true;
+      if (!container.current?.offsetWidth || !fit.proposeDimensions()) return false;
       fit.fit();
       const size = `${term.cols}x${term.rows}`;
       if (size !== lastSize) {
         lastSize = size;
-        api.resizeSession(sessionId, term.cols, term.rows).catch(() => {});
+        clearTimeout(sendTimer);
+        sendTimer = setTimeout(() => api.resizeSession(sessionId, term.cols, term.rows).catch(() => {}), RESIZE_SEND_MS);
       }
       return true;
     };
@@ -180,6 +200,7 @@ export function TerminalView({ sessionId, active }: { sessionId: string; active:
       disposed = true;
       cancelAnimationFrame(frame);
       cancelAnimationFrame(resizeFrame);
+      clearTimeout(sendTimer);
       observer.disconnect();
       el.removeEventListener("worki-refit", refit);
       document.removeEventListener("copy", copy, true);
@@ -203,14 +224,86 @@ export function TerminalView({ sessionId, active }: { sessionId: string; active:
 
   useEffect(() => {
     const term = termRef.current;
-    if (!term || term.options.fontSize === fontSize) return;
+    if (!term) return;
     term.options.fontSize = fontSize;
-    container.current?.dispatchEvent(new Event("worki-refit"));
-  }, [fontSize]);
+    if (narrow && size) term.resize(size.cols, size.rows);
+    else container.current?.dispatchEvent(new Event("worki-refit"));
+  }, [fontSize, narrow, size]);
 
+  useEffect(() => {
+    const term = termRef.current;
+    if (!term) return;
+    term.options.disableStdin = narrow && !typing;
+    if (narrow && typing) term.focus();
+    else if (narrow) term.blur();
+  }, [narrow, typing]);
+
+  const send = (data: string) => api.writeSession(sessionId, data).catch(() => {});
   return (
-    <div className="h-full w-full bg-panel pt-1.5 pl-2">
-      <div ref={container} className="h-full w-full" />
+    <div className="flex h-full w-full flex-col bg-panel">
+      <div className={clsx("relative min-h-0 flex-1 pt-1.5 pl-2", narrow && "overflow-auto")}>
+        <div ref={container} className={clsx("h-full", narrow ? "w-max" : "w-full")} />
+        {narrow && (
+          <span className="pointer-events-none sticky right-2 bottom-2 float-right rounded-md bg-elevated/90 px-2 py-0.5 text-[11px] text-muted">
+            {typing ? "Typing" : "View only"}
+            {size && ` · ${size.cols}×${size.rows}`}
+          </span>
+        )}
+      </div>
+      {narrow && (
+        <div className="shrink-0 border-t border-line bg-bar px-1.5 pt-2 pb-safe">
+          <div className="mb-1.5 flex gap-1.5">
+            {KEYS.map(([label, data]) => (
+              <Key key={label} onClick={() => send(data)}>
+                {label}
+              </Key>
+            ))}
+          </div>
+          <div className="flex gap-1.5">
+            {["1", "2", "3"].map((n) => (
+              <Key key={n} onClick={() => send(n)}>
+                {n}
+              </Key>
+            ))}
+            <Key wide onClick={() => send("\r")}>
+              ⏎ Enter
+            </Key>
+            <Key wide on={typing} onClick={() => setTyping((t) => !t)}>
+              <Keyboard size={14} />
+              {typing ? "Done" : "Type"}
+            </Key>
+          </div>
+        </div>
+      )}
     </div>
+  );
+}
+
+const RESIZE_SEND_MS = 150;
+const PHONE_FONT_SIZE = 10;
+
+const KEYS: [string, string][] = [
+  ["esc", "\x1b"],
+  ["tab", "\t"],
+  ["↑", "\x1b[A"],
+  ["↓", "\x1b[B"],
+  ["←", "\x1b[D"],
+  ["→", "\x1b[C"],
+  ["^C", "\x03"],
+];
+
+function Key({ wide, on, onClick, children }: { wide?: boolean; on?: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      onPointerDown={(e) => e.preventDefault()}
+      onClick={onClick}
+      className={clsx(
+        "flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-lg text-[13px]",
+        wide ? "flex-[1.6] font-semibold" : "flex-1 font-code",
+        on ? "bg-accent text-accent-fg" : "bg-elevated",
+      )}
+    >
+      {children}
+    </button>
   );
 }

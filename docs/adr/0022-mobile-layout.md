@@ -1,0 +1,114 @@
+# 0022 — Mobile layout
+
+Status: **Work in progress** (steps 1 and 2 implemented, not committed)
+
+## Context
+
+`worki-server` and browser access (ADR 0021) serve the UI to any browser, phones included. On a
+375 px screen the desktop layout does not fit: the sidebar takes about 60% of the width, the
+session area is clipped, and the right panel is off screen with no way to scroll to it. The CSS
+has no media queries for width.
+
+A phone has a different job than the desk. At the desk you build; on a phone you keep agents
+moving, in short visits, with one hand and a weak network. In order of frequency:
+
+1. Unblock: approve a permission, answer a question.
+2. Check: what runs, what waits, what is done.
+3. Steer: a short reply, or Stop.
+4. Review: the diff and the test result.
+5. Start: a new worktree from one prompt.
+6. Ship: commit, push, PR.
+
+Settings, environments, isolation, "Open in" and typing in a terminal are rare on a phone.
+
+Rejected: a second app or a second UI for mobile. It would double the demo mocks and the places
+to change for each command and event, and the leaf views (chat, diff) are the same on both.
+
+## Decision
+
+- **One UI, two shells.** Below 768 px CSS width the app uses a mobile shell; above it, the
+  desktop layout stays as it is. The shell is chosen by width, never by user agent or by which
+  backend serves the page. Leaf views (`ChatView`, `DiffView`, `TerminalView`, dialogs) are the
+  same components, made fluid.
+- **Home is an inbox, sorted by attention**, not the project tree: *Needs you* (permissions and
+  questions, from sessions and job runs), *Running* (status and the last line), *To review*
+  (finished, with a diff summary and the test result). A safe permission can be allowed from its
+  card. The project tree moves to a Projects tab. Tabs: Inbox, Projects, Jobs, New.
+- **Stack navigation**: inbox → session → back. A session shows Chat, Changes and Branch as tabs
+  at the top instead of side panes. The browser's history holds the stack, so the back gesture
+  works.
+- **Risky permissions need a hold, at every width.** The permission card shows the full command
+  and a warning; Deny is one tap, Allow needs a hold of 1 s. `ui/src/lib/risk.ts` holds both
+  rules: `riskOf` (a denylist of Bash commands: force push, `rm -rf`, `sudo`, deploys, …) for the
+  hold, and `quickAllowable` (an allowlist: read-only tools, edits inside the worktree, Bash off
+  the denylist) for answering outside the conversation, in the inbox and later in notifications.
+- **Chats come first.** Their permissions are structured items, so they fit a phone. A terminal
+  session is view-only by default, shown at the PTY's current size with pan, plus a key bar
+  (Esc, Tab, arrows, ^C, 1–3, Enter). "Type" opens the keyboard.
+- **A phone never resizes the PTY**, also while you type: it would reflow the desktop's session to
+  about 40 columns. `SessionInfo.size` (`worki-pty`) reports the size the last resize set, and
+  the phone draws the terminal at that size. The desktop sends a resize 150 ms after the size
+  settles, so a window drag does not flood clients with `session-changed`.
+- **Autofocus only with a mouse** (`canAutoFocus`, `hover: hover` and `pointer: fine`), so a
+  touch screen does not open its keyboard by itself.
+- **Diffs** are unified, with wrapped lines (the shell's `diff-wrap` class) and one file open at
+  a time. Commit sits at the bottom; push and PR are on the Branch tab.
+- **Resume without loss.** A phone drops the socket on each lock. The composer's draft is kept
+  in `localStorage` per session (on the desktop too), so the reload in `transport.ts` loses
+  nothing.
+- **Attachments**: a browser `<input type=file>` opens the camera and the photos. Paste stays.
+- **Notifications (later step)**: Web Push from a service worker, for *needs you* and *done*.
+  It needs HTTPS (for example `tailscale serve`).
+  - Android (Chrome): works in a tab; notification `actions` give Allow and Deny for safe
+    commands and Open for risky ones.
+  - iOS (Safari 16.4 or later): only after the user adds worki to the home screen, and as far as
+    we know without notification buttons; a tap opens the sheet or the inbox.
+  - A service worker cannot read `localStorage`, so the token is also kept in IndexedDB.
+
+A static sketch of the screens was made during the decision; it is not in the repository.
+
+## Plan
+
+1. Mobile shell, inbox, stack navigation, chat and changes (tasks 1–4). No backend change.
+2. Terminal: view-only without resize, key bar.
+3. Web Push and PWA manifest.
+4. New worktree from the phone.
+5. Commit, push and PR polish.
+
+## Step 1 and 2 results
+
+- `ui/src/lib/narrow.ts`: `useNarrow()`, a `max-width: 767px` media query. `App` renders
+  `MobileShell` instead of the sidebar and main area when it matches.
+- `ui/src/components/MobileShell.tsx`: tabs Inbox, Projects (the `Sidebar` with `fill`), Jobs
+  (`JobsView`) and New (the new-worktree dialog). Opening a worktree pushes a history entry;
+  Back and the back gesture pop it. State: `mobileTab` and `mobileWorktreeOpen` in the UI store,
+  not persisted; `select()` opens the worktree.
+- Inbox: *Needs you* (waiting sessions and a link to job runs that need the user), *Running*,
+  *To review* (idle sessions, one per worktree, with the uncommitted diff stat). A chat's plain
+  permission gets Allow and Deny on its card, with the full command.
+- `WorktreeView` on a phone: a Back header, Sessions / Changes / Branch tabs, one pane at a time;
+  the diff replaces the file list and closes back to it. No terminal panel.
+- `TerminalView` on a phone: font 10 px, PTY size, stdin off until "Type", key bar.
+- Dialogs are at most the screen width less 1.5 rem.
+- Checked in the demo at 375 × 812 and at 1280 × 800 (desktop unchanged). Not checked: a real
+  phone, iOS Safari's keyboard over the composer, pinch zoom of the terminal.
+- Not done: attachments from the camera or photos. The inbox attaches each waiting chat's stream
+  to find its open permission; a field on `SessionInfo` would be cheaper. `WorktreeView` still
+  holds the phone branch; a `MobileWorktree` in the shell with a `ChangesPanel` would separate
+  them.
+
+## Consequences
+
+- One codebase and one transport; the demo mocks cover both shells.
+- New UI state (the tab, the open worktree) lives in zustand (ADR 0015); no new commands. The
+  only backend change is `SessionInfo.size`, which a resize now reports with `session-changed`.
+- The inbox can later replace or join the sidebar's *Needs you* on the desktop.
+- Native-only features stay hidden in a browser through `offers(cmd)` (ADR 0021), on both shells.
+
+## Don't break
+
+- The desktop layout above 768 px.
+- A phone never resizes a PTY.
+- A risky permission is never allowed with a single tap, in the app or from a notification.
+- One component per leaf view; the mobile shell does not fork `ChatView`, `DiffView` or
+  `TerminalView`.

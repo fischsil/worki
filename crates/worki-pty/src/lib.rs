@@ -63,6 +63,21 @@ pub enum SessionState {
     Exited { code: u32 },
 }
 
+#[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
+pub struct TermSize {
+    pub cols: u16,
+    pub rows: u16,
+}
+
+impl TermSize {
+    pub fn new(cols: u16, rows: u16) -> Self {
+        Self {
+            cols: cols.max(1),
+            rows: rows.max(1),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SessionInfo {
@@ -87,6 +102,8 @@ pub struct SessionInfo {
     pub agent: AgentState,
     /// Who the session's environment is signed in as, checked when it started.
     pub account: Option<Account>,
+    /// The PTY's size, as the last resize set it; `None` for a chat.
+    pub size: Option<TermSize>,
     pub created_at: u64,
 }
 
@@ -149,7 +166,7 @@ impl SessionHost {
 
     pub fn spawn(&self, spec: SpawnSpec) -> Result<SessionInfo> {
         let pair = native_pty_system()
-            .openpty(pty_size(spec.cols, spec.rows))
+            .openpty(pty_size(TermSize::new(spec.cols, spec.rows)))
             .context("open pty")?;
 
         let mut cmd = CommandBuilder::new(&spec.program);
@@ -185,6 +202,7 @@ impl SessionHost {
             usage: Vec::new(),
             agent: AgentState::default(),
             account: None,
+            size: Some(TermSize::new(spec.cols, spec.rows)),
             created_at: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map(|d| d.as_millis() as u64)
@@ -294,7 +312,17 @@ impl SessionHost {
     pub fn resize(&self, id: &str, cols: u16, rows: u16) -> Result<()> {
         let session = self.get(id)?;
         if let Io::Pty { master, .. } = &session.io {
-            lock(master).resize(pty_size(cols, rows))?;
+            let size = TermSize::new(cols, rows);
+            lock(master).resize(pty_size(size))?;
+            let info = {
+                let mut info = lock(&session.info);
+                if info.size == Some(size) {
+                    return Ok(());
+                }
+                info.size = Some(size);
+                info.clone()
+            };
+            (self.on_change)(&info);
         }
         Ok(())
     }
@@ -346,10 +374,10 @@ impl Io {
     }
 }
 
-fn pty_size(cols: u16, rows: u16) -> PtySize {
+fn pty_size(size: TermSize) -> PtySize {
     PtySize {
-        rows: rows.max(1),
-        cols: cols.max(1),
+        rows: size.rows,
+        cols: size.cols,
         pixel_width: 0,
         pixel_height: 0,
     }

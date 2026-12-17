@@ -29,6 +29,8 @@ export interface AgentOptions {
 
 export type ChangesScope = "uncommitted" | "branch";
 
+export type MobileTab = "inbox" | "projects" | "jobs";
+
 export type Theme = "system" | "light" | "dark";
 
 export const FONT_SIZES = [11, 12, 13, 14, 15, 16, 18];
@@ -95,6 +97,12 @@ interface UiState {
   showJobs: boolean;
   /** The job the jobs table opens, once. */
   focusedJob: string | null;
+  /** The phone layout's bottom tab (ADR 0022). */
+  mobileTab: MobileTab;
+  /** The phone layout shows the selected worktree on top of its tab; `select` opens it. */
+  mobileWorktreeOpen: boolean;
+  setMobileTab: (tab: MobileTab) => void;
+  closeMobileWorktree: () => void;
   focusJob: (jobId: string | null) => void;
   agentOptions: Record<string, AgentOptions>;
   openJobs: (jobId?: string | null) => void;
@@ -171,13 +179,17 @@ export const useUi = create<UiState>()(
       dialog: null,
       showJobs: false,
       focusedJob: null,
+      mobileTab: "inbox",
+      mobileWorktreeOpen: false,
+      setMobileTab: (mobileTab) => set({ mobileTab, mobileWorktreeOpen: false }),
+      closeMobileWorktree: () => set({ mobileWorktreeOpen: false }),
       agentOptions: {},
       openJobs: (jobId = null) => set({ showJobs: true, focusedJob: jobId }),
       focusJob: (focusedJob) => set({ focusedJob }),
       rememberAgentOptions: (profileId, options) =>
         set((s) => ({ agentOptions: { ...s.agentOptions, [profileId]: options } })),
       select: (selectedProjectId, selectedWorktreePath) =>
-        set({ selectedProjectId, selectedWorktreePath, showJobs: false }),
+        set({ selectedProjectId, selectedWorktreePath, showJobs: false, mobileWorktreeOpen: true }),
       toggleCollapsed: (id) => set((s) => ({ collapsed: { ...s.collapsed, [id]: !s.collapsed[id] } })),
       setActiveSession: (path, id) => set((s) => ({ activeSession: { ...s.activeSession, [path]: id } })),
       setActiveTerminal: (path, id) => set((s) => ({ activeTerminal: { ...s.activeTerminal, [path]: id } })),

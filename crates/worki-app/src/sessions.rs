@@ -954,6 +954,7 @@ pub async fn restore_remote_sessions(state: State<'_, AppState>) -> CmdResult<us
                 usage: Vec::new(),
                 agent: Default::default(),
                 account: None,
+                size: None,
                 created_at: 0,
             };
             if let Ok(info) = state

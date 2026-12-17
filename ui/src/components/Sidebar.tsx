@@ -81,7 +81,8 @@ import { ContextMenu, ErrorText, Hint, IconButton, Menu } from "./ui";
 import { worktreeActions } from "./worktreeActions";
 import { kbd, platform } from "../lib/platform";
 
-export function Sidebar() {
+/** `fill`: the full width of the phone layout's Projects tab, with no resize handle. */
+export function Sidebar({ fill = false }: { fill?: boolean }) {
   const { data: allProjects = [] } = useProjects();
   const filter = useAccountFilter(allProjects);
   const projects = filter.visible;
@@ -92,9 +93,18 @@ export function Sidebar() {
   const rounded = useUi((s) => s.rounded);
 
   return (
-    <aside className="fs-sidebar relative flex h-full shrink-0 flex-col bg-sidebar" style={{ width }}>
-      <ResizeHandle panel="sidebar" edge="right" />
-      <div data-tauri-drag-region className="h-13 shrink-0" />
+    <aside
+      className={clsx("fs-sidebar relative flex h-full shrink-0 flex-col bg-sidebar", fill && "w-full")}
+      style={fill ? undefined : { width }}
+    >
+      {fill ? (
+        <div className="pt-safe shrink-0" />
+      ) : (
+        <>
+          <ResizeHandle panel="sidebar" edge="right" />
+          <div data-tauri-drag-region className="h-13 shrink-0" />
+        </>
+      )}
       <div className="flex items-center justify-between px-3 pb-1">
         <span className="fs-sidebar-xs font-semibold tracking-wide text-faint uppercase">Projects</span>
         <div className="flex items-center">
@@ -154,7 +164,7 @@ export function Sidebar() {
           </p>
         )}
       </nav>
-      {!rounded && <StatusBar />}
+      {!rounded && !fill && <StatusBar />}
     </aside>
   );
 }

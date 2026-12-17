@@ -67,6 +67,8 @@ import { useTauriEvent } from "../lib/events";
 import { open as openDialog, openUrl } from "../lib/native";
 import { type Chat, type ChatItem, useChat } from "../lib/chat";
 import { useDictation } from "../lib/dictation";
+import { canAutoFocus, useNarrow } from "../lib/narrow";
+import { riskOf } from "../lib/risk";
 import { platform } from "../lib/platform";
 import { keys, useAgentSettings } from "../lib/queries";
 import { useUi } from "../lib/store";
@@ -79,7 +81,7 @@ import { ChatVisual, ImageViewer, VISUAL_LANGUAGES } from "./ChatVisual";
 import { CodeBlock, RunTargetContext, SnippetScope } from "./CodeBlock";
 import { Button, ErrorText, Textarea } from "./ui";
 
-type Permission = Extract<ChatItem, { kind: "permission" }>;
+export type Permission = Extract<ChatItem, { kind: "permission" }>;
 type Tool = Extract<ChatItem, { kind: "tool" }>;
 
 /** An agent session shown as a conversation instead of a terminal. */
@@ -459,7 +461,7 @@ function BackgroundJobs({ tasks, onStop }: { tasks: Chat["background"]; onStop: 
 }
 
 /** One line saying what the tool call does. */
-function summary(name: string, input: Record<string, unknown>, root: string): string {
+export function summary(name: string, input: Record<string, unknown>, root: string): string {
   const str = (key: string) => (typeof input[key] === "string" ? (input[key] as string) : "");
   switch (name) {
     case "Bash":
@@ -640,7 +642,7 @@ function Output({ text, error }: { text: string; error?: boolean }) {
   );
 }
 
-function useAnswer(session: SessionInfo, request: Permission) {
+export function useAnswer(session: SessionInfo, request: Permission) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const answer = async (a: PermissionAnswer) => {
@@ -677,7 +679,12 @@ function AllowCard({ request, session }: { request: Permission; session: Session
   const { busy, error, answer } = useAnswer(session, request);
   const plan = request.tool === "ExitPlanMode";
   const allow = useRef<HTMLButtonElement>(null);
-  useEffect(() => allow.current?.focus(), []);
+  const narrow = useNarrow();
+  const risk = plan ? null : riskOf(request.tool, request.input);
+  useEffect(() => {
+    if (canAutoFocus()) allow.current?.focus();
+  }, []);
+  const size = clsx(narrow && "h-10 flex-1");
   return (
     <Card
       icon={<ShieldQuestion size={14} />}
@@ -689,16 +696,79 @@ function AllowCard({ request, session }: { request: Permission; session: Session
         </span>
       )}
       <ToolInput name={request.tool} input={request.input} />
+      {risk && (
+        <div className="flex items-start gap-2 rounded-md border border-removed/35 bg-removed/10 px-2.5 py-2 fs-chat-xs text-removed">
+          <CircleAlert size={13} className="mt-px shrink-0" />
+          {risk}
+        </div>
+      )}
       <div className="flex gap-2">
-        <Button ref={allow} variant="primary" disabled={busy} onClick={() => answer({ kind: "allow" })}>
-          {plan ? "Start" : "Allow"}
-        </Button>
-        <Button disabled={busy} onClick={() => answer({ kind: "deny", message: null })}>
+        {risk ? (
+          <HoldButton className={clsx("h-7 px-3 text-[13px]", size)} disabled={busy} onDone={() => answer({ kind: "allow" })}>
+            Hold to allow
+          </HoldButton>
+        ) : (
+          <Button ref={allow} variant="primary" className={size} disabled={busy} onClick={() => answer({ kind: "allow" })}>
+            {plan ? "Start" : "Allow"}
+          </Button>
+        )}
+        <Button className={size} disabled={busy} onClick={() => answer({ kind: "deny", message: null })}>
           {plan ? "Keep planning" : "Deny"}
         </Button>
       </div>
       <ErrorText>{error}</ErrorText>
     </Card>
+  );
+}
+
+const HOLD_MS = 1000;
+
+/** A button that acts only after it is held down, against a slip of the thumb. */
+function HoldButton({
+  className,
+  disabled,
+  onDone,
+  children,
+}: {
+  className: string;
+  disabled: boolean;
+  onDone: () => void;
+  children: ReactNode;
+}) {
+  const [holding, setHolding] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const release = () => {
+    if (timer.current) clearTimeout(timer.current);
+    timer.current = null;
+    setHolding(false);
+  };
+  useEffect(() => release, []);
+  return (
+    <button
+      disabled={disabled}
+      onPointerDown={(e) => {
+        e.preventDefault();
+        setHolding(true);
+        timer.current = setTimeout(() => {
+          release();
+          onDone();
+        }, HOLD_MS);
+      }}
+      onPointerUp={release}
+      onPointerLeave={release}
+      onPointerCancel={release}
+      onContextMenu={(e) => e.preventDefault()}
+      className={clsx(
+        "relative touch-none overflow-hidden rounded-md bg-elevated font-medium select-none disabled:opacity-50",
+        className,
+      )}
+    >
+      <span
+        className="absolute inset-y-0 left-0 bg-accent/45"
+        style={{ width: holding ? "100%" : "0%", transition: holding ? `width ${HOLD_MS}ms linear` : "none" }}
+      />
+      <span className="relative">{children}</span>
+    </button>
   );
 }
 
@@ -771,6 +841,9 @@ function QuestionCard({ request, session }: { request: Permission; session: Sess
     </Card>
   );
 }
+
+/** The composer's unsent text survives a reload, which a phone gets on each unlock. */
+const draftKey = (sessionId: string) => `worki-draft:${sessionId}`;
 
 function matchingCommands(commands: ChatCommand[], text: string): ChatCommand[] {
   if (!/^[/$]\S*$/.test(text)) return [];
@@ -868,12 +941,18 @@ function Composer({
   chat: Chat;
   onSend: () => void;
 }) {
-  const [text, setText] = useState("");
+  const [text, setText] = useState(() => localStorage.getItem(draftKey(session.id)) ?? "");
+  useEffect(() => {
+    if (text) localStorage.setItem(draftKey(session.id), text);
+    else localStorage.removeItem(draftKey(session.id));
+  }, [session.id, text]);
   const [attached, setAttached] = useState<Pending[]>([]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => input.current?.focus(), [session.id]);
+  useEffect(() => {
+    if (canAutoFocus()) input.current?.focus();
+  }, [session.id]);
   const ready = !!text.trim() || attached.length > 0;
   const busy = session.activity !== "idle";
   const suggestion = !busy && !text && attached.length === 0 ? chat.suggestion : null;

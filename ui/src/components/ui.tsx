@@ -409,7 +409,7 @@ export function Dialog({
         role="dialog"
         aria-label={title}
         style={{ width }}
-        className="flex max-h-[76vh] flex-col overflow-hidden rounded-xl border border-line bg-elevated shadow-2xl"
+        className="flex max-h-[76vh] max-w-[calc(100vw-1.5rem)] flex-col overflow-hidden rounded-xl border border-line bg-elevated shadow-2xl"
       >
         <div className="flex items-center justify-between px-4 pt-3.5 pb-2">
           <h2 className="text-[14px] font-semibold">{title}</h2>

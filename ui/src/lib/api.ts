@@ -650,6 +650,8 @@ export interface SessionInfo {
   agent: AgentState;
   /** Who the session's environment is signed in as, checked when it started. */
   account: Account | null;
+  /** The PTY's size, as the last resize set it; null for a chat. */
+  size: { cols: number; rows: number } | null;
 }
 
 export interface AgentState {

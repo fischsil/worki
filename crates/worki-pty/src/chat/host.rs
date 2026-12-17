@@ -230,6 +230,7 @@ impl SessionHost {
             usage: Vec::new(),
             agent: AgentState::default(),
             account: None,
+            size: None,
             created_at: SystemTime::now()
                 .duration_since(UNIX_EPOCH)
                 .map(|d| d.as_millis() as u64)

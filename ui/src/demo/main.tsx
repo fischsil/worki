@@ -152,7 +152,8 @@ const shellPrompt = "\x1b[32mdev@mac\x1b[0m \x1b[34m~/worki/worktrees/acme-web/c
 
 const isolation = { kind: "dockerSandbox", template: "worki-acme-web:20261109-1430" };
 
-const session = (id: string, path: string, activity: string, extra: object = {}) => ({
+const session = (id: string, path: string, activity: string, extra: Record<string, unknown> = {}) => ({
+  size: extra.kind === "chat" ? null : { cols: 120, rows: 32 },
   id,
   kind: "terminal",
   worktreePath: path,

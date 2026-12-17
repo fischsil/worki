@@ -129,7 +129,7 @@ const LineRow = memo(function LineRow({
         </button>
         {l.newNo ?? ""}
       </td>
-      <td className="px-3 whitespace-pre">
+      <td className="diff-code px-3 whitespace-pre">
         {l.kind !== "context" && <span className="sr-only">{l.kind === "add" ? "Added: " : "Removed: "}</span>}
         <Code text={l.text} tokens={tokens} changed={changed} kind={l.kind} />
       </td>
@@ -164,7 +164,8 @@ export function DiffView({
   /** The comment to scroll to; a new object scrolls to it again. */
   focus?: { id: string } | null;
   expanded: boolean;
-  onToggleExpand: () => void;
+  /** Undefined hides the expand button, where the diff already fills the screen. */
+  onToggleExpand?: () => void;
   onClose: () => void;
 }) {
   const { data, error, isLoading } = useFileDiff(worktreePath, file, base);
@@ -231,9 +232,11 @@ export function DiffView({
         </span>
         {base && <span className="fs-diff-sm text-faint">vs {base}</span>}
         {parsed && <DiffStat insertions={added} deletions={removed} />}
-        <IconButton label={kbd(expanded ? "Show the agent again (⌘I)" : "Expand the diff (⌘I)")} onClick={onToggleExpand}>
-          {expanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
-        </IconButton>
+        {onToggleExpand && (
+          <IconButton label={kbd(expanded ? "Show the agent again (⌘I)" : "Expand the diff (⌘I)")} onClick={onToggleExpand}>
+            {expanded ? <Minimize2 size={13} /> : <Maximize2 size={13} />}
+          </IconButton>
+        )}
         <IconButton label="Close diff" onClick={onClose}>
           <X size={14} />
         </IconButton>
@@ -250,7 +253,7 @@ export function DiffView({
           <p className="p-3 text-faint">No changes in this file anymore.</p>
         )}
         {parsed && parsed.lines.length > 0 && (
-          <table className="w-max min-w-full border-collapse">
+          <table className="diff-table w-max min-w-full border-collapse">
             <tbody>
               {shown.map((row) => {
                 if (row.kind === "gap")

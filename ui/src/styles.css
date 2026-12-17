@@ -244,6 +244,21 @@ button {
   background: var(--panel);
 }
 
+.diff-wrap .diff-table {
+  width: 100%;
+}
+.diff-wrap .diff-code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+@utility pt-safe {
+  padding-top: max(0.5rem, env(safe-area-inset-top));
+}
+@utility pb-safe {
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom));
+}
+
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;

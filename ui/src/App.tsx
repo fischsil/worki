@@ -6,6 +6,7 @@ import { AddRemoteProjectDialog } from "./components/AddRemoteProjectDialog";
 import { CommandPalette } from "./components/CommandPalette";
 import { JobDialog } from "./components/JobDialog";
 import { JobsView } from "./components/JobsView";
+import { MobileShell } from "./components/MobileShell";
 import { NewWorktreeDialog } from "./components/NewWorktreeDialog";
 import { ProjectSettingsDialog } from "./components/ProjectSettingsDialog";
 import { QuittingOverlay } from "./components/QuittingOverlay";
@@ -22,6 +23,7 @@ import { useActivityEvents } from "./lib/activities";
 import { api, errorMessage, isGit, isolationLabel, type SessionInfo } from "./lib/api";
 import { notify, useAttention } from "./lib/attention";
 import { keys, useAddProject, useIsolationSettings, useProjects, useWorktrees } from "./lib/queries";
+import { useNarrow } from "./lib/narrow";
 import { useUi } from "./lib/store";
 import { useApplyTheme } from "./lib/theme";
 import { useAutoUpdates } from "./lib/updates";
@@ -40,6 +42,7 @@ export function App() {
   useApplyTheme();
   useAutoUpdates();
   const [palette, setPalette] = useState(false);
+  const narrow = useNarrow();
 
   useTauriEvent("session-changed", (payload) => {
     const before = qc.getQueryData<SessionInfo[]>(keys.sessions)?.find((s) => s.id === payload.id);
@@ -131,23 +134,29 @@ export function App() {
   return (
     <div data-tauri-drag-region className="app-shell flex h-full flex-col">
       <QuittingOverlay />
-      <div data-tauri-drag-region className="flex min-h-0 flex-1">
-        <Sidebar />
-        <main className="app-main min-w-0 flex-1 border-l border-line bg-panel">
-          {showJobs ? (
-            <JobsView />
-          ) : project && worktree ? (
-            <WorktreeView key={worktree.path} project={project} worktree={worktree} />
-          ) : isFetched && projects.length === 0 ? (
-            <Welcome />
-          ) : project ? (
-            <EmptyProject onCreate={() => openDialog({ kind: "newWorktree", projectId: project.id })} />
-          ) : (
-            <div data-tauri-drag-region className="h-full" />
-          )}
-        </main>
-      </div>
-      {rounded && <StatusBar fullWidth />}
+      {narrow ? (
+        <div className="min-h-0 flex-1">
+          <MobileShell />
+        </div>
+      ) : (
+        <div data-tauri-drag-region className="flex min-h-0 flex-1">
+          <Sidebar />
+          <main className="app-main min-w-0 flex-1 border-l border-line bg-panel">
+            {showJobs ? (
+              <JobsView />
+            ) : project && worktree ? (
+              <WorktreeView key={worktree.path} project={project} worktree={worktree} />
+            ) : isFetched && projects.length === 0 ? (
+              <Welcome />
+            ) : project ? (
+              <EmptyProject onCreate={() => openDialog({ kind: "newWorktree", projectId: project.id })} />
+            ) : (
+              <div data-tauri-drag-region className="h-full" />
+            )}
+          </main>
+        </div>
+      )}
+      {rounded && !narrow && <StatusBar fullWidth />}
 
       {dialog?.kind === "newWorktree" && dialogProject && (
         <NewWorktreeDialog project={dialogProject} onClose={closeDialog} />

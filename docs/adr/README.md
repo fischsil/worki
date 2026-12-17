@@ -32,5 +32,6 @@ under a "Changed" heading, or add a new ADR and mark the old one superseded.
 | [0018](0018-platform-layer.md) | Platform layer | One `platform` module per OS concern, picked by `cfg_attr(path)`; no `not(macos)`; UI reads `PLATFORMS` |
 | [0019](0019-plain-folder-projects.md) | Plain-folder projects | Kind stored at add time; never run git in a folder; every isolation, one workspace |
 | [0020](0020-scheduled-jobs.md) | Scheduled jobs | worki schedules, runs are ordinary chats via `start_chat`; `jobs`/`job_runs` tables; app-only, no daemon |
+| [0022](0022-mobile-layout.md) | Mobile layout (**work in progress**) | One UI, a mobile shell below 768 px: inbox home, one screen at a time; a phone never resizes a PTY |
 
 ADRs marked **work in progress** describe uncommitted code and may still change.
