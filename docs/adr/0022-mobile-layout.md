@@ -84,8 +84,11 @@ A static sketch of the screens was made during the decision; it is not in the re
 - `ui/src/components/MobileShell.tsx`: tabs Inbox, Projects (the `Sidebar` with `fill`), Jobs
   (`JobsView`), New (the new-worktree dialog) and Settings (`SettingsWindow` full screen: a list of
   pages, then one page with Back). The tab bar takes no touch gestures (`touch-action: none`), the page
-  doesn't bounce, and `maximum-scale=1` stops iOS from zooming in on a focused field. Opening a worktree pushes a history entry;
-  Back and the back gesture pop it. State: `mobileTab` and `mobileWorktreeOpen` in the UI store,
+  doesn't bounce, and `maximum-scale=1` stops iOS from zooming in on a focused field. Images, diagrams and HTML
+  visuals zoom instead in their full view (`ZoomViewer`: pinch, drag, wheel, buttons). Every layer on top (a tab
+  other than Inbox, the open worktree, a dialog, a Settings page, a zoom view) pushes a history
+  entry (`useBackCloses` in `ui/src/lib/back.ts`), so the phone's Back button and back gesture close
+  the top layer instead of leaving worki. State: `mobileTab` and `mobileWorktreeOpen` in the UI store,
   not persisted; `select()` opens the worktree.
 - Inbox: *Needs you* (waiting sessions and a link to job runs that need the user), *Running*,
   *To review* (idle sessions, one per worktree, with the uncommitted diff stat). A chat's plain

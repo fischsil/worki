@@ -141,11 +141,18 @@ Branch `websocket-api-spike`: `crates/worki-app/src/ws.rs` and `ui/src/lib/trans
   beside `tauri dev` to keep it current; a reload in the browser shows a UI change.
 - **Remote connections** (a second checkbox, stored as `browserRemote`, off by default): browser
   access listens on `0.0.0.0:7340` instead, so other computers reach it, for example over
-  Tailscale. The link still names `127.0.0.1`; on another computer, use this computer's name in its
-  place. Plain HTTP: only over an encrypted network. Changing it restarts the listener.
+  Tailscale. The link names `127.0.0.1`; the tray's Copy Link asks the Tailscale CLI instead
+  (`tray/tailscale.rs`) and copies the `tailscale serve` HTTPS address that proxies to worki, else,
+  with remote connections on, `http://<Tailscale name>:7340`. Plain HTTP: only over an encrypted network. Changing it restarts the listener.
 - **Installable page**: the browser UI is a PWA (manifest, a service worker without a cache) and
   shows a sign-in form when it has no working token; see [0022](0022-mobile-layout.md), step 3.
-- **Tray icon** (`src-tauri/src/tray`): Show worki, Browser Access, Open in Browser, Quit. On
+- **Tray icon** (`src-tauri/src/tray`): Show worki, Browser Access, Allow Remote Connections, a
+  status line, Open in Browser, Copy Link, New Link, Quit. New Link deletes the token file and
+  restarts the listener, which drops every connection: old links and signed-in browsers stop working. The status line says who may connect (this
+  computer only, or other computers too) and which browsers are connected (`ws::Clients`, updated
+  as they sign in and leave). On macOS and Windows the tray is where browser access is set;
+  Settings shows it only on Linux, where some desktops show no tray icon and no clipboard tool is
+  sure to exist (so the Linux tray has no Copy Link). On
   macOS and Windows, closing the window hides it and worki keeps running, so browser access stays
   up; the Dock icon or the tray brings the window back. Quit shows the window while sessions end.
 - The server runs `stop_everything` on SIGTERM and Ctrl-C.

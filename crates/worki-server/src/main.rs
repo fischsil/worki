@@ -39,7 +39,7 @@ fn main() -> anyhow::Result<()> {
     let _lock = worki_app::lock_data_dir()?;
     worki_app::runtime::block_on(async {
         let app = worki_app::start()?;
-        let (serving, link) = worki_app::browser_server(&app, &listen, Arc::new(ui_file))?;
+        let (serving, link) = worki_app::browser_server(&app, &listen, Arc::new(ui_file), None)?;
         println!("worki is at {link}");
         tokio::select! {
             () = serving => {}

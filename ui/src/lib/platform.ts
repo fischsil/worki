@@ -21,6 +21,8 @@ interface Platform {
   appExtension: string;
   /** ⌘ on a Mac. Elsewhere Ctrl, which a focused terminal keeps for its shell. */
   modKey: "meta" | "ctrl";
+  /** Browser access lives in the tray menu. Linux keeps it in Settings: some desktops show no tray icon. */
+  browserAccessInTray: boolean;
 }
 
 const PLATFORMS: Record<Os, Platform> = {
@@ -45,6 +47,7 @@ const PLATFORMS: Record<Os, Platform> = {
     appFolder: "/Applications",
     appExtension: "app",
     modKey: "meta",
+    browserAccessInTray: true,
   },
   linux: {
     host: "computer",
@@ -65,6 +68,7 @@ const PLATFORMS: Record<Os, Platform> = {
     appFolder: "/usr/share/applications",
     appExtension: "desktop",
     modKey: "ctrl",
+    browserAccessInTray: false,
   },
   windows: {
     host: "PC",
@@ -84,6 +88,7 @@ const PLATFORMS: Record<Os, Platform> = {
     appFolder: "C:\\Program Files",
     appExtension: "exe",
     modKey: "ctrl",
+    browserAccessInTray: true,
   },
 };
 

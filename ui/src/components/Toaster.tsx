@@ -35,7 +35,7 @@ export function Toaster() {
             {t.message}
             {t.action && (
               <Button
-                className="mt-1.5 flex h-6 px-2 text-xs max-md:h-9 max-md:text-[14px]"
+                className="mt-1.5 flex h-6 px-2 text-xs"
                 onClick={() => {
                   dismiss(t.id);
                   t.action?.run();

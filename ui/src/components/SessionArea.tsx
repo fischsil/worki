@@ -11,7 +11,6 @@ import {
   type Project,
   type SessionInfo,
   type SessionKind,
-  isYolo,
   type Worktree,
 } from "../lib/api";
 import { kbd, modKey } from "../lib/platform";
@@ -26,7 +25,7 @@ import { AgentIcon } from "./AgentIcon";
 import { AgentStatus } from "./AgentStatus";
 import { ChatView } from "./ChatView";
 import { TerminalView } from "./TerminalView";
-import { Button, Dialog, ErrorText, Hint, IconButton, Menu, YoloBadge } from "./ui";
+import { Button, Dialog, ErrorText, Hint, IconButton, Menu } from "./ui";
 import { environmentShellLabel, useEffectiveIsolation } from "./WorktreeIsolation";
 
 const INITIAL_COLS = 120;
@@ -303,7 +302,6 @@ function SessionTab({
   onClose: () => void;
 }) {
   const running = session.state.kind === "running";
-  const yolo = isYolo(command);
   return (
     <div
       onClick={onSelect}
@@ -323,10 +321,9 @@ function SessionTab({
         </Hint>
       )}
       {command && <AgentIcon command={command} size={16} />}
-      <span className="max-w-44 truncate">{session.title}</span>
-      {yolo && <YoloBadge />}
+      <span className={clsx("max-w-44 truncate", command && "max-md:hidden")}>{session.title}</span>
       {session.runAs && (
-        <span className="rounded border border-line px-1 font-mono text-[10px] text-muted" title={`Runs as ${session.runAs}`}>
+        <span className="rounded border border-line px-1 font-mono text-[10px] text-muted max-md:hidden" title={`Runs as ${session.runAs}`}>
           {session.runAs}
         </span>
       )}

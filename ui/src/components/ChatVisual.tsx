@@ -5,6 +5,7 @@ import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo
 import { createPortal } from "react-dom";
 
 import { api, errorMessage } from "../lib/api";
+import { useBackCloses } from "../lib/back";
 import { useIsDark } from "../lib/theme";
 import { toast } from "../lib/toast";
 
@@ -70,15 +71,13 @@ function HtmlVisual({ source }: { source: string }) {
           HTML
         </ToolButton>
       </div>
-      {open &&
-        createPortal(
-          <Overlay onClose={() => setOpen(false)} tools={null}>
-            <div className="h-full overflow-auto rounded-lg bg-panel p-4">
-              <HtmlFrame page={page} className="" />
-            </div>
-          </Overlay>,
-          document.body,
-        )}
+      {open && (
+        <ZoomViewer onClose={() => setOpen(false)}>
+          <div className="rounded-lg bg-panel p-4" style={{ width: Math.min(window.innerWidth, 1000) }}>
+            <HtmlFrame page={page} className="pointer-coarse:pointer-events-none" />
+          </div>
+        </ZoomViewer>
+      )}
     </div>
   );
 }
@@ -117,33 +116,11 @@ async function saveHtml(page: string) {
   }
 }
 
-/** Full-window layer with a toolbar; closes on Esc or a click outside its content. */
-function Overlay({ tools, onClose, children }: { tools: ReactNode; onClose: () => void; children: ReactNode }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return (
-    <div data-overlay className="fixed inset-0 z-50 flex flex-col bg-black/70 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="flex shrink-0 items-center justify-end gap-1 p-2">
-        {tools}
-        <ToolButton title="Close (Esc)" onClick={onClose}>
-          <X size={12} />
-        </ToolButton>
-      </div>
-      <div className="min-h-0 flex-1 px-6 pb-6">{children}</div>
-    </div>
-  );
-}
-
 export function ImageViewer({ src, onClose }: { src: string; onClose: () => void }) {
   return (
-    <Overlay tools={null} onClose={onClose}>
-      <div className="flex h-full items-center justify-center" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-        <img src={src} alt="" className="max-h-full max-w-full rounded-md object-contain" />
-      </div>
-    </Overlay>
+    <ZoomViewer onClose={onClose}>
+      <img src={src} alt="" draggable={false} className="block max-w-none rounded-md select-none" />
+    </ZoomViewer>
   );
 }
 
@@ -284,7 +261,7 @@ function ToolButton({ title, onClick, children }: { title: string; onClick: () =
     <button
       onClick={onClick}
       title={title}
-      className="flex h-6 items-center gap-1 rounded-md border border-line bg-elevated px-1.5 text-[11px] text-muted shadow-sm hover:text-fg"
+      className="flex h-6 items-center gap-1 rounded-md border border-line bg-elevated px-1.5 text-[11px] text-muted shadow-sm hover:text-fg pointer-coarse:h-10 pointer-coarse:px-3 pointer-coarse:text-[14px]"
     >
       {children}
     </button>
@@ -307,7 +284,7 @@ function DownloadButtons({ svg, name, background }: { svg: () => SVGSVGElement |
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 20;
 
-/** The drawing full-window: zoom with the buttons, the scroll wheel or a pinch, drag to pan. */
+/** The drawing full-window, with its save buttons. */
 function Viewer({
   svg,
   name,
@@ -321,21 +298,48 @@ function Viewer({
   background: string;
   onClose: () => void;
 }) {
+  const content = useRef<HTMLDivElement>(null);
+  const sized = useMemo(() => withSize(svg), [svg]);
+  return (
+    <ZoomViewer
+      onClose={onClose}
+      tools={<DownloadButtons svg={() => content.current?.querySelector("svg") ?? null} name={name} background={background} />}
+    >
+      <div
+        ref={content}
+        className={`rounded-md p-3 select-none ${className} ${className.includes("bg-") ? "" : "bg-panel"}`}
+        dangerouslySetInnerHTML={{ __html: sized }}
+      />
+    </ZoomViewer>
+  );
+}
+
+/** `children` full-window: zoom with the buttons, the scroll wheel or a pinch, drag to pan. It fits
+ * the window until it's zoomed or moved, also while its content still changes size. */
+function ZoomViewer({ tools, onClose, children }: { tools?: ReactNode; onClose: () => void; children: ReactNode }) {
+  useBackCloses(true, onClose);
   const stage = useRef<HTMLDivElement>(null);
   const content = useRef<HTMLDivElement>(null);
   const [view, setView] = useState({ zoom: 1, x: 0, y: 0 });
-  const drag = useRef<{ x: number; y: number } | null>(null);
-  const sized = useMemo(() => withSize(svg), [svg]);
+  const moved = useRef(false);
+  const pointers = useRef(new Map<number, { x: number; y: number }>());
+  const gesture = useRef<{ view: typeof view; at: { x: number; y: number }; span: number } | null>(null);
 
   const fit = useCallback(() => {
+    moved.current = false;
     const area = stage.current?.getBoundingClientRect();
-    const drawing = content.current;
-    if (!area || !drawing?.offsetWidth || !drawing.offsetHeight) return;
-    const zoom = Math.min((area.width - 64) / drawing.offsetWidth, (area.height - 64) / drawing.offsetHeight, MAX_ZOOM);
+    const box = content.current;
+    if (!area || !box?.offsetWidth || !box.offsetHeight) return;
+    const zoom = Math.min((area.width - 32) / box.offsetWidth, (area.height - 32) / box.offsetHeight, MAX_ZOOM);
     setView({ zoom, x: 0, y: 0 });
   }, []);
 
-  useLayoutEffect(fit, [fit]);
+  useLayoutEffect(() => {
+    if (!content.current) return;
+    const observer = new ResizeObserver(() => moved.current || fit());
+    observer.observe(content.current);
+    return () => observer.disconnect();
+  }, [fit]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -348,13 +352,38 @@ function Viewer({
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  const clamp = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
+
   /** Zooms keeping the point under `at` (relative to the stage's center) in place. */
-  const zoomBy = (factor: number, at = { x: 0, y: 0 }) =>
+  const zoomBy = (factor: number, at = { x: 0, y: 0 }) => {
+    moved.current = true;
     setView((v) => {
-      const zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, v.zoom * factor));
+      const zoom = clamp(v.zoom * factor);
       const k = zoom / v.zoom;
       return { zoom, x: at.x - (at.x - v.x) * k, y: at.y - (at.y - v.y) * k };
     });
+  };
+
+  const fromCenter = (x: number, y: number) => {
+    const rect = stage.current!.getBoundingClientRect();
+    return { x: x - rect.left - rect.width / 2, y: y - rect.top - rect.height / 2 };
+  };
+
+  /** The middle of the fingers (or the one pointer) and their distance apart. */
+  const touch = () => {
+    const ps = [...pointers.current.values()];
+    const at = fromCenter(ps.reduce((s, p) => s + p.x, 0) / ps.length, ps.reduce((s, p) => s + p.y, 0) / ps.length);
+    const span = ps.length > 1 ? Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y) : 0;
+    return { at, span };
+  };
+
+  const startGesture = () => {
+    gesture.current = pointers.current.size ? { view, ...touch() } : null;
+  };
+  const lift = (e: React.PointerEvent) => {
+    pointers.current.delete(e.pointerId);
+    startGesture();
+  };
 
   useEffect(() => {
     const el = stage.current;
@@ -362,17 +391,15 @@ function Viewer({
     // Not a React handler: wheel listeners must be non-passive to stop the page from scrolling.
     const onWheel = (e: WheelEvent) => {
       e.preventDefault();
-      const rect = el.getBoundingClientRect();
-      const at = { x: e.clientX - rect.left - rect.width / 2, y: e.clientY - rect.top - rect.height / 2 };
-      zoomBy(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)), at);
+      zoomBy(Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.002)), fromCenter(e.clientX, e.clientY));
     };
     el.addEventListener("wheel", onWheel, { passive: false });
     return () => el.removeEventListener("wheel", onWheel);
   }, []);
 
   return createPortal(
-    <div data-overlay className="fixed inset-0 z-50 flex flex-col bg-black/70 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="flex shrink-0 items-center justify-end gap-1 p-2">
+    <div data-overlay className="fixed inset-0 z-50 flex flex-col bg-black/70 backdrop-blur-sm pt-safe" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1 p-2">
         <ToolButton title="Zoom out (−)" onClick={() => zoomBy(0.8)}>
           <ZoomOut size={12} />
         </ToolButton>
@@ -383,8 +410,12 @@ function Viewer({
         <ToolButton title="Fit to window (0)" onClick={fit}>
           Fit
         </ToolButton>
-        <span className="w-2" />
-        <DownloadButtons svg={() => content.current?.querySelector("svg") ?? null} name={name} background={background} />
+        {tools && (
+          <>
+            <span className="w-2" />
+            {tools}
+          </>
+        )}
         <span className="w-2" />
         <ToolButton title="Close (Esc)" onClick={onClose}>
           <X size={12} />
@@ -392,27 +423,36 @@ function Viewer({
       </div>
       <div
         ref={stage}
-        className="relative min-h-0 flex-1 cursor-grab overflow-hidden active:cursor-grabbing"
+        className="relative min-h-0 flex-1 cursor-grab touch-none overflow-hidden active:cursor-grabbing"
         onPointerDown={(e) => {
-          drag.current = { x: e.clientX - view.x, y: e.clientY - view.y };
+          pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
           e.currentTarget.setPointerCapture(e.pointerId);
+          startGesture();
         }}
         onPointerMove={(e) => {
-          const start = drag.current;
-          if (start) setView((v) => ({ ...v, x: e.clientX - start.x, y: e.clientY - start.y }));
+          if (!pointers.current.has(e.pointerId)) return;
+          pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+          const start = gesture.current;
+          if (!start) return;
+          moved.current = true;
+          const now = touch();
+          const zoom = start.span && now.span ? clamp((start.view.zoom * now.span) / start.span) : start.view.zoom;
+          const k = zoom / start.view.zoom;
+          setView({
+            zoom,
+            x: now.at.x - (start.at.x - start.view.x) * k,
+            y: now.at.y - (start.at.y - start.view.y) * k,
+          });
         }}
-        onPointerUp={() => (drag.current = null)}
+        onPointerUp={lift}
+        onPointerCancel={lift}
         onDoubleClick={fit}
       >
         <div
           className="absolute top-1/2 left-1/2 w-max"
           style={{ transform: `translate(-50%, -50%) translate(${view.x}px, ${view.y}px) scale(${view.zoom})` }}
         >
-          <div
-            ref={content}
-            className={`rounded-md p-3 select-none ${className} ${className.includes("bg-") ? "" : "bg-panel"}`}
-            dangerouslySetInnerHTML={{ __html: sized }}
-          />
+          <div ref={content}>{children}</div>
         </div>
       </div>
     </div>,

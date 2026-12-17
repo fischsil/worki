@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import { useBackCloses } from "../lib/back";
 import { createPortal } from "react-dom";
 import { Check, Info, Star, Users, X } from "lucide-react";
 import {
@@ -36,7 +37,7 @@ export function Button({
     <button
       {...props}
       className={clsx(
-        "inline-flex h-7 items-center justify-center gap-1.5 rounded-md px-3 text-[13px] font-medium transition-colors disabled:opacity-40",
+        "inline-flex h-7 items-center justify-center gap-1.5 rounded-md px-3 text-[13px] font-medium transition-colors disabled:opacity-40 pointer-coarse:h-11 pointer-coarse:px-5 pointer-coarse:text-[16px]",
         variant === "primary" && "bg-accent text-accent-fg hover:brightness-110",
         variant === "secondary" && "border border-line bg-elevated text-fg shadow-xs hover:bg-hover",
         variant === "ghost" && "text-muted hover:bg-hover hover:text-fg",
@@ -58,7 +59,7 @@ export function IconButton({
       title={label}
       aria-label={label}
       className={clsx(
-        "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-hover hover:text-fg pointer-coarse:size-9",
+        "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-hover hover:text-fg pointer-coarse:size-11",
         className,
       )}
     />
@@ -350,10 +351,10 @@ export function Checkbox({
   children: ReactNode;
 }) {
   return (
-    <label className={clsx("flex items-start gap-2", disabled && "opacity-50")}>
+    <label className={clsx("flex items-start gap-2 pointer-coarse:items-center pointer-coarse:py-1", disabled && "opacity-50")}>
       <input
         type="checkbox"
-        className="mt-0.5 accent-[var(--accent)]"
+        className="mt-0.5 accent-[var(--accent)] pointer-coarse:mt-0 pointer-coarse:size-5"
         checked={checked}
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
@@ -383,6 +384,7 @@ export function Dialog({
   width?: number;
 }) {
   const embedded = useContext(EmbeddedDialog);
+  useBackCloses(!embedded, onClose);
   useEffect(() => {
     if (embedded) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();

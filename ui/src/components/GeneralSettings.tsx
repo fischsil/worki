@@ -37,7 +37,7 @@ export function GeneralSettings() {
           </Checkbox>
         </Group>
 
-        {offers("set_browser_access") && <BrowserAccess />}
+        {offers("set_browser_access") && !platform.browserAccessInTray && <BrowserAccess />}
 
         <Group title="Updates">
           <Checkbox

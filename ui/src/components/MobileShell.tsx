@@ -3,9 +3,11 @@ import { BellRing, CalendarClock, FolderGit2, Inbox as InboxIcon, Plus, Settings
 import { type ReactNode, useEffect } from "react";
 
 import { isGit, type Project, projectOfWorktree, type SessionInfo } from "../lib/api";
+import { useBackCloses } from "../lib/back";
 import { useChat } from "../lib/chat";
 import { needsUserCount } from "../lib/jobs";
-import { useJobs, useProjects, useSessions, useWorktrees, useWorktreeStatus } from "../lib/queries";
+import { useAgentCommand, useJobs, useProjects, useSessions, useWorktrees, useWorktreeStatus } from "../lib/queries";
+import { AgentIcon } from "./AgentIcon";
 import { quickAllowable } from "../lib/risk";
 import { type MobileTab, useUi } from "../lib/store";
 import { plural } from "../lib/text";
@@ -21,7 +23,10 @@ export function MobileShell() {
   const tab = useUi((s) => s.mobileTab);
   const open = useUi((s) => s.mobileWorktreeOpen);
   useEffect(() => useUi.getState().closeMobileWorktree(), []);
-  useWorktreeHistory(open);
+  const setTab = useUi((s) => s.setMobileTab);
+  const closeWorktree = useUi((s) => s.closeMobileWorktree);
+  useBackCloses(tab !== "inbox", () => setTab("inbox"));
+  useBackCloses(open, closeWorktree);
 
   return (
     <div className="flex h-full flex-col bg-sidebar">
@@ -33,22 +38,8 @@ export function MobileShell() {
   );
 }
 
-/** Puts an open worktree on the browser's history: Back, the back gesture and the header's Back
- *  button all pop it, and only the pop closes it. */
-function useWorktreeHistory(open: boolean) {
-  useEffect(() => {
-    if (!open) return;
-    history.pushState({ worktree: true }, "");
-    const onPop = () => useUi.getState().closeMobileWorktree();
-    window.addEventListener("popstate", onPop);
-    return () => {
-      window.removeEventListener("popstate", onPop);
-      if (history.state?.worktree) history.back();
-    };
-  }, [open]);
-}
-
 function OpenWorktree() {
+  const close = useUi((s) => s.closeMobileWorktree);
   const { data: projects = [] } = useProjects();
   const projectId = useUi((s) => s.selectedProjectId);
   const path = useUi((s) => s.selectedWorktreePath);
@@ -57,10 +48,10 @@ function OpenWorktree() {
   const worktree = worktrees.find((w) => w.path === path);
   const gone = !project || (isFetched && !worktree);
   useEffect(() => {
-    if (gone) history.back();
-  }, [gone]);
+    if (gone) close();
+  }, [gone, close]);
   if (!project || !worktree) return null;
-  return <WorktreeView key={worktree.path} project={project} worktree={worktree} onBack={() => history.back()} />;
+  return <WorktreeView key={worktree.path} project={project} worktree={worktree} onBack={close} />;
 }
 
 function TabBar({ tab }: { tab: MobileTab }) {
@@ -75,24 +66,24 @@ function TabBar({ tab }: { tab: MobileTab }) {
   const newProject = gitProjects.find((p) => p.id === selected) ?? gitProjects[0];
 
   return (
-    <nav className="flex shrink-0 touch-none justify-around border-t border-line bg-bar pt-1.5 pb-safe">
-      <TabButton icon={<InboxIcon size={20} />} label="Inbox" on={tab === "inbox"} badge={waiting} onClick={() => setTab("inbox")} />
-      <TabButton icon={<FolderGit2 size={20} />} label="Projects" on={tab === "projects"} onClick={() => setTab("projects")} />
+    <nav className="flex shrink-0 touch-none justify-around border-t border-line bg-bar pt-2 pb-safe">
+      <TabButton icon={<InboxIcon size={24} />} label="Inbox" on={tab === "inbox"} badge={waiting} onClick={() => setTab("inbox")} />
+      <TabButton icon={<FolderGit2 size={24} />} label="Projects" on={tab === "projects"} onClick={() => setTab("projects")} />
       <TabButton
-        icon={<CalendarClock size={20} />}
+        icon={<CalendarClock size={24} />}
         label="Jobs"
         on={tab === "jobs"}
         badge={needsUserCount(jobs)}
         onClick={() => setTab("jobs")}
       />
       <TabButton
-        icon={<Plus size={20} />}
+        icon={<Plus size={24} />}
         label="New"
         on={false}
         onClick={() => (newProject ? openDialog({ kind: "newWorktree", projectId: newProject.id }) : setTab("projects"))}
       />
       <TabButton
-        icon={<Settings size={20} />}
+        icon={<Settings size={24} />}
         label="Settings"
         on={false}
         onClick={() => openDialog({ kind: "settings", tab: "general" })}
@@ -117,12 +108,12 @@ function TabButton({
   return (
     <button
       onClick={onClick}
-      className={clsx("relative flex min-w-14 flex-col items-center gap-0.5 px-1 text-[10px]", on ? "text-accent" : "text-faint")}
+      className={clsx("relative flex min-h-12 min-w-16 flex-col items-center gap-1 px-1 text-[11px]", on ? "text-accent" : "text-faint")}
     >
       {icon}
       {label}
       {badge > 0 && (
-        <span className="absolute -top-1 right-3 rounded-full bg-removed px-1.5 text-[10px] font-semibold text-white">{badge}</span>
+        <span className="absolute -top-1 right-3 rounded-full bg-removed px-1.5 text-[11px] font-semibold text-white">{badge}</span>
       )}
     </button>
   );
@@ -244,11 +235,18 @@ function SessionCard({
   children?: ReactNode;
 }) {
   const open = useOpenSession(session, project);
+  const command = useAgentCommand(session.profileId);
   return (
     <Card warn={warn} onOpen={open}>
       <div className="flex min-w-0 items-center gap-2">
         <ProjectLabel name={project?.name} />
-        <span className="shrink-0 truncate text-[12px] text-faint">{session.title}</span>
+        {command ? (
+          <span title={session.title}>
+            <AgentIcon command={command} size={16} />
+          </span>
+        ) : (
+          <span className="shrink-0 truncate text-[12px] text-faint">{session.title}</span>
+        )}
       </div>
       <div className="flex min-w-0 items-center gap-2">
         <ActivityDot state={sessionState(session)} />
@@ -288,10 +286,10 @@ function QuickAnswerButtons({ session, request }: { session: SessionInfo; reques
           : summary(request.tool, request.input, session.worktreePath)}
       </span>
       <div className="flex gap-2">
-        <Button className="h-10 flex-1 text-removed" disabled={busy} onClick={() => answer({ kind: "deny", message: null })}>
+        <Button className="flex-1 text-removed" disabled={busy} onClick={() => answer({ kind: "deny", message: null })}>
           Deny
         </Button>
-        <Button className="h-10 flex-1" variant="primary" disabled={busy} onClick={() => answer({ kind: "allow" })}>
+        <Button className="flex-1" variant="primary" disabled={busy} onClick={() => answer({ kind: "allow" })}>
           Allow
         </Button>
       </div>

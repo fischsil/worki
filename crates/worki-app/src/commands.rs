@@ -721,22 +721,10 @@ pub async fn host_claude_settings() -> CmdResult<JsonObject> {
 /// (the web clipboard refuses those), such as a terminal program copying through OSC 52.
 #[worki_macros::command]
 pub async fn write_clipboard(text: String) -> CmdResult<()> {
-    crate::spawn_traced(move || -> std::io::Result<()> {
-        use std::io::Write;
-        let mut child = std::process::Command::new("/usr/bin/pbcopy")
-            .stdin(std::process::Stdio::piped())
-            .spawn()?;
-        child
-            .stdin
-            .take()
-            .expect("stdin is piped")
-            .write_all(text.as_bytes())?;
-        child.wait()?;
-        Ok(())
-    })
-    .await
-    .map_err(err)?
-    .map_err(err)
+    crate::spawn_traced(move || crate::pipe_into("/usr/bin/pbcopy", text.as_bytes()))
+        .await
+        .map_err(err)?
+        .map_err(err)
 }
 
 /// Writes a file the user picked a location for in the save dialog, such as a chat diagram.

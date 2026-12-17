@@ -86,8 +86,8 @@ phone it switches to a layout of its own:
 - **Follow any agent** in its chat, or watch its terminal.
 - **Install it** on your home screen, and it opens like an app.
 
-**Connect over Tailscale.** Turn on **Allow remote connections**, then open the link on your phone
-with your computer's Tailscale name in place of `127.0.0.1`. The traffic stays encrypted in your
+**Connect over Tailscale.** Turn on **Allow remote connections** in the tray menu, then choose
+**Copy Link**: it copies the link with your computer's Tailscale name. The traffic stays encrypted in your
 tailnet. To install worki as an app, the page needs HTTPS: `tailscale serve --bg 7340` gives it a
 `https://<computer>.<tailnet>.ts.net` address, and then remote connections can stay off.
 

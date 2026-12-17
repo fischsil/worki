@@ -11,7 +11,7 @@ import {
   type RemoteControl as Remote,
   type SessionInfo,
 } from "../lib/api";
-import { useAgentSettings } from "../lib/queries";
+import { useAgentCommand } from "../lib/queries";
 import { useNow } from "../lib/time";
 import { toast } from "../lib/toast";
 import { useCopy } from "../lib/useCopy";
@@ -29,8 +29,7 @@ export function RemoteControl({ session }: { session: SessionInfo }) {
 }
 
 function TerminalRemote({ session }: { session: SessionInfo }) {
-  const { data: settings } = useAgentSettings();
-  const command = settings?.profiles.find((p) => p.id === session.profileId)?.command;
+  const command = useAgentCommand(session.profileId);
   if (!command || executableOf(command) !== "claude") return null;
   return (
     <button

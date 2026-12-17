@@ -2,6 +2,7 @@ import clsx from "clsx";
 import { ChevronLeft, ChevronRight, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
+import { useBackCloses } from "../lib/back";
 import { useNarrow } from "../lib/narrow";
 
 import { IconButton } from "./ui";
@@ -36,6 +37,7 @@ export function SettingsWindow<T extends string>({
 }) {
   const close = useRef(onClose);
   close.current = onClose;
+  useBackCloses(true, onClose);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close.current();
     window.addEventListener("keydown", onKey);
@@ -43,6 +45,7 @@ export function SettingsWindow<T extends string>({
   }, []);
   const narrow = useNarrow();
   const [listing, setListing] = useState(true);
+  useBackCloses(narrow && !listing, () => setListing(true));
 
   if (narrow) {
     return (

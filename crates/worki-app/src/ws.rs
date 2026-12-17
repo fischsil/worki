@@ -1,9 +1,11 @@
 use std::borrow::Cow;
 use std::future::Future;
 use std::marker::PhantomData;
+use std::net::SocketAddr;
 use std::path::Path;
 use std::pin::Pin;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
 
 use base64::Engine;
 use futures_util::{SinkExt, StreamExt};
@@ -131,10 +133,73 @@ struct Settings {
     commands: Vec<&'static str>,
     origins: Origins,
     ui: Option<UiFiles>,
+    clients: Option<Clients>,
+}
+
+/// A client signed in to a server that counts them.
+#[derive(Clone)]
+pub struct Client {
+    id: u64,
+    /// Where it connects from: behind a proxy such as `tailscale serve`, the proxy.
+    pub address: String,
+}
+
+/// The clients signed in now; `on_change` runs after each change.
+#[derive(Clone)]
+pub struct Clients {
+    list: Arc<Mutex<Vec<Client>>>,
+    on_change: Arc<dyn Fn() + Send + Sync>,
+}
+
+impl Clients {
+    pub fn new(on_change: impl Fn() + Send + Sync + 'static) -> Self {
+        Self {
+            list: Arc::default(),
+            on_change: Arc::new(on_change),
+        }
+    }
+
+    pub fn list(&self) -> Vec<Client> {
+        self.list.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    fn change(&self, f: impl FnOnce(&mut Vec<Client>)) {
+        f(&mut self.list.lock().unwrap_or_else(|e| e.into_inner()));
+        (self.on_change)();
+    }
+
+    fn join(&self, address: SocketAddr) -> Signout {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        let id = NEXT.fetch_add(1, Ordering::Relaxed);
+        let client = Client {
+            id,
+            address: address.ip().to_string(),
+        };
+        self.change(|list| list.push(client));
+        Signout {
+            clients: self.clone(),
+            id,
+        }
+    }
+}
+
+/// Takes its client off the list when the connection ends.
+struct Signout {
+    clients: Clients,
+    id: u64,
+}
+
+impl Drop for Signout {
+    fn drop(&mut self) {
+        let id = self.id;
+        self.clients.change(|list| list.retain(|c| c.id != id));
+    }
 }
 
 /// A file of the built UI by its path, such as `assets/index.js`.
 pub type UiFiles = Arc<dyn Fn(&str) -> Option<Cow<'static, [u8]>> + Send + Sync>;
+
+pub const BROWSER_PORT: u16 = 7340;
 
 /// Where browsers reach worki: `worki-server`'s default, and the desktop app's browser access.
 pub const BROWSER_ADDRESS: &str = "127.0.0.1:7340";
@@ -142,10 +207,22 @@ pub const BROWSER_ADDRESS: &str = "127.0.0.1:7340";
 /// The desktop app's browser access when other computers may connect too.
 pub const BROWSER_REMOTE_ADDRESS: &str = "0.0.0.0:7340";
 
+fn browser_token_path() -> std::path::PathBuf {
+    worki_core::paths::data_dir().join("server-token")
+}
+
+/// Drops the sign-in token, so the next server start makes a new one and old links stop working.
+pub fn forget_browser_token() -> std::io::Result<()> {
+    match std::fs::remove_file(browser_token_path()) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(e),
+        _ => Ok(()),
+    }
+}
+
 /// The token browsers sign in with, kept in the data folder so links keep working.
 pub fn browser_token() -> anyhow::Result<String> {
     use std::io::Write;
-    let path = worki_core::paths::data_dir().join("server-token");
+    let path = browser_token_path();
     if let Ok(token) = std::fs::read_to_string(&path) {
         return Ok(token.trim().to_owned());
     }
@@ -191,6 +268,7 @@ impl Server {
                 commands,
                 origins,
                 ui: None,
+                clients: None,
             },
         })
     }
@@ -198,6 +276,11 @@ impl Server {
     /// Also serves the built UI to plain HTTP requests.
     pub fn serving(mut self, files: UiFiles) -> Self {
         self.settings.ui = Some(files);
+        self
+    }
+
+    pub fn counting(mut self, clients: Option<Clients>) -> Self {
+        self.settings.clients = clients;
         self
     }
 
@@ -221,11 +304,11 @@ impl Server {
         let settings = Arc::new(self.settings);
         // Dropping `serve` closes its connections too, which turning browser access off relies on.
         let mut connections = tokio::task::JoinSet::new();
-        while let Ok((stream, _)) = listener.accept().await {
+        while let Ok((stream, peer)) = listener.accept().await {
             while connections.try_join_next().is_some() {}
             let (dispatch, events, settings) = (dispatch.clone(), events.clone(), settings.clone());
             connections.spawn(async move {
-                if let Err(e) = accept(stream, &dispatch, &events, &settings).await {
+                if let Err(e) = accept(stream, peer, &dispatch, &events, &settings).await {
                     tracing::warn!("websocket connection: {e}");
                 }
             });
@@ -235,6 +318,7 @@ impl Server {
 
 async fn accept(
     stream: TcpStream,
+    peer: SocketAddr,
     dispatch: &Dispatch,
     events: &Events,
     settings: &Settings,
@@ -244,7 +328,7 @@ async fn accept(
             return Ok(serve_file(stream, ui).await?);
         }
     }
-    connection(stream, dispatch, events, settings).await
+    connection(stream, peer, dispatch, events, settings).await
 }
 
 async fn asks_for_socket(stream: &TcpStream) -> std::io::Result<bool> {
@@ -335,6 +419,7 @@ fn file(ui: &UiFiles, path: &str) -> Option<(&'static str, Cow<'static, [u8]>)> 
 
 async fn connection(
     stream: TcpStream,
+    peer: SocketAddr,
     dispatch: &Dispatch,
     events: &Events,
     settings: &Settings,
@@ -377,6 +462,7 @@ async fn connection(
     }
     let hello = json!({ "commands": settings.commands }).to_string();
     sink.send(Message::Text(hello.into())).await?;
+    let _signout = settings.clients.as_ref().map(|c| c.join(peer));
 
     let (outbox, mut queued) = mpsc::channel::<Utf8Bytes>(QUEUE);
     let conn = Conn {
@@ -510,6 +596,41 @@ mod tests {
             next(&mut ws).await,
             json!({ "event": "jobs-changed", "payload": null })
         );
+    }
+
+    #[tokio::test]
+    async fn counts_signed_in_clients_until_they_leave() {
+        let token = new_token();
+        let origins = Origins::Only(vec!["tauri://localhost".into()]);
+        let changes = Arc::new(AtomicU64::new(0));
+        let clients = {
+            let changes = changes.clone();
+            Clients::new(move || {
+                changes.fetch_add(1, Ordering::Relaxed);
+            })
+        };
+        let server = Server::bind("127.0.0.1:0", origins, token.clone(), vec![])
+            .unwrap()
+            .counting(Some(clients.clone()));
+        let url = format!("ws://127.0.0.1:{}/ws", server.port().unwrap());
+        let dispatch: Dispatch = Arc::new(|_, _, _| Box::pin(async { Ok(Value::Null) }));
+        tokio::spawn(server.serve(dispatch, Events::default()));
+
+        let mut ws = connect(&url, &token).await;
+        next(&mut ws).await;
+        let list = clients.list();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].address, "127.0.0.1");
+
+        ws.close(None).await.unwrap();
+        for _ in 0..100 {
+            if clients.list().is_empty() {
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+        assert!(clients.list().is_empty());
+        assert_eq!(changes.load(Ordering::Relaxed), 2);
     }
 
     #[tokio::test]

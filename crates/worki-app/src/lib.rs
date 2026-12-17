@@ -63,6 +63,19 @@ pub fn spawn_traced<T: Send + 'static>(
     runtime::handle().spawn_blocking(worki_core::trace::carry(f))
 }
 
+pub fn pipe_into(command: &str, input: &[u8]) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut child = std::process::Command::new(command)
+        .stdin(std::process::Stdio::piped())
+        .spawn()?;
+    child
+        .stdin
+        .take()
+        .expect("stdin is piped")
+        .write_all(input)?;
+    child.wait().map(drop)
+}
+
 /// Runs blocking work off the async runtime; errors keep their whole context chain.
 pub async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
@@ -193,6 +206,7 @@ pub fn browser_server(
     app: &App,
     address: &str,
     ui: ws::UiFiles,
+    clients: Option<ws::Clients>,
 ) -> anyhow::Result<(
     impl std::future::Future<Output = ()> + Send + 'static,
     String,
@@ -201,7 +215,8 @@ pub fn browser_server(
     let token = ws::browser_token().context("reading the sign-in token")?;
     let server = ws::Server::bind(address, ws::Origins::Same, token.clone(), COMMANDS.to_vec())
         .with_context(|| format!("listening on {address}"))?
-        .serving(ui);
+        .serving(ui)
+        .counting(clients);
     let core = app.clone();
     let handler: ws::Dispatch =
         Arc::new(move |conn, cmd, args| dispatch(core.clone(), conn, cmd, args));

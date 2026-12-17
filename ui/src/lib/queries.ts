@@ -185,6 +185,15 @@ export const rememberSession = (qc: QueryClient, info: SessionInfo) =>
 
 export const useAgentSettings = () => useQuery({ queryKey: keys.agentSettings, queryFn: api.agentSettings });
 
+export function useAgentCommand(profileId: string | null): string | undefined {
+  const { data } = useQuery({
+    queryKey: keys.agentSettings,
+    queryFn: api.agentSettings,
+    select: (s) => s.profiles.find((p) => p.id === profileId)?.command,
+  });
+  return data;
+}
+
 /** Runs a change to the agent settings, showing it busy and its error, then reloads them. */
 export function useSaveAgentSettings() {
   const qc = useQueryClient();
