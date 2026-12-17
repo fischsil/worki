@@ -341,7 +341,7 @@ function LocalCommentRow({ onRemove, children }: { onRemove: () => void; childre
       <IconButton
         label="Discard"
         onClick={onRemove}
-        className="size-4 opacity-0 group-hover/comment:opacity-100"
+        className="size-4 opacity-0 group-hover/comment:opacity-100 pointer-coarse:opacity-100"
       >
         <X size={11} />
       </IconButton>
@@ -384,7 +384,7 @@ function ReviewBar({ worktreePath, onOpen }: { worktreePath: string; onOpen: (co
         <div className="flex items-baseline justify-between">
           <span className="fs-panel font-medium">{plural(comments.length, "local comment")}</span>
           <button
-            className="fs-panel-sm text-muted hover:text-fg"
+            className="fs-panel-sm text-muted hover:text-fg pointer-coarse:-m-2.5 pointer-coarse:p-2.5"
             title="Discard all local comments"
             onClick={() => clear(worktreePath)}
           >

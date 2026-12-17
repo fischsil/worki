@@ -1,6 +1,8 @@
 import clsx from "clsx";
-import { X } from "lucide-react";
-import { type ReactNode, useEffect, useRef } from "react";
+import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
+
+import { useNarrow } from "../lib/narrow";
 
 import { IconButton } from "./ui";
 
@@ -10,8 +12,9 @@ export interface SettingsPage<T extends string> {
   icon: ReactNode;
 }
 
-/** A window of settings pages: the pages listed on the left, the current one on the right. Escape,
- * a click outside and the close button call `onClose`. */
+/** A window of settings pages: the pages listed on the left, the current one on the right. On a
+ * phone it fills the screen and shows the list or one page. Escape, a click outside and the close
+ * button call `onClose`. */
 export function SettingsWindow<T extends string>({
   label,
   heading,
@@ -38,6 +41,49 @@ export function SettingsWindow<T extends string>({
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
+  const narrow = useNarrow();
+  const [listing, setListing] = useState(true);
+
+  if (narrow) {
+    return (
+      <div data-overlay role="dialog" aria-label={label} className="fixed inset-0 z-50 flex flex-col bg-elevated">
+        <header className="flex shrink-0 items-center border-b border-line px-2 pt-safe pb-1.5">
+          {listing ? (
+            <span className="flex-1 px-2 text-[17px] font-semibold">{heading}</span>
+          ) : (
+            <button onClick={() => setListing(true)} className="flex h-9 flex-1 items-center text-[15px] text-accent">
+              <ChevronLeft size={20} />
+              {heading}
+            </button>
+          )}
+          <IconButton label={`Close ${label.toLowerCase()}`} onClick={onClose}>
+            <X size={18} />
+          </IconButton>
+        </header>
+        {listing ? (
+          <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2">
+            {pages.map((p) => (
+              <button
+                key={p.id}
+                onClick={() => {
+                  onSelect(p.id);
+                  setListing(false);
+                }}
+                className="flex h-12 shrink-0 items-center gap-3 rounded-md px-3 text-left text-[15px] text-fg"
+              >
+                {p.icon}
+                <span className="flex-1">{p.label}</span>
+                <ChevronRight size={16} className="text-faint" />
+              </button>
+            ))}
+            {navFooter}
+          </nav>
+        ) : (
+          <div className="flex min-h-0 flex-1 flex-col">{children}</div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div

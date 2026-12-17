@@ -35,7 +35,7 @@ to change for each command and event, and the leaf views (chat, diff) are the sa
   (finished, with a diff summary and the test result). A safe permission can be allowed from its
   card. Inside a section the newest state change comes first (`SessionInfo.stateSince`), so a
   request or result that just arrived is on top. The project tree moves to a Projects tab. Tabs:
-  Inbox, Projects, Jobs, New.
+  Inbox, Projects, Jobs, New, Settings.
 - **Stack navigation**: inbox → session → back. A session shows Chat, Changes and Branch as tabs
   at the top instead of side panes. The browser's history holds the stack, so the back gesture
   works.
@@ -82,7 +82,9 @@ A static sketch of the screens was made during the decision; it is not in the re
 - `ui/src/lib/narrow.ts`: `useNarrow()`, a `max-width: 767px` media query. `App` renders
   `MobileShell` instead of the sidebar and main area when it matches.
 - `ui/src/components/MobileShell.tsx`: tabs Inbox, Projects (the `Sidebar` with `fill`), Jobs
-  (`JobsView`) and New (the new-worktree dialog). Opening a worktree pushes a history entry;
+  (`JobsView`), New (the new-worktree dialog) and Settings (`SettingsWindow` full screen: a list of
+  pages, then one page with Back). The tab bar takes no touch gestures (`touch-action: none`), the page
+  doesn't bounce, and `maximum-scale=1` stops iOS from zooming in on a focused field. Opening a worktree pushes a history entry;
   Back and the back gesture pop it. State: `mobileTab` and `mobileWorktreeOpen` in the UI store,
   not persisted; `select()` opens the worktree.
 - Inbox: *Needs you* (waiting sessions and a link to job runs that need the user), *Running*,

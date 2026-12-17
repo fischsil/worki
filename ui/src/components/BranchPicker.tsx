@@ -101,7 +101,7 @@ export function BranchPicker({
       >
         <GitBranch size={13} className="shrink-0 text-muted" />
         <span className="min-w-0 flex-1 truncate font-mono text-[12px]">{value}</span>
-        <ChevronDown size={13} className={clsx("shrink-0 text-muted", quiet && !open && "invisible group-hover:visible")} />
+        <ChevronDown size={13} className={clsx("shrink-0 text-muted", quiet && !open && "invisible group-hover:visible pointer-coarse:visible")} />
       </button>
       {open && place && createPortal(
         <div

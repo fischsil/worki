@@ -58,7 +58,7 @@ export function IconButton({
       title={label}
       aria-label={label}
       className={clsx(
-        "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-hover hover:text-fg",
+        "inline-flex size-6 shrink-0 items-center justify-center rounded-md text-muted transition-colors hover:bg-hover hover:text-fg pointer-coarse:size-9",
         className,
       )}
     />

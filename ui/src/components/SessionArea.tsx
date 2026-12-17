@@ -337,7 +337,7 @@ function SessionTab({
           e.stopPropagation();
           onClose();
         }}
-        className="flex size-4 items-center justify-center rounded opacity-0 group-hover:opacity-100 hover:bg-hover"
+        className="flex size-4 items-center justify-center rounded opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 hover:bg-hover"
       >
         <X size={11} />
       </button>

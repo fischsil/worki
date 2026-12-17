@@ -123,7 +123,7 @@ const LineRow = memo(function LineRow({
         <button
           title="Comment on this line"
           onClick={() => onComment(`${at.side}:${at.line}`)}
-          className="absolute top-0 right-0.5 hidden size-[19px] items-center justify-center rounded bg-accent text-accent-fg group-hover:flex"
+          className="absolute top-0 right-0.5 hidden size-[19px] items-center justify-center rounded bg-accent text-accent-fg group-hover:flex pointer-coarse:inset-0 pointer-coarse:flex pointer-coarse:size-auto pointer-coarse:bg-transparent pointer-coarse:text-transparent"
         >
           <MessageSquarePlus size={11} />
         </button>
@@ -399,7 +399,7 @@ function CommentRow({ worktreePath, comment }: { worktreePath: string; comment: 
           ) : (
             <div className={clsx(CARD, "group/comment border-line")}>
               <CommentHeader where={where}>
-                <div className="flex items-center opacity-0 transition-opacity group-hover/comment:opacity-100">
+                <div className="flex items-center opacity-0 transition-opacity group-hover/comment:opacity-100 pointer-coarse:opacity-100">
                   <IconButton label="Refine" onClick={() => setEditing(true)}>
                     <Pencil size={12} />
                   </IconButton>

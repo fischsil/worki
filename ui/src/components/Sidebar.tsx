@@ -449,7 +449,7 @@ function ProjectNode({
             <RefreshCw size={12} className="animate-spin" />
           </Hint>
         )}
-        <div className="flex opacity-0 group-hover:opacity-100 has-[[data-open]]:opacity-100">
+        <div className="flex opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 has-[[data-open]]:opacity-100">
           {git && (
             <IconButton label={kbd("New worktree (⌘⇧N)")} onClick={() => openDialog({ kind: "newWorktree", projectId: project.id })}>
               <Plus size={14} />
@@ -561,7 +561,7 @@ function RefreshPullRequests({ projectId }: { projectId: string }) {
       label="Refresh pull requests"
       onClick={refresh}
       disabled={isFetching}
-      className={clsx("size-5", !isFetching && "opacity-0 group-hover/section:opacity-100")}
+      className={clsx("size-5", !isFetching && "opacity-0 group-hover/section:opacity-100 pointer-coarse:opacity-100")}
     >
       <RefreshCw size={11} className={clsx(isFetching && "animate-spin")} />
     </IconButton>
@@ -607,7 +607,7 @@ function OpenPullRequestRow({ project, pr, opening }: { project: Project; pr: Op
       {!creating && (
         <button
           onClick={create}
-          className="hidden h-5 shrink-0 items-center rounded px-1.5 fs-sidebar-xs font-medium text-fg ring-1 ring-line group-hover/pr:flex hover:bg-selected"
+          className="hidden h-5 shrink-0 items-center rounded px-1.5 fs-sidebar-xs font-medium text-fg ring-1 ring-line group-hover/pr:flex hover:bg-selected pointer-coarse:flex"
         >
           Check out
         </button>
@@ -841,7 +841,7 @@ function JobsSection({
         action={
           <IconButton
             label="Schedule a job"
-            className="opacity-0 group-hover/section:opacity-100"
+            className="opacity-0 group-hover/section:opacity-100 pointer-coarse:opacity-100"
             onClick={() => openDialog({ kind: "job", jobId: null, projectId: project.id })}
           >
             <Plus size={12} />
@@ -948,7 +948,7 @@ function NeedsYou({ projects, shown }: { projects: Project[]; shown: Project[] }
           <IconButton
             label="Skip for now: hides this without answering"
             onClick={() => api.dismissAttention(s.id).catch(() => {})}
-            className="mt-1 mr-1 size-5 opacity-0 group-hover/need:opacity-100"
+            className="mt-1 mr-1 size-5 opacity-0 group-hover/need:opacity-100 pointer-coarse:opacity-100"
           >
             <X size={12} />
           </IconButton>

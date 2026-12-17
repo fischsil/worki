@@ -129,7 +129,7 @@ function ShellTab({
         onClick={onClose}
         className={clsx(
           "flex size-4 items-center justify-center rounded hover:bg-hover",
-          selected ? "opacity-100" : "opacity-0 group-hover:opacity-100",
+          selected ? "opacity-100" : "opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100",
         )}
       >
         <X size={10} />

@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { BellRing, CalendarClock, FolderGit2, Inbox as InboxIcon, Plus } from "lucide-react";
+import { BellRing, CalendarClock, FolderGit2, Inbox as InboxIcon, Plus, Settings } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 
 import { isGit, type Project, projectOfWorktree, type SessionInfo } from "../lib/api";
@@ -75,7 +75,7 @@ function TabBar({ tab }: { tab: MobileTab }) {
   const newProject = gitProjects.find((p) => p.id === selected) ?? gitProjects[0];
 
   return (
-    <nav className="flex shrink-0 justify-around border-t border-line bg-bar pt-1.5 pb-safe">
+    <nav className="flex shrink-0 touch-none justify-around border-t border-line bg-bar pt-1.5 pb-safe">
       <TabButton icon={<InboxIcon size={20} />} label="Inbox" on={tab === "inbox"} badge={waiting} onClick={() => setTab("inbox")} />
       <TabButton icon={<FolderGit2 size={20} />} label="Projects" on={tab === "projects"} onClick={() => setTab("projects")} />
       <TabButton
@@ -90,6 +90,12 @@ function TabBar({ tab }: { tab: MobileTab }) {
         label="New"
         on={false}
         onClick={() => (newProject ? openDialog({ kind: "newWorktree", projectId: newProject.id }) : setTab("projects"))}
+      />
+      <TabButton
+        icon={<Settings size={20} />}
+        label="Settings"
+        on={false}
+        onClick={() => openDialog({ kind: "settings", tab: "general" })}
       />
     </nav>
   );
@@ -111,7 +117,7 @@ function TabButton({
   return (
     <button
       onClick={onClick}
-      className={clsx("relative flex min-w-16 flex-col items-center gap-0.5 px-2 text-[10px]", on ? "text-accent" : "text-faint")}
+      className={clsx("relative flex min-w-14 flex-col items-center gap-0.5 px-1 text-[10px]", on ? "text-accent" : "text-faint")}
     >
       {icon}
       {label}

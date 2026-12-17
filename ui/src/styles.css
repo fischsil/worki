@@ -185,6 +185,7 @@ body,
   -webkit-user-select: none;
   cursor: default;
   overflow: hidden;
+  overscroll-behavior: none;
 }
 
 input,

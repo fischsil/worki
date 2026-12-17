@@ -61,7 +61,7 @@ function HtmlVisual({ source }: { source: string }) {
   return (
     <div className="group relative my-2">
       <HtmlFrame page={page} className="" />
-      <div className="absolute top-1.5 right-1.5 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+      <div className="absolute top-1.5 right-1.5 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100">
         <ToolButton title="Open full-window" onClick={() => setOpen(true)}>
           <Maximize2 size={11} />
         </ToolButton>
@@ -268,7 +268,7 @@ function Drawing({ svg, name, className, background }: { svg: string; name: stri
         className={`flex cursor-zoom-in justify-center overflow-x-auto rounded-md p-3 [&_svg]:h-auto [&_svg]:max-w-full ${className}`}
         dangerouslySetInnerHTML={{ __html: svg }}
       />
-      <div className="absolute top-1.5 right-1.5 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100">
+      <div className="absolute top-1.5 right-1.5 flex gap-1 opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100">
         <ToolButton title="Open and zoom" onClick={() => setOpen(true)}>
           <Maximize2 size={11} />
         </ToolButton>
