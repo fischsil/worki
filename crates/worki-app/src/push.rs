@@ -1,7 +1,7 @@
 //! When a session starts waiting for the user: the `session-waiting` event, which the desktop app
 //! shows as a notification, and Web Push to the browsers that turned notifications on (ADR 0022).
 
-use std::collections::HashSet;
+use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
 
 use anyhow::Context as _;
@@ -22,7 +22,8 @@ const CONTACT: &str = "https://github.com/fischsil/worki";
 
 #[derive(Default)]
 pub struct Push {
-    waiting: Mutex<HashSet<String>>,
+    /// The open request each waiting session was last notified about; `None` for a terminal.
+    notified: Mutex<HashMap<String, Option<String>>>,
     key: OnceLock<SigningKey>,
     client: OnceLock<reqwest::Client>,
 }
@@ -30,29 +31,43 @@ pub struct Push {
 impl Push {
     pub fn session_changed(&self, app: &App, info: &SessionInfo) {
         let waiting = info.state == SessionState::Running && info.activity == Activity::Waiting;
-        if !self.starts_waiting(&info.id, waiting) {
+        let request = info.request.as_ref().filter(|_| waiting);
+        if !self.notifies(&info.id, waiting, request.map(|r| r.id.as_str())) {
             return;
         }
-        let body = info.attention.clone().unwrap_or_else(|| {
-            let worktree = info.worktree_path.file_name().unwrap_or_default();
-            format!("In {}", worktree.to_string_lossy())
+        let ask = request.filter(|r| !r.questions);
+        let body = match (ask, &info.attention) {
+            (Some(r), _) => format!("{}: {}", r.tool, r.subject.as_deref().unwrap_or_default()),
+            (None, Some(attention)) => attention.clone(),
+            (None, None) => {
+                let worktree = info.worktree_path.file_name().unwrap_or_default();
+                format!("In {}", worktree.to_string_lossy())
+            }
+        };
+        let answerable = ask.is_some_and(|r| {
+            crate::risk::quick_allowable(&r.tool, r.subject.as_deref(), &info.worktree_path)
         });
         let message = json!({
             "session": info.id,
+            "request": request.map(|r| &r.id),
             "title": format!("{} is waiting", info.title),
-            "body": body,
+            "body": clip(body, 300),
+            "answerable": answerable,
         });
         app.emit("session-waiting", &message);
         let app = app.clone();
         crate::runtime::spawn(async move { send_all(&app, message.to_string()).await });
     }
 
-    fn starts_waiting(&self, id: &str, waiting: bool) -> bool {
-        let mut set = self.waiting.lock().unwrap_or_else(|e| e.into_inner());
+    /// Whether session `id` waits on something it was not notified about yet.
+    fn notifies(&self, id: &str, waiting: bool, request: Option<&str>) -> bool {
+        let mut notified = self.notified.lock().unwrap_or_else(|e| e.into_inner());
         if !waiting {
-            set.remove(id);
+            notified.remove(id);
+            return false;
         }
-        waiting && !set.contains(id) && set.insert(id.to_owned())
+        let request = request.map(str::to_owned);
+        notified.insert(id.to_owned(), request.clone()) != Some(request)
     }
 
     fn key(&self) -> anyhow::Result<&SigningKey> {
@@ -147,6 +162,15 @@ async fn send_all(app: &App, message: String) {
     }
 }
 
+/// At most `max` bytes of `text`, so a push stays far below the push services' 4 KB.
+fn clip(mut text: String, max: usize) -> String {
+    if text.len() > max {
+        text.truncate(text.floor_char_boundary(max));
+        text.push('…');
+    }
+    text
+}
+
 /// The `Authorization` header of RFC 8292: a JWT for the push service's origin, signed with the
 /// VAPID key, and the key's public half.
 fn vapid(key: &SigningKey, endpoint: &http::Uri) -> anyhow::Result<String> {
@@ -226,13 +250,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn notifies_once_each_time_a_session_starts_waiting() {
+    fn notifies_once_for_each_request_a_session_waits_on() {
         let push = Push::default();
-        assert!(push.starts_waiting("a", true));
-        assert!(!push.starts_waiting("a", true));
-        assert!(!push.starts_waiting("a", false));
-        assert!(push.starts_waiting("a", true));
-        assert!(push.starts_waiting("b", true));
+        assert!(push.notifies("a", true, Some("r1")));
+        assert!(!push.notifies("a", true, Some("r1")));
+        assert!(push.notifies("a", true, Some("r2")));
+        assert!(!push.notifies("a", false, None));
+        assert!(push.notifies("a", true, None));
+        assert!(!push.notifies("a", true, None));
+        assert!(push.notifies("b", true, None));
+    }
+
+    #[test]
+    fn clips_long_text_on_a_character() {
+        assert_eq!(clip("äbc".into(), 3), "äb…");
+        assert_eq!(clip("äbc".into(), 1), "…");
+        assert_eq!(clip("abc".into(), 3), "abc");
     }
 
     fn subscription(endpoint: &str) -> Value {

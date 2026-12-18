@@ -7,7 +7,7 @@ import type { LogLine, Operation, SessionInfo } from "./api";
 export interface AppEvents {
   "session-changed": SessionInfo;
   /** A running session started waiting for the user; phones get the same as a Web Push. */
-  "session-waiting": { session: string; title: string; body: string };
+  "session-waiting": { session: string; request: string | null; title: string; body: string; answerable: boolean };
   "app-quitting": null;
   /** Settings… was chosen in the app menu. */
   "open-settings": null;

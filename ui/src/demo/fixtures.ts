@@ -117,6 +117,7 @@ export const session = (id: string, path: string, activity: string, extra: Recor
   state: { kind: "running" },
   activity,
   attention: null,
+  request: null,
   createdAt: now,
   stateSince: now,
   usage: [{ model: "claude-opus-5-5", input: 2400, output: 38_000, cacheWrite: 120_000, cacheWrite1h: 0, cacheRead: 1_400_000 }],

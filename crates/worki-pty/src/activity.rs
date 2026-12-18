@@ -353,6 +353,14 @@ fn typed(data: &[u8]) -> bool {
     false
 }
 
+/// What a session's agent is doing, what it asks while it waits, and how many turns it finished.
+pub(crate) struct Doing {
+    pub activity: Activity,
+    pub attention: Option<String>,
+    pub turns_ended: u32,
+    pub request: Option<crate::chat::OpenRequest>,
+}
+
 #[cfg(test)]
 mod tests {
     #[test]

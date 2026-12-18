@@ -312,6 +312,19 @@ pub struct QuestionOption {
     pub description: Option<String>,
 }
 
+/// The permission request a chat agent waits on first, as far as answering it outside the
+/// conversation needs: the full input stays in the chat.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OpenRequest {
+    pub id: String,
+    pub tool: String,
+    /// The command a shell tool runs, or the file an edit writes.
+    pub subject: Option<String>,
+    /// The agent asks questions instead of a yes or no.
+    pub questions: bool,
+}
+
 /// The user's answer to a [`ChatEvent::Permission`].
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(tag = "kind", rename_all = "camelCase")]

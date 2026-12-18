@@ -11,6 +11,7 @@ mod isolation;
 mod jobs;
 pub mod logging;
 mod push;
+mod risk;
 pub mod rpc;
 pub mod runtime;
 mod sessions;

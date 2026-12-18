@@ -1,6 +1,6 @@
 # 0022 — Mobile layout
 
-Status: **Work in progress** (steps 1 to 3 implemented; notification actions not yet)
+Status: **Work in progress** (steps 1 to 3 implemented)
 
 ## Context
 
@@ -43,7 +43,9 @@ to change for each command and event, and the leaf views (chat, diff) are the sa
   and a warning; Deny is one tap, Allow needs a hold of 1 s. `ui/src/lib/risk.ts` holds both
   rules: `riskOf` (a denylist of Bash commands: force push, `rm -rf`, `sudo`, deploys, …) for the
   hold, and `quickAllowable` (an allowlist: read-only tools, edits inside the worktree, Bash off
-  the denylist) for answering outside the conversation, in the inbox and later in notifications.
+  the denylist) for answering outside the conversation, in the inbox and in notifications.
+  Notifications are decided in the backend, so `crates/worki-app/src/risk.rs` holds a copy of
+  both rules; the two change together.
 - **Chats come first.** Their permissions are structured items, so they fit a phone. A terminal
   session is view-only by default, shown at the PTY's current size with pan, plus a key bar
   (Esc, Tab, arrows, ^C, 1–3, Enter). "Type" opens the keyboard.
@@ -65,7 +67,8 @@ to change for each command and event, and the leaf views (chat, diff) are the sa
     commands and Open for risky ones.
   - iOS (Safari 16.4 or later): only after the user adds worki to the home screen, and as far as
     we know without notification buttons; a tap opens the sheet or the inbox.
-  - A service worker cannot read `localStorage`, so the token is also kept in IndexedDB.
+  - A service worker cannot read `localStorage`, so the page also keeps the token in Cache
+    Storage for it.
 
 A static sketch of the screens was made during the decision; it is not in the repository.
 
@@ -73,7 +76,7 @@ A static sketch of the screens was made during the decision; it is not in the re
 
 1. Mobile shell, inbox, stack navigation, chat and changes (tasks 1–4). No backend change.
 2. Terminal: view-only without resize, key bar.
-3. PWA manifest, then Web Push (both done, below; Allow and Deny on a notification not yet).
+3. PWA manifest, then Web Push with Allow and Deny (done, below).
 4. New worktree from the phone.
 5. Commit, push and PR polish.
 
@@ -153,9 +156,19 @@ A static sketch of the screens was made during the decision; it is not in the re
   TLS to Google's and Apple's push hosts (an ignored test), the three commands and their storage on
   a throwaway `worki-server`, and the Settings switch (the browser pane denies the permission, so
   only the refusal). Not checked: a real push on Android or iOS.
-- Not done: Allow and Deny on the notification (needs the token in IndexedDB for the worker),
-  closing a notification when its session stops waiting, *done* notifications. A phone also buzzes
-  while the user answers at the desk.
+- Allow and Deny: a chat's first open request is on `SessionInfo.request` (id, tool, the command
+  or file, whether it asks questions), so the backend notifies once per request, also when a
+  second follows the first, and the body shows the tool and its command. A plain request that
+  `risk.rs` finds safe gets Deny and Allow; questions, risky commands and terminals get none, and
+  a tap opens the session. iOS shows no buttons. A button makes the worker sign in over `/ws`
+  with the token the page put in Cache Storage and call `answer_chat_permission` for exactly
+  that request; a request answered meanwhile, an unreachable worki or a changed link shows
+  "Couldn't answer" instead. Checked: the risk rules in a test table, and the worker's answer
+  routine from a page against a throwaway `worki-server` (token, error reply, wrong token). The
+  buttons show on Android Chrome once the page has loaded the new worker. Not checked: an answer
+  from a button reaching an agent.
+- Not done: closing a notification when its session stops waiting, *done* notifications. A phone
+  also buzzes while the user answers at the desk.
 
 ## Consequences
 

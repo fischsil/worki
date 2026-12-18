@@ -6119,6 +6119,7 @@ dependencies = [
  "futures-util",
  "http",
  "p256",
+ "regex",
  "reqwest",
  "rustls",
  "serde",

@@ -18,9 +18,33 @@ fn a_chat_works_while_its_background_tasks_run() {
         interrupted: false,
         error: None,
     });
-    assert_eq!(turn.activity().0, Activity::Working);
+    assert_eq!(turn.activity().activity, Activity::Working);
     turn.apply(&ChatEvent::BackgroundTasks { tasks: vec![] });
-    assert_eq!(turn.activity().0, Activity::Idle);
+    assert_eq!(turn.activity().activity, Activity::Idle);
+}
+
+#[test]
+fn tracks_the_first_open_request() {
+    let mut turn = Turn::default();
+    let ask = |id: &str, command: &str| ChatEvent::Permission {
+        request_id: id.into(),
+        tool: "Bash".into(),
+        input: serde_json::json!({ "command": command }),
+        questions: vec![],
+    };
+    turn.apply(&ask("r1", "pnpm test"));
+    turn.apply(&ask("r2", "ls"));
+    let request = turn.activity().request.unwrap();
+    assert_eq!(
+        (request.id.as_str(), request.subject.as_deref()),
+        ("r1", Some("pnpm test"))
+    );
+    turn.apply(&ChatEvent::PermissionResolved {
+        request_id: "r1".into(),
+        allowed: true,
+        elsewhere: false,
+    });
+    assert_eq!(turn.activity().request.unwrap().id, "r2");
 }
 
 #[test]

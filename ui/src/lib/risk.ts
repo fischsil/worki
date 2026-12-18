@@ -1,3 +1,4 @@
+// crates/worki-app/src/risk.rs holds the same rules for notifications: change both together.
 const RISKY_COMMAND = new RegExp(
   [
     String.raw`\bgit\s+push\b.*(\s--force\b|\s--force-with-lease\b|\s-f\b|\s\+\S)`,
@@ -30,7 +31,7 @@ const READ_ONLY = new Set(["Read", "Grep", "Glob", "LS", "NotebookRead", "TodoWr
  *  only tools known to stay inside the worktree. */
 export function quickAllowable(tool: string, input: Record<string, unknown>, root: string): boolean {
   if (READ_ONLY.has(tool)) return true;
-  if (tool === "Bash") return !riskOf(tool, input);
+  if (tool === "Bash") return !!command(input) && !riskOf(tool, input);
   if (tool === "Edit" || tool === "Write" || tool === "MultiEdit") {
     const path = typeof input.file_path === "string" ? input.file_path : "";
     return path.startsWith(`${root}/`) && !path.includes("/../");

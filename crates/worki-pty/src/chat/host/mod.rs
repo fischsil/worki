@@ -11,8 +11,10 @@ use std::time::{Duration, Instant};
 use anyhow::{anyhow, bail, Context, Result};
 
 use super::journal::{same_start, Call, Journal};
-use super::{Attachment, ChatEvent, ChatProtocol, ChatSetting, PermissionAnswer, StateUpdate};
-use crate::activity::Tracker;
+use super::{
+    Attachment, ChatEvent, ChatProtocol, ChatSetting, OpenRequest, PermissionAnswer, StateUpdate,
+};
+use crate::activity::{Doing, Tracker};
 use crate::{
     lock, now_ms, refresh, Activity, AgentState, Io, OnChange, Output, Session, SessionHost,
     SessionInfo, SessionKind, SessionMap, SessionState, REPLAY_BYTES,
@@ -81,7 +83,7 @@ struct Turn {
     working: bool,
     ended: u32,
     /// Open permission requests and what they ask, oldest first.
-    pending: Vec<(String, String)>,
+    pending: Vec<(OpenRequest, String)>,
     /// Subagents and other jobs the agent still runs after its turn ended.
     background: usize,
 }
@@ -93,17 +95,25 @@ impl Turn {
             ChatEvent::Permission {
                 request_id,
                 tool,
+                input,
                 questions,
-                ..
             } => {
                 let ask = questions
                     .first()
                     .map(|q| q.question.clone())
                     .unwrap_or_else(|| format!("Allow {tool}?"));
-                self.pending.push((request_id.clone(), ask));
+                let subject = input["command"].as_str().or(input["file_path"].as_str());
+                let request = OpenRequest {
+                    id: request_id.clone(),
+                    tool: tool.clone(),
+                    subject: subject.map(str::to_owned),
+                    questions: !questions.is_empty(),
+                };
+                self.pending.push((request, ask));
             }
             ChatEvent::PermissionResolved { request_id, .. } => {
-                self.pending.retain(|(id, _)| id != request_id);
+                self.pending
+                    .retain(|(request, _)| request.id != *request_id);
             }
             ChatEvent::BackgroundTasks { tasks } => self.background = tasks.len(),
             ChatEvent::TurnEnded { .. } => {
@@ -120,11 +130,18 @@ impl Turn {
         }
     }
 
-    fn activity(&self) -> (Activity, Option<String>, u32) {
-        match self.pending.first() {
-            Some((_, ask)) => (Activity::Waiting, Some(ask.clone()), self.ended),
-            None if self.working || self.background > 0 => (Activity::Working, None, self.ended),
-            None => (Activity::Idle, None, self.ended),
+    fn activity(&self) -> Doing {
+        let first = self.pending.first();
+        let activity = match first {
+            Some(_) => Activity::Waiting,
+            None if self.working || self.background > 0 => Activity::Working,
+            None => Activity::Idle,
+        };
+        Doing {
+            activity,
+            attention: first.map(|(_, ask)| ask.clone()),
+            turns_ended: self.ended,
+            request: first.map(|(request, _)| request.clone()),
         }
     }
 }
@@ -143,8 +160,7 @@ impl Chat {
         Ok(())
     }
 
-    /// What the agent is doing, what it asks while it waits, and how many turns it finished.
-    pub(crate) fn activity(&self) -> (Activity, Option<String>, u32) {
+    pub(crate) fn activity(&self) -> Doing {
         lock(&self.turn).activity()
     }
 
@@ -234,6 +250,7 @@ impl SessionHost {
             state: SessionState::Running,
             activity: Activity::Idle,
             attention: None,
+            request: None,
             turns_ended: 0,
             usage: Vec::new(),
             agent: AgentState::default(),

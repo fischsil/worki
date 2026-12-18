@@ -126,6 +126,14 @@ export type PermissionAnswer =
 /** How worki talks to a session: through a terminal, or the agent's JSON protocol. */
 export type SessionKind = "terminal" | "chat";
 
+export interface OpenRequest {
+  id: string;
+  tool: string;
+  /** The command a shell tool runs, or the file an edit writes. */
+  subject: string | null;
+  questions: boolean;
+}
+
 export interface SessionInfo {
   id: string;
   kind: SessionKind;
@@ -141,6 +149,8 @@ export interface SessionInfo {
   activity: Activity;
   /** Text of the agent's last notification while it waits. */
   attention: string | null;
+  /** The permission request a chat agent waits on first. */
+  request: OpenRequest | null;
   createdAt: number;
   /** Tokens the agent's current conversation used, per model (Claude Code only). */
   usage: ModelUsage[];

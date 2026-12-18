@@ -57,6 +57,7 @@ function open(): Promise<WebSocket> {
   ws.onclose = (e) => {
     if (e.code === REFUSED) {
       localStorage.removeItem(TOKEN_KEY);
+      void shareToken(null);
       signIn();
     } else if (!quitting) setTimeout(() => location.reload(), 1000);
   };
@@ -67,9 +68,18 @@ function open(): Promise<WebSocket> {
       const frame = JSON.parse(e.data as string) as Frame | { commands: string[] };
       if (!("commands" in frame)) return receive(frame);
       commands = new Set(frame.commands);
+      if (!window.__WORKI_WS__) void shareToken(token);
       resolve(ws);
     };
   });
+}
+
+/** Hands the token to the service worker, which can't read `localStorage`, for answering from a
+ * notification (`ui/public/sw.js`). */
+async function shareToken(token: string | null) {
+  if (!("caches" in window)) return;
+  const cache = await caches.open("worki");
+  await (token ? cache.put("/token", new Response(token)) : cache.delete("/token"));
 }
 
 const tokenOf = (link: string) => new URLSearchParams(link.split("#")[1] ?? "").get("token");
