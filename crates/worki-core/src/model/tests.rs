@@ -21,8 +21,10 @@ fn replaces_the_old_codex_installer_only() {
         }],
         ..AgentSettings::default()
     };
-    let old = saved(OLD_CODEX_INSTALLER).with_known_installers();
-    assert_eq!(old.profiles[0].install.as_deref(), known_installer("codex"));
+    for old in OLD_CODEX_INSTALLERS {
+        let old = saved(old).with_known_installers();
+        assert_eq!(old.profiles[0].install.as_deref(), known_installer("codex"));
+    }
     let own = saved("brew install codex").with_known_installers();
     assert_eq!(
         own.profiles[0].install.as_deref(),

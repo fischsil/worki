@@ -18,9 +18,12 @@ impl AgentProfile {
     }
 }
 
-/// The Codex install command worki 0.2.8 and earlier saved into profiles.
-pub(super) const OLD_CODEX_INSTALLER: &str =
-    r#"npm install -g --prefix "$HOME/.local" @openai/codex"#;
+/// Codex install commands earlier worki versions saved into profiles: through npm (0.2.8 and
+/// earlier), and into `CODEX_HOME`, which is the worktree's mounted Codex folder.
+pub(super) const OLD_CODEX_INSTALLERS: [&str; 2] = [
+    r#"npm install -g --prefix "$HOME/.local" @openai/codex"#,
+    "curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh",
+];
 
 pub(super) fn known_installer(executable: &str) -> Option<&'static str> {
     worki_isolation::BuiltInAgent::of(executable).map(|a| a.installer)
@@ -285,10 +288,12 @@ impl AgentSettings {
     }
 
     /// Fills in install commands for known agents saved before installs existed, and replaces
-    /// worki's earlier Codex install through npm, which images without Node can't run.
+    /// worki's earlier Codex installs.
     pub fn with_known_installers(mut self) -> Self {
         for p in &mut self.profiles {
-            if p.install.is_none() || p.install.as_deref() == Some(OLD_CODEX_INSTALLER) {
+            if p.install.is_none()
+                || OLD_CODEX_INSTALLERS.contains(&p.install.as_deref().unwrap_or_default())
+            {
                 p.install = p.executable().and_then(known_installer).map(Into::into);
             }
         }

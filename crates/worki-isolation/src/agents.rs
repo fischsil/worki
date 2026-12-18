@@ -142,7 +142,7 @@ pub const BUILT_IN_AGENTS: &[BuiltInAgent] = &[
     BuiltInAgent {
         executable: "codex",
         title: "Codex",
-        installer: "curl -fsSL https://chatgpt.com/codex/install.sh | CODEX_NON_INTERACTIVE=1 sh",
+        installer: "curl -fsSL https://chatgpt.com/codex/install.sh | env -u CODEX_HOME CODEX_NON_INTERACTIVE=1 sh",
         skip_permissions: "--dangerously-bypass-approvals-and-sandbox",
         dir: ".codex",
         dir_env: DirEnv::Agent("CODEX_HOME"),
