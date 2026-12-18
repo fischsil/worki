@@ -5,7 +5,7 @@ Status: Accepted
 ## Context
 
 A VM/container boundary gives Linux toolchains and a real kernel/filesystem split. Four engines
-share one implementation (`worki-isolation/src/container.rs`): Docker, Podman, Apple `container`,
+share one implementation (`worki-isolation/src/container/`): Docker, Podman, Apple `container`,
 and Docker Sandboxes (`sbx`, microVMs). The sbx spike is recorded in
 [docs/plans/docker-sandbox-isolation.md](../plans/docker-sandbox-isolation.md).
 

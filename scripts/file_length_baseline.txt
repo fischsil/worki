@@ -1,4 +1,3 @@
-1914 crates/worki-isolation/src/container.rs
 1832 crates/worki-core/src/service.rs
 1396 crates/worki-app/src/sessions.rs
 951 crates/worki-pty/src/chat/codex.rs

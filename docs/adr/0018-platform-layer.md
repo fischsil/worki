@@ -28,7 +28,7 @@ OS in several ways: `not(target_os = "macos")` meaning Linux, `cfg` blocks insid
   `Acl`. An OS is fixed at compile time and gets modules.
 - **Every `cfg` names the OS it is for.** No `not(target_os = …)` or `!MACOS` stands for "the
   other one": a branch between OSes asks an `os` fact. A hint that exists only on one
-  OS may still test that OS (`MACOS` for Docker Desktop's proxy discovery in `container.rs`).
+  OS may still test that OS (`MACOS` for Docker Desktop's proxy discovery in `container/`).
   Code that macOS and Linux share sits in `unix.rs` (selected with `unix`, or `pub use`d by
   `macos.rs` and `linux.rs`); a small difference inside it may use `cfg!(target_os = …)`.
 - **Missing features are implemented as "unsupported"** (`dictation_unsupported.rs`,
