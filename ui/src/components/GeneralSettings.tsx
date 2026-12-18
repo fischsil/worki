@@ -4,6 +4,7 @@ import { errorMessage } from "../lib/api";
 import { useIsolationSettings, useUpdateIsolationSettings } from "../lib/queries";
 import { useKeepAwake } from "../lib/awake";
 import { useInstall } from "../lib/install";
+import { usePush } from "../lib/push";
 import { useUi } from "../lib/store";
 import { checkForUpdates, useUpdates } from "../lib/updates";
 import { Button, Checkbox, ErrorText, Group, InfoText, SettingsSection } from "./ui";
@@ -42,6 +43,8 @@ export function GeneralSettings() {
         {offers("set_browser_access") && !platform.browserAccessInTray && <BrowserAccess />}
 
         <InstallApp />
+
+        <Notifications />
 
         <Group title="Updates">
           <Checkbox
@@ -122,6 +125,36 @@ function InstallApp() {
       ) : (
         <InfoText>{installHelp[how]}</InfoText>
       )}
+    </Group>
+  );
+}
+
+function Notifications() {
+  const push = usePush();
+  const how = useInstall();
+  if (!push.supported) {
+    if (how !== "ios" && how !== "https") return null;
+    return (
+      <Group title="Notifications">
+        <InfoText>
+          {how === "ios"
+            ? "iOS sends notifications only to an installed app. Install worki first, then turn them on here."
+            : "Notifications need HTTPS, as installing does."}
+        </InfoText>
+      </Group>
+    );
+  }
+  return (
+    <Group title="Notifications">
+      <Checkbox
+        checked={push.on}
+        disabled={push.busy}
+        onChange={push.set}
+        hint="worki sends them through your browser's push service, also while this page is closed. Tapping one opens the session."
+      >
+        <span className="text-[13px]">Notify this device when an agent waits for me</span>
+      </Checkbox>
+      <ErrorText>{push.error}</ErrorText>
     </Group>
   );
 }

@@ -14,7 +14,7 @@ settings simple to evolve.
 - Tables: `projects` (with `run_as` = `ProjectIsolation` JSON and `remote` JSON), `settings`
   (key → JSON), and `jobs` and `job_runs` for scheduled jobs ([0020](0020-scheduled-jobs.md)). Everything else is a JSON value under a key listed in `service.rs`
   (`agents`, `isolation`, `openers`, `sshHosts`, `agentSessions`, `worktreeIsolation`,
-  `snapshots`, `keepAwake`, `snapshotCleanup`, `projectEnvironments`, …).
+  `snapshots`, `keepAwake`, `snapshotCleanup`, `projectEnvironments`, `pushSubscriptions`, …).
 - **Migrations**: append-only `MIGRATIONS` array applied by `PRAGMA user_version`.
 - `projects.kind` (`git` or `folder`, [0019](0019-plain-folder-projects.md)) is stored, since
   worki must not run git in a folder to find out.

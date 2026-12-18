@@ -21,6 +21,7 @@ import { offers } from "./transport";
 export const keys = {
   projects: ["projects"] as const,
   keepAwake: ["keepAwake"] as const,
+  push: ["push"] as const,
   browserAccess: ["browserAccess"] as const,
   browserRemote: ["browserRemote"] as const,
   chatImage: (sessionId: string, image: number) => ["chatImage", sessionId, image] as const,

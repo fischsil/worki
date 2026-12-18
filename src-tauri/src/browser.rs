@@ -48,9 +48,11 @@ pub fn set_remote(app: &AppHandle, on: bool) -> anyhow::Result<()> {
     restart(app)
 }
 
-/// Makes a new sign-in token. Restarting the listener signs out every browser on the old one.
+/// Makes a new sign-in token. Restarting the listener signs out every browser on the old one, and
+/// they stop getting notifications.
 pub fn renew_token(app: &AppHandle) -> anyhow::Result<()> {
     ws::forget_browser_token()?;
+    projects(app).set_push_subscriptions(&[])?;
     restart(app)
 }
 

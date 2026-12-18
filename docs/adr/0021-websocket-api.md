@@ -148,7 +148,7 @@ Branch `websocket-api-spike`: `crates/worki-app/src/ws.rs` and `ui/src/lib/trans
   shows a sign-in form when it has no working token; see [0022](0022-mobile-layout.md), step 3.
 - **Tray icon** (`src-tauri/src/tray`): Show worki, Browser Access, Allow Remote Connections, a
   status line, Open in Browser, Copy Link, New Link, Quit. New Link deletes the token file and
-  restarts the listener, which drops every connection: old links and signed-in browsers stop working. The status line says who may connect (this
+  restarts the listener, which drops every connection: old links and signed-in browsers stop working, and their notification subscriptions are dropped. The status line says who may connect (this
   computer only, or other computers too) and which browsers are connected (`ws::Clients`, updated
   as they sign in and leave). On macOS and Windows the tray is where browser access is set;
   Settings shows it only on Linux, where some desktops show no tray icon and no clipboard tool is

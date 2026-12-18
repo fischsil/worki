@@ -1,6 +1,7 @@
 import { mockEmit, mockTransport } from "../lib/transport";
+import { nextRun } from "./schedule";
 
-import { type JobSchedule, type ProjectEnvironment, REMOTE_CONTROL_SETTING, type RemoteControl, type RemoteControlAgent } from "../lib/api";
+import { type ProjectEnvironment, REMOTE_CONTROL_SETTING, type RemoteControl, type RemoteControlAgent } from "../lib/api";
 
 const requested = new URLSearchParams(location.search).get("scene") ?? "main";
 const phone = requested.startsWith("phone-");
@@ -762,6 +763,11 @@ function handle(cmd: string, args: Record<string, any>): unknown {
       return null;
     case "activities":
       return activities;
+    case "push_key":
+      return "BDemoPushKey";
+    case "subscribe_push":
+    case "unsubscribe_push":
+      return null;
     case "keep_awake":
       return keepAwake;
     case "snapshot_cleanup":
@@ -1210,16 +1216,4 @@ if (scene === "isolation") {
     else setTimeout(open, 100);
   };
   open();
-}
-
-function nextRun(s: JobSchedule, after: number): number | null {
-  if (s.kind === "interval") return after + s.minutes * 60;
-  const m = /^(\d{1,2}):(\d{2})$/.exec(s.at.trim());
-  if (!m || s.days.length === 0) return null;
-  const start = new Date(after * 1000);
-  for (let offset = 0; offset <= 7; offset++) {
-    const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + offset, Number(m[1]), Number(m[2]));
-    if (s.days.includes((d.getDay() + 6) % 7) && d.getTime() / 1000 > after) return Math.floor(d.getTime() / 1000);
-  }
-  return null;
 }

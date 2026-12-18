@@ -24,6 +24,7 @@ import { api, errorMessage, isGit, isolationLabel, type SessionInfo } from "./li
 import { notify, useAttention } from "./lib/attention";
 import { keys, useAddProject, useIsolationSettings, useProjects, useWorktrees } from "./lib/queries";
 import { useNarrow } from "./lib/narrow";
+import { useOpenFromNotification, useSyncPush } from "./lib/push";
 import { useUi } from "./lib/store";
 import { useApplyTheme } from "./lib/theme";
 import { useAutoUpdates } from "./lib/updates";
@@ -54,6 +55,8 @@ export function App() {
     }
   });
   useAttention();
+  useSyncPush();
+  useOpenFromNotification();
 
   useFollowSignIns();
   useActivityEvents();

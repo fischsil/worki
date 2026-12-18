@@ -1,6 +1,6 @@
 # 0022 — Mobile layout
 
-Status: **Work in progress** (steps 1 and 2 implemented; step 3 without push, not committed)
+Status: **Work in progress** (steps 1 to 3 implemented; notification actions not yet)
 
 ## Context
 
@@ -73,7 +73,7 @@ A static sketch of the screens was made during the decision; it is not in the re
 
 1. Mobile shell, inbox, stack navigation, chat and changes (tasks 1–4). No backend change.
 2. Terminal: view-only without resize, key bar.
-3. PWA manifest (done, below), then Web Push.
+3. PWA manifest, then Web Push (both done, below; Allow and Deny on a notification not yet).
 4. New worktree from the phone.
 5. Commit, push and PR polish.
 
@@ -126,6 +126,32 @@ A static sketch of the screens was made during the decision; it is not in the re
   install on a real phone, and the Origin check behind `tailscale serve`, which needs the proxy to
   pass the original `Host`. The browser pane registers the worker only for its own preview
   origins, so the registration was checked on the demo server.
+
+## Step 3 results (Web Push)
+
+- What sends: the backend (`crates/worki-app/src/push.rs`), when a running session's `activity`
+  becomes `waiting`, the same moment the desktop app notifies. Title "<session> is waiting", body
+  the agent's attention text or the worktree. No notification for *done* yet.
+- Keys and subscriptions: a VAPID key in `<data dir>/push-key` (0600), made on first use; the
+  browsers' `PushSubscription.toJSON()` under the `pushSubscriptions` setting, one per endpoint.
+  A push service's 404 or 410 drops its subscription. The tray's New Link drops them all, so a
+  signed-out browser stops getting them; a browser that signs in again hands its subscription back
+  (`useSyncPush`).
+- Commands: `push_key`, `subscribe_push`, `unsubscribe_push`. Sending uses `web-push-native`
+  (RFC 8291 encryption, RFC 8292 VAPID) and `reqwest` with rustls and ring, with `Urgency: high`.
+- Turning it on: Settings › General › Notifications, per device (`ui/src/lib/push.ts`). It shows
+  only where the page can subscribe: a browser, a secure context, and on iOS the installed app;
+  elsewhere it says what is missing.
+- `sw.js` shows each push, one per session (`tag`, with `renotify` so a repeat still alerts), also
+  while a worki page is open, since iOS revokes a subscription whose pushes show nothing. A tap focuses an open page and posts the
+  session id, or opens `/?session=<id>`; the page then opens that session.
+- Checked: the request against a fake push service (encryption, a VAPID token that verifies, 410),
+  TLS to Google's and Apple's push hosts (an ignored test), the three commands and their storage on
+  a throwaway `worki-server`, and the Settings switch (the browser pane denies the permission, so
+  only the refusal). Not checked: a real push on Android or iOS.
+- Not done: Allow and Deny on the notification (needs the token in IndexedDB for the worker),
+  closing a notification when its session stops waiting, *done* notifications. A phone also buzzes
+  while the user answers at the desk.
 
 ## Consequences
 

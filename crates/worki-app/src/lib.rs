@@ -10,6 +10,7 @@ mod delegate;
 mod isolation;
 mod jobs;
 pub mod logging;
+mod push;
 pub mod rpc;
 pub mod runtime;
 mod sessions;
@@ -147,6 +148,7 @@ pub fn start() -> anyhow::Result<App> {
     let on_change = awake.clone();
     let sessions = SessionHost::new(Arc::new(move |info: &SessionInfo| {
         on_change.session_changed(info);
+        handle.state::<push::Push>().session_changed(&handle, info);
         if matches!(info.state, SessionState::Exited { .. }) {
             handle.state::<delegate::McpLinks>().end(&info.id);
         }
@@ -158,6 +160,7 @@ pub fn start() -> anyhow::Result<App> {
     app.manage(sessions::AccountChecks::default());
     app.manage(snippets::Snippets::default());
     app.manage(jobs::JobRuns::default());
+    app.manage(push::Push::default());
     app.manage(AppState {
         projects: Arc::new(projects),
         sessions: Arc::new(sessions),
@@ -344,4 +347,7 @@ worki_macros::commands![
     jobs::run_job_now,
     jobs::dismiss_job_run,
     jobs::next_job_run,
+    push::push_key,
+    push::subscribe_push,
+    push::unsubscribe_push,
 ];
