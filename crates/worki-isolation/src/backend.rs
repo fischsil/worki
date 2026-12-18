@@ -50,7 +50,12 @@ pub struct Check {
 impl Check {
     /// `passed` and `failed` are full sentences for each outcome, so a red check never reads
     /// like a success.
-    pub(crate) fn new(id: &str, ok: bool, passed: impl Into<String>, failed: impl Into<String>) -> Self {
+    pub(crate) fn new(
+        id: &str,
+        ok: bool,
+        passed: impl Into<String>,
+        failed: impl Into<String>,
+    ) -> Self {
         let label = if ok { passed.into() } else { failed.into() };
         Self {
             id: id.into(),
