@@ -167,8 +167,17 @@ A static sketch of the screens was made during the decision; it is not in the re
   routine from a page against a throwaway `worki-server` (token, error reply, wrong token). The
   buttons show on Android Chrome once the page has loaded the new worker. Not checked: an answer
   from a button reaching an agent.
-- Not done: closing a notification when its session stops waiting, *done* notifications. A phone
-  also buzzes while the user answers at the desk.
+- Closing: when a notified session stops waiting, the backend sends a silent push naming the
+  request it notified about, and the worker closes that session's notification only if it still
+  shows that request, since pushes can arrive out of order. A push that shows nothing is allowed
+  only within a budget: Safari drops the subscription after a few, Firefox limits them, and
+  Chrome shows its own "updated in the background" notice once the budget is spent. So silent
+  pushes go only to other push services, and on an iPhone the notification stays. A tap on
+  Allow or Deny closes the notification itself, so its close push then finds nothing. The
+  backend forgets what it notified about when it restarts, and closing a waiting terminal tab
+  sends no close. Checked on Android Chrome: the notification closes when the user answers at
+  the desk.
+- Not done: *done* notifications. A phone also buzzes while the user answers at the desk.
 
 ## Consequences
 

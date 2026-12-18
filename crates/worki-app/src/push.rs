@@ -1,5 +1,6 @@
 //! When a session starts waiting for the user: the `session-waiting` event, which the desktop app
 //! shows as a notification, and Web Push to the browsers that turned notifications on (ADR 0022).
+//! When it stops waiting, a silent push closes that notification again.
 
 use std::collections::HashMap;
 use std::sync::{Mutex, OnceLock};
@@ -28,12 +29,28 @@ pub struct Push {
     client: OnceLock<reqwest::Client>,
 }
 
+/// What a session's change means for its notification.
+#[derive(Debug, PartialEq)]
+enum Change {
+    Notify,
+    /// It stopped waiting on the request it was notified about (`None` for a terminal).
+    Close(Option<String>),
+    Nothing,
+}
+
 impl Push {
     pub fn session_changed(&self, app: &App, info: &SessionInfo) {
         let waiting = info.state == SessionState::Running && info.activity == Activity::Waiting;
         let request = info.request.as_ref().filter(|_| waiting);
-        if !self.notifies(&info.id, waiting, request.map(|r| r.id.as_str())) {
-            return;
+        match self.change(&info.id, waiting, request.map(|r| r.id.as_str())) {
+            Change::Notify => {}
+            Change::Close(request) => {
+                let message = json!({ "session": info.id, "close": request }).to_string();
+                let app = app.clone();
+                crate::runtime::spawn(async move { send_all(&app, message, true).await });
+                return;
+            }
+            Change::Nothing => return,
         }
         let ask = request.filter(|r| !r.questions);
         let body = match (ask, &info.attention) {
@@ -56,18 +73,20 @@ impl Push {
         });
         app.emit("session-waiting", &message);
         let app = app.clone();
-        crate::runtime::spawn(async move { send_all(&app, message.to_string()).await });
+        crate::runtime::spawn(async move { send_all(&app, message.to_string(), false).await });
     }
 
-    /// Whether session `id` waits on something it was not notified about yet.
-    fn notifies(&self, id: &str, waiting: bool, request: Option<&str>) -> bool {
+    fn change(&self, id: &str, waiting: bool, request: Option<&str>) -> Change {
         let mut notified = self.notified.lock().unwrap_or_else(|e| e.into_inner());
         if !waiting {
-            notified.remove(id);
-            return false;
+            return notified.remove(id).map_or(Change::Nothing, Change::Close);
         }
         let request = request.map(str::to_owned);
-        notified.insert(id.to_owned(), request.clone()) != Some(request)
+        if notified.insert(id.to_owned(), request.clone()) == Some(request) {
+            Change::Nothing
+        } else {
+            Change::Notify
+        }
     }
 
     fn key(&self) -> anyhow::Result<&SigningKey> {
@@ -96,6 +115,7 @@ impl Push {
         key: &SigningKey,
         subscription: &Value,
         message: &str,
+        urgency: &str,
     ) -> anyhow::Result<bool> {
         let target = WebPushBuilder::deserialize(subscription)?;
         let request = target.build(message)?;
@@ -105,7 +125,7 @@ impl Push {
             .post(parts.uri.to_string())
             .headers(parts.headers)
             .header("Authorization", vapid(key, &parts.uri)?)
-            .header("Urgency", "high")
+            .header("Urgency", urgency)
             .body(body)
             .send()
             .await?;
@@ -119,7 +139,9 @@ impl Push {
     }
 }
 
-async fn send_all(app: &App, message: String) {
+/// Sends `message` to every subscription; a `silent` one, which shows nothing, only to the push
+/// services that allow that. Safari drops a subscription after a few, and Firefox limits them.
+async fn send_all(app: &App, message: String, silent: bool) {
     let push = app.state::<Push>();
     let projects = app.state::<AppState>().projects.clone();
     let loaded = crate::spawn_traced(move || -> anyhow::Result<_> {
@@ -136,10 +158,15 @@ async fn send_all(app: &App, message: String) {
         Ok(Err(e)) => return tracing::warn!("reading push subscriptions: {e:#}"),
         Err(e) => return tracing::warn!("reading push subscriptions: {e}"),
     };
+    let subscriptions: Vec<_> = subscriptions
+        .into_iter()
+        .filter(|s| !silent || allows_silent(s["endpoint"].as_str().unwrap_or_default()))
+        .collect();
+    let urgency = if silent { "normal" } else { "high" };
     let sent = futures_util::future::join_all(
         subscriptions
             .iter()
-            .map(|subscription| push.send(key, subscription, &message)),
+            .map(|subscription| push.send(key, subscription, &message, urgency)),
     )
     .await;
     let mut gone = Vec::new();
@@ -160,6 +187,11 @@ async fn send_all(app: &App, message: String) {
             }
         });
     }
+}
+
+fn allows_silent(endpoint: &str) -> bool {
+    let host = endpoint.split('/').nth(2).unwrap_or_default();
+    !host.ends_with("push.apple.com") && !host.ends_with("mozilla.com")
 }
 
 /// At most `max` bytes of `text`, so a push stays far below the push services' 4 KB.
@@ -250,15 +282,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn notifies_once_for_each_request_a_session_waits_on() {
+    fn notifies_once_for_each_request_and_closes_what_it_notified() {
         let push = Push::default();
-        assert!(push.notifies("a", true, Some("r1")));
-        assert!(!push.notifies("a", true, Some("r1")));
-        assert!(push.notifies("a", true, Some("r2")));
-        assert!(!push.notifies("a", false, None));
-        assert!(push.notifies("a", true, None));
-        assert!(!push.notifies("a", true, None));
-        assert!(push.notifies("b", true, None));
+        let r1 = || Change::Close(Some("r1".into()));
+        assert_eq!(push.change("a", false, None), Change::Nothing);
+        assert_eq!(push.change("a", true, Some("r1")), Change::Notify);
+        assert_eq!(push.change("a", true, Some("r1")), Change::Nothing);
+        assert_eq!(push.change("a", false, None), r1());
+        assert_eq!(push.change("a", false, None), Change::Nothing);
+        assert_eq!(push.change("a", true, Some("r1")), Change::Notify);
+        assert_eq!(push.change("a", true, Some("r2")), Change::Notify);
+        assert_eq!(push.change("b", true, None), Change::Notify);
+        assert_eq!(push.change("b", false, None), Change::Close(None));
+    }
+
+    #[test]
+    fn sends_silent_pushes_only_where_they_are_allowed() {
+        assert!(allows_silent("https://fcm.googleapis.com/fcm/send/x"));
+        assert!(!allows_silent("https://web.push.apple.com/x"));
+        assert!(!allows_silent(
+            "https://updates.push.services.mozilla.com/wpush/v2/x"
+        ));
     }
 
     #[test]
@@ -299,7 +343,9 @@ mod tests {
     async fn sends_a_signed_encrypted_urgent_push() {
         let (url, served) = push_service("201 Created").await;
         let key = SigningKey::generate();
-        let sent = Push::default().send(&key, &subscription(&url), "hi").await;
+        let sent = Push::default()
+            .send(&key, &subscription(&url), "hi", "high")
+            .await;
         assert!(sent.unwrap());
         let request = served.await.unwrap();
         let authorization = request
@@ -343,7 +389,9 @@ mod tests {
     async fn reports_a_subscription_the_push_service_forgot() {
         let (url, _) = push_service("410 Gone").await;
         let key = SigningKey::generate();
-        let sent = Push::default().send(&key, &subscription(&url), "hi").await;
+        let sent = Push::default()
+            .send(&key, &subscription(&url), "hi", "high")
+            .await;
         assert!(!sent.unwrap());
     }
 }

@@ -10,7 +10,11 @@ const ANSWERS = [
 ];
 
 self.addEventListener("push", (event) => {
-  const { title = "worki", body, session, request, answerable } = event.data?.json() ?? {};
+  const { title = "worki", body, session, request, answerable, close } = event.data?.json() ?? {};
+  if (close !== undefined) {
+    event.waitUntil(closeShown(session, close));
+    return;
+  }
   event.waitUntil(
     self.registration.showNotification(title, {
       body,
@@ -41,6 +45,13 @@ self.addEventListener("notificationclick", (event) => {
   }
   event.waitUntil(open(session));
 });
+
+/** Closes the session's notification only if it still shows `request`: pushes can arrive out of
+ * order, after the notification for the session's next request. */
+async function closeShown(session, request) {
+  const shown = await self.registration.getNotifications({ tag: session });
+  for (const n of shown) if ((n.data?.request ?? null) === request) n.close();
+}
 
 async function open(session) {
   const windows = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
