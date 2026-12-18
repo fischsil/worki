@@ -15,6 +15,7 @@ import { plural } from "../lib/text";
 import { ActivityDot, sessionState, stateLabel } from "./ActivityDot";
 import { type Permission, summary, useAnswer } from "./ChatView";
 import { JobsView } from "./JobsView";
+import { PullToReload } from "./PullToReload";
 import { Sidebar } from "./Sidebar";
 import { Button, DiffStat, ErrorText, ProjectLabel } from "./ui";
 import { WorktreeView } from "./WorktreeView";
@@ -31,9 +32,9 @@ export function MobileShell() {
 
   return (
     <div className="flex h-full flex-col bg-sidebar">
-      <div className="min-h-0 flex-1">
+      <PullToReload className="min-h-0 flex-1">
         {open ? <OpenWorktree /> : tab === "inbox" ? <Inbox /> : tab === "projects" ? <Sidebar fill /> : <JobsView />}
-      </div>
+      </PullToReload>
       {!open && <TabBar tab={tab} />}
     </div>
   );
