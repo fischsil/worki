@@ -27,7 +27,6 @@ import {
   Button,
   Checkbox,
   DefaultMark,
-  Dialog,
   ErrorText,
   Field,
   Group,
@@ -35,9 +34,9 @@ import {
   InfoTip,
   Input,
   ListCard,
-  NestedDialog,
   YoloBadge,
 } from "./ui";
+import { Dialog, NestedDialog } from "./Dialog";
 import { WritingSettings } from "./WritingSettings";
 import { platform } from "../lib/platform";
 

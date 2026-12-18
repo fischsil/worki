@@ -4,7 +4,8 @@ import { useState } from "react";
 import { api, errorMessage, isContainer, type Project, type Worktree, worktreeLabel } from "../lib/api";
 import { keys, useSessions, useSnapshotCleanup, useWorktrees } from "../lib/queries";
 import { toast } from "../lib/toast";
-import { Button, Checkbox, Dialog, Field, Input, WarnText } from "./ui";
+import { Button, Checkbox, Field, Input, WarnText } from "./ui";
+import { Dialog } from "./Dialog";
 import { useEffectiveIsolation } from "./WorktreeIsolation";
 
 export function SaveEnvironmentDialog({

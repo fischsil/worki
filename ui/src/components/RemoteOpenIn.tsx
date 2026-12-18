@@ -3,7 +3,8 @@ import { AppWindow, ChevronDown, Copy, Settings2 } from "lucide-react";
 import { useUi } from "../lib/store";
 import { toast } from "../lib/toast";
 import { copyText } from "../lib/useCopy";
-import { Field, Input, Menu, SettingsSection } from "./ui";
+import { Field, Input, SettingsSection } from "./ui";
+import { Menu } from "./Menu";
 
 /** Editors that open a folder on an SSH host from a link, as a browser can't start apps. */
 const EDITORS = [

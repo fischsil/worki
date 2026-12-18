@@ -15,7 +15,7 @@ import { useAgentCommand } from "../lib/queries";
 import { useNow } from "../lib/time";
 import { toast } from "../lib/toast";
 import { useCopy } from "../lib/useCopy";
-import { Menu } from "./ui";
+import { Menu } from "./Menu";
 
 const barButton =
   "relative flex h-6 w-7 shrink-0 items-center justify-center border-l border-line text-muted hover:bg-hover hover:text-fg";

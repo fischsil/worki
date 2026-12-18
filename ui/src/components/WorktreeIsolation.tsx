@@ -27,7 +27,8 @@ import { useUi } from "../lib/store";
 import { toast } from "../lib/toast";
 import { DoctorPanel } from "./DoctorPanel";
 import { IsolationPicker } from "./IsolationPicker";
-import { Button, Dialog, WarnText } from "./ui";
+import { Button, WarnText } from "./ui";
+import { Dialog } from "./Dialog";
 import { platform } from "../lib/platform";
 
 /** Where this worktree's agents run, once the settings have loaded. */

@@ -10,7 +10,8 @@ import { AgentsPanel } from "./AgentsPanel";
 import { DoctorPanel } from "./DoctorPanel";
 import { IsolationPicker } from "./IsolationPicker";
 import { ResourceFields } from "./ResourceFields";
-import { Button, Dialog, ErrorText, Group } from "./ui";
+import { Button, ErrorText, Group } from "./ui";
+import { Dialog } from "./Dialog";
 
 export function IsolationDialog({ current, onClose }: { current: Isolation; onClose: () => void }) {
   const qc = useQueryClient();

@@ -1,6 +1,7 @@
 import { useState } from "react";
 
-import { Button, Field, Input, NestedDialog } from "./ui";
+import { Button, Field, Input } from "./ui";
+import { NestedDialog } from "./Dialog";
 
 /**
  * Asks which account a new sign-in token is for before `claude setup-token` runs: Claude Code

@@ -1,23 +1,37 @@
 import clsx from "clsx";
-import { type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
-import { ArrowUp, ChevronLeft, Folder, GitBranch, GitCompareArrows, MoreHorizontal, PanelBottom, Send, X } from "lucide-react";
+import { type ReactNode, useEffect, useState } from "react";
+import {
+  ArrowUp,
+  ChevronLeft,
+  Folder,
+  GitBranch,
+  GitCompareArrows,
+  MoreHorizontal,
+  PanelBottom,
+  X,
+} from "lucide-react";
 
 import { kbd, modKey } from "../lib/platform";
-import { branchName, type ChangedFile, errorMessage, isGit, type Project, remoteDefaultBase, type Worktree, worktreeLabel } from "../lib/api";
-import { useBranchChanges, useCompareBase, useSessions, useWorktreeStatus } from "../lib/queries";
-import { type ReviewComment, reviewPrompt, reviewTarget, sendReview, useReview, useWorktreeComments } from "../lib/review";
+import { branchName, isGit, type Project, remoteDefaultBase, type Worktree, worktreeLabel } from "../lib/api";
+import { useBranchChanges, useCompareBase, useWorktreeStatus } from "../lib/queries";
+import { type ReviewComment, useWorktreeComments } from "../lib/review";
 import { useNarrow } from "../lib/narrow";
 import { useUi } from "../lib/store";
 import { plural } from "../lib/text";
-import { BranchCommits, BranchStatus, CommitBox, ConflictBox, PrSection, Section } from "./BranchPanel";
+import { BranchCommits, BranchStatus, ConflictBox, Section } from "./BranchPanel";
+import { CommitBox } from "./CommitBox";
+import { PrSection } from "./PrSection";
 import { DiffView } from "./DiffView";
 import { OpenInMenu } from "./OpenInMenu";
 import { ResizeHandle } from "./ResizeHandle";
 import { SessionArea } from "./SessionArea";
 import { TerminalPanel, terminalPanelName } from "./TerminalPanel";
-import { Button, DiffStat, ErrorText, Hint, IconButton, Menu, Select } from "./ui";
+import { DiffStat, Hint, IconButton } from "./ui";
+import { Menu } from "./Menu";
 import { WorktreeIsolationBadge } from "./WorktreeIsolation";
 import { worktreeActions } from "./worktreeActions";
+import { ReviewBar } from "./ReviewBar";
+import { FileList } from "./FileList";
 
 type MobilePane = "sessions" | "uncommitted" | "branch";
 
@@ -333,262 +347,6 @@ export function WorktreeView({ project, worktree, onBack }: { project: Project; 
     </div>
   );
 }
-
-function LocalCommentRow({ onRemove, children }: { onRemove: () => void; children: ReactNode }) {
-  return (
-    <div className="group/comment -mx-1 flex min-w-0 items-center gap-1 rounded px-1 py-0.5 fs-panel-sm text-muted hover:bg-hover">
-      {children}
-      <IconButton
-        label="Discard"
-        onClick={onRemove}
-        className="size-4 opacity-0 group-hover/comment:opacity-100 pointer-coarse:opacity-100"
-      >
-        <X size={11} />
-      </IconButton>
-    </div>
-  );
-}
-
-function ReviewBar({ worktreePath, onOpen }: { worktreePath: string; onOpen: (comment: ReviewComment) => void }) {
-  const comments = useWorktreeComments(worktreePath);
-  const clear = useReview((s) => s.clear);
-  const remove = useReview((s) => s.remove);
-  const removeCheck = useReview((s) => s.removeCheck);
-  const { data: sessions = [] } = useSessions();
-  const activeId = useUi((s) => s.activeSession[worktreePath]);
-  const setActive = useUi((s) => s.setActiveSession);
-  const [error, setError] = useState<string | null>(null);
-  const [picked, setPicked] = useState<string | null>(null);
-  if (comments.length === 0) return null;
-
-  const agents = sessions.filter((s) => s.worktreePath === worktreePath && s.profileId && s.state.kind === "running");
-  const target = agents.find((s) => s.id === picked) ?? reviewTarget(agents, activeId);
-  const onLines = comments.filter((c) => !c.check);
-  const checks = [...new Set(comments.flatMap((c) => (c.check ? [c.check] : [])))];
-
-  async function send() {
-    if (!target) return;
-    setError(null);
-    try {
-      await sendReview(target, reviewPrompt(comments));
-      setActive(worktreePath, target.id);
-      clear(worktreePath);
-    } catch (e) {
-      setError(errorMessage(e));
-    }
-  }
-
-  return (
-    <div className="flex flex-col gap-3 border-t border-line p-5">
-      <div className="flex flex-col gap-0.5">
-        <div className="flex items-baseline justify-between">
-          <span className="fs-panel font-medium">{plural(comments.length, "local comment")}</span>
-          <button
-            className="fs-panel-sm text-muted hover:text-fg pointer-coarse:-m-2.5 pointer-coarse:p-2.5"
-            title="Discard all local comments"
-            onClick={() => clear(worktreePath)}
-          >
-            Discard
-          </button>
-        </div>
-        <span className="fs-panel-xs text-faint">
-          Sent to an agent, never to the pull request. Refining or discarding one leaves the pull request as it is.
-        </span>
-      </div>
-      <div className="-mx-1 flex max-h-32 flex-col overflow-y-auto px-1">
-        {onLines.map((c) => (
-          <LocalCommentRow key={c.id} onRemove={() => remove(worktreePath, c.id)}>
-            <button
-              onClick={() => onOpen(c)}
-              title={c.text}
-              className="flex min-w-0 flex-1 items-baseline gap-2 text-left hover:text-fg"
-            >
-              <span className="shrink-0 font-mono">
-                {c.file.split("/").pop()}:{c.line}
-              </span>
-              <span className="min-w-0 truncate text-faint">{c.text}</span>
-            </button>
-          </LocalCommentRow>
-        ))}
-        {checks.map((name) => (
-          <LocalCommentRow key={name} onRemove={() => removeCheck(worktreePath, name)}>
-            <span className="min-w-0 flex-1 truncate">Failed check: {name}</span>
-          </LocalCommentRow>
-        ))}
-      </div>
-      {agents.length > 1 && target && (
-        <label className="flex items-center gap-2 fs-panel-sm text-muted">
-          To
-          <Select
-            value={target.id}
-            onChange={(e) => setPicked(e.target.value)}
-            className="h-7 min-w-0 flex-1 fs-panel"
-          >
-            {agents.map((a, i) => (
-              <option key={a.id} value={a.id}>
-                {a.title} {i + 1}
-                {a.id === activeId ? " (open tab)" : ""}
-              </option>
-            ))}
-          </Select>
-        </label>
-      )}
-      <Button
-        variant="primary"
-        onClick={send}
-        disabled={!target}
-        title={target ? `Paste the review into ${target.title} and submit it` : undefined}
-      >
-        <Send size={12} />
-        {target ? `Send to ${target.title}` : "Send to agent"}
-      </Button>
-      {!target && <p className="fs-panel-sm text-faint">Start an agent in this worktree to send the review.</p>}
-      <ErrorText>{error}</ErrorText>
-    </div>
-  );
-}
-
-function FileList({
-  files,
-  error,
-  empty,
-  excluded,
-  onExclude,
-  comments,
-  diffFile,
-  onOpen,
-  inSection,
-}: {
-  files: ChangedFile[] | undefined;
-  error: unknown;
-  empty: string;
-  /** Files left out of the next commit; undefined hides the checkboxes. */
-  excluded?: Set<string>;
-  onExclude?: (update: (ex: Set<string>) => Set<string>) => void;
-  comments: { file: string }[];
-  diffFile: string | null;
-  onOpen: (file: string | null) => void;
-  /** Lines the rows up with the other lists in a branch section. */
-  inSection?: boolean;
-}) {
-  function onKeyDown(e: KeyboardEvent) {
-    if (!files?.length) return;
-    const at = files.findIndex((f) => f.path === diffFile);
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      const next = at < 0 ? 0 : Math.min(files.length - 1, Math.max(0, at + (e.key === "ArrowDown" ? 1 : -1)));
-      onOpen(files[next].path);
-    } else if (e.key === "Escape" && at >= 0) {
-      e.preventDefault();
-      onOpen(null);
-    }
-  }
-
-  return (
-    <div
-      role="listbox"
-      tabIndex={0}
-      onKeyDown={onKeyDown}
-      className={clsx("outline-none", inSection ? "-mx-2" : "px-2.5 py-2")}
-    >
-      {!!error && <p className="px-2 fs-panel text-removed">{String(error)}</p>}
-      {files?.length === 0 && <p className="px-2 py-1 fs-panel text-faint">{empty}</p>}
-      {files?.map((f) => (
-        <ChangeRow
-          key={f.path}
-          file={f}
-          checked={excluded ? !excluded.has(f.path) : undefined}
-          onCheck={(on) =>
-            onExclude?.((ex) => {
-              const next = new Set(ex);
-              if (on) next.delete(f.path);
-              else next.add(f.path);
-              return next;
-            })
-          }
-          comments={comments.filter((c) => c.file === f.path).length}
-          selected={f.path === diffFile}
-          onOpen={() => onOpen(f.path === diffFile ? null : f.path)}
-        />
-      ))}
-    </div>
-  );
-}
-
-function ChangeRow({
-  file,
-  checked,
-  onCheck,
-  comments,
-  selected,
-  onOpen,
-}: {
-  file: ChangedFile;
-  /** Whether the file goes into the next commit; undefined hides the checkbox. */
-  checked?: boolean;
-  onCheck: (on: boolean) => void;
-  comments: number;
-  selected: boolean;
-  onOpen: () => void;
-}) {
-  const kind = changeKind(file.code);
-  const slash = file.path.lastIndexOf("/");
-  const row = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (selected) row.current?.scrollIntoView({ block: "nearest" });
-  }, [selected]);
-  return (
-    <div
-      ref={row}
-      role="option"
-      aria-selected={selected}
-      onClick={onOpen}
-      className={clsx("flex h-7 items-center gap-2 rounded-md px-2", selected ? "bg-selected" : "hover:bg-hover")}
-      title={`${file.path} — click to view the diff, ↑↓ for the next file`}
-    >
-      {checked !== undefined && (
-        <input
-          type="checkbox"
-          checked={checked}
-          onClick={(e) => e.stopPropagation()}
-          onChange={(e) => onCheck(e.target.checked)}
-          title={checked ? "Included in the next commit" : "Left out of the next commit"}
-          className="size-3.5 shrink-0 accent-[var(--accent)]"
-        />
-      )}
-      <span className="min-w-0 truncate fs-panel">
-        <span className={KIND_COLORS[kind]}>
-          {file.path.slice(slash + 1)}
-        </span>
-        {slash > 0 && <span className="ml-1.5 text-faint">{file.path.slice(0, slash)}</span>}
-      </span>
-      <span className="ml-auto flex shrink-0 items-center gap-2">
-        {comments > 0 && (
-          <span className="rounded-full bg-accent px-1.5 fs-panel-xs text-accent-fg" title={plural(comments, "local comment")}>
-            {comments}
-          </span>
-        )}
-        {file.lines && (
-          <span className="flex gap-1 font-mono fs-panel-sm tabular-nums">
-            {file.lines.added > 0 && <span className="text-added">+{file.lines.added}</span>}
-            {file.lines.removed > 0 && <span className="text-removed">−{file.lines.removed}</span>}
-          </span>
-        )}
-      </span>
-    </div>
-  );
-}
-
-function changeKind(code: string): string {
-  if (code === "??") return "U";
-  if (CONFLICT_CODES.has(code)) return "!";
-  const c = code.trim()[0] ?? "M";
-  return c === "R" || c === "C" ? "R" : c;
-}
-
-const CONFLICT_CODES = new Set(["DD", "AU", "UD", "UA", "DU", "AA", "UU"]);
-
-const KIND_COLORS: Record<string, string> = { A: "text-added", U: "text-added", D: "text-removed", "!": "text-warn" };
 
 function Segment({ on, onClick, children }: { on: boolean; onClick: () => void; children: ReactNode }) {
   return (

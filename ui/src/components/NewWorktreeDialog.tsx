@@ -8,7 +8,8 @@ import { useUi } from "../lib/store";
 import { toast } from "../lib/toast";
 import { BranchPicker } from "./BranchPicker";
 import { IsolationPicker } from "./IsolationPicker";
-import { Button, Checkbox, Dialog, Field, Input } from "./ui";
+import { Button, Checkbox, Field, Input } from "./ui";
+import { Dialog } from "./Dialog";
 
 export function NewWorktreeDialog({ project, onClose }: { project: Project; onClose: () => void }) {
   const qc = useQueryClient();

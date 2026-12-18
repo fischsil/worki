@@ -31,7 +31,8 @@ import { toast } from "../lib/toast";
 import { BranchPicker } from "./BranchPicker";
 import { useEffectiveIsolation, WorktreeEnvironmentDialog } from "./WorktreeIsolation";
 import { IsolationPicker } from "./IsolationPicker";
-import { Button, Checkbox, Dialog, ErrorText, Field, fieldClass, Input, Textarea, WarnText } from "./ui";
+import { Button, Checkbox, ErrorText, Field, fieldClass, Input, Textarea, WarnText } from "./ui";
+import { Dialog } from "./Dialog";
 
 type When = "interval" | "daily" | "weekdays" | "weekly";
 const INTERVALS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720];

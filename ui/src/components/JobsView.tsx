@@ -12,7 +12,8 @@ import { keys, useAgentSettings, useJobs, useProjects } from "../lib/queries";
 import { useNarrow } from "../lib/narrow";
 import { useUi } from "../lib/store";
 import { toast } from "../lib/toast";
-import { Button, IconButton, Input, Menu, ProjectLabel, Select, Switch } from "./ui";
+import { Button, IconButton, Input, ProjectLabel, Select, Switch } from "./ui";
+import { Menu } from "./Menu";
 
 type StatusFilter = "all" | "needsYou" | "active" | "paused";
 

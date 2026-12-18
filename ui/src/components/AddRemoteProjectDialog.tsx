@@ -8,7 +8,8 @@ import { useUi } from "../lib/store";
 import { toast } from "../lib/toast";
 import { useAsyncAction } from "../lib/useAsyncAction";
 import { parseRemote, RemoteFields, remoteForm } from "./RemoteFields";
-import { Button, Dialog, ErrorText, Field, Input } from "./ui";
+import { Button, ErrorText, Field, Input } from "./ui";
+import { Dialog } from "./Dialog";
 
 export function AddRemoteProjectDialog({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();

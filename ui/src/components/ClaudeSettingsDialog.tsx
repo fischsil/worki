@@ -4,7 +4,8 @@ import { useState } from "react";
 
 import { api, errorMessage, type JsonObject } from "../lib/api";
 import { keys } from "../lib/queries";
-import { Button, ErrorText, NestedDialog, Textarea } from "./ui";
+import { Button, ErrorText, Textarea } from "./ui";
+import { NestedDialog } from "./Dialog";
 
 const isObject = (v: unknown): v is JsonObject => typeof v === "object" && v !== null && !Array.isArray(v);
 

@@ -5,7 +5,8 @@ import { api, errorMessage, type Project, type Worktree, worktreeLabel } from ".
 import { keys, useWorktrees, useWorktreeStatus } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { toast } from "../lib/toast";
-import { Button, Checkbox, Dialog, WarnText } from "./ui";
+import { Button, Checkbox, WarnText } from "./ui";
+import { Dialog } from "./Dialog";
 
 export function RemoveWorktreeDialog({
   project,

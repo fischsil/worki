@@ -31,10 +31,10 @@ import {
   InfoTip,
   Input,
   ListCard,
-  NestedDialog,
   Select,
   SharedBadge,
 } from "./ui";
+import { NestedDialog } from "./Dialog";
 
 /** What an agent's account lists and pickers say. */
 function agentMeta(agent: AccountAgent) {

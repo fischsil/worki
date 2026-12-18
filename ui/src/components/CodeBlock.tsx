@@ -8,7 +8,8 @@ import { isShellLanguage, runOnHost, type RunTarget, snippetCommand } from "../l
 import { type RunStatus, type SnippetRun, useSnippetRuns } from "../lib/snippetRuns";
 import { toast } from "../lib/toast";
 import { useCopy } from "../lib/useCopy";
-import { IconButton, LogView, Menu } from "./ui";
+import { IconButton, LogView } from "./ui";
+import { Menu } from "./Menu";
 
 export const RunTargetContext = createContext<RunTarget | null>(null);
 export const SnippetScope = createContext("");

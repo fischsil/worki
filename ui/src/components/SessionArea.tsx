@@ -25,7 +25,9 @@ import { AgentIcon } from "./AgentIcon";
 import { AgentStatus } from "./AgentStatus";
 import { ChatView } from "./ChatView";
 import { TerminalView } from "./TerminalView";
-import { Button, Dialog, ErrorText, Hint, IconButton, Menu } from "./ui";
+import { Button, ErrorText, Hint, IconButton } from "./ui";
+import { Dialog } from "./Dialog";
+import { Menu } from "./Menu";
 import { environmentShellLabel, useEffectiveIsolation } from "./WorktreeIsolation";
 
 const INITIAL_COLS = 120;
