@@ -1,4 +1,3 @@
-567 crates/worki-pty/src/chat/host.rs
 565 crates/worki-pty/src/lib.rs
 543 crates/worki-core/src/github.rs
 541 crates/worki-core/src/agents.rs
