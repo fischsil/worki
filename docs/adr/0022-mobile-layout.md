@@ -124,11 +124,11 @@ A static sketch of the screens was made during the decision; it is not in the re
   colour of the app's header bars (`--bar`) for light and dark, and `theme.ts` follows the chosen theme. Chrome paints the navigation bar
   from the manifest's `theme_color` (dark `--bar`), read at install and on its periodic update. The server sends `.webmanifest` as
   `application/manifest+json`.
-- `ui/public/sw.js` keeps the UI in the `worki-ui` cache, so the foreground reload starts fast
-  after a long pause. A page load asks the server first and takes the cached page if the server
-  doesn't answer within 2 s; `/assets/` files have hashed names and come from the cache first. A
-  changed page empties the cache, so one update later the old build is gone. worki still needs
-  its socket, so it isn't an offline app. `main.tsx` registers the worker only in a browser, not
+- `ui/public/sw.js` keeps the UI in the `worki-ui` cache, so a reload starts fast after a long
+  pause. A page load asks the server first and takes the cached page if the server doesn't
+  answer within 2 s; `/assets/` files (hashed names) and `/icons/` come from the cache first.
+  A changed page empties the cache, so one update later the old build is gone. worki still
+  needs its socket, so it isn't an offline app. `main.tsx` registers the worker only in a browser, not
   in the window.
 - Installing: browsers that fire `beforeinstallprompt` (Chrome, Edge, Android) get an Install
   button in an Install card at the top of the phone Inbox and in Settings › General › App

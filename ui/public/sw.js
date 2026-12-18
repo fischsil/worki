@@ -10,7 +10,7 @@ self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
   if (event.request.mode === "navigate" && !/\.\w+$/.test(url.pathname)) event.respondWith(page(event));
-  else if (url.pathname.startsWith("/assets/")) event.respondWith(asset(event));
+  else if (/^\/(assets|icons)\//.test(url.pathname)) event.respondWith(asset(event));
 });
 
 /** The newest page when the server answers in time, else the cached one: a phone that wakes up
