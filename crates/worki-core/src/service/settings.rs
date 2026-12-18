@@ -156,6 +156,26 @@ impl ProjectService {
         self.store.set_setting(BROWSER_REMOTE_KEY, &on)
     }
 
+    pub fn push_subscriptions(&self) -> Result<Vec<serde_json::Value>> {
+        self.setting(PUSH_SUBSCRIPTIONS_KEY)
+    }
+
+    /// Changes the subscriptions one caller at a time, and writes them only when they changed.
+    pub fn update_push_subscriptions(
+        &self,
+        change: impl FnOnce(&mut Vec<serde_json::Value>),
+    ) -> Result<()> {
+        static EDITING: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _editing = EDITING.lock().unwrap_or_else(|e| e.into_inner());
+        let before = self.push_subscriptions()?;
+        let mut list = before.clone();
+        change(&mut list);
+        if list == before {
+            return Ok(());
+        }
+        self.store.set_setting(PUSH_SUBSCRIPTIONS_KEY, &list)
+    }
+
     /// Script run inside an environment before each snapshot of it is saved.
     pub fn snapshot_cleanup(&self) -> Result<String> {
         self.setting(SNAPSHOT_CLEANUP_KEY)

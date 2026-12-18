@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 
 import { api, errorMessage, projectOfWorktree } from "./api";
 import { keys, useProjects, useSessions } from "./queries";
-import { useUi } from "./store";
+import { openSession } from "./store";
 import { demo, offers } from "./transport";
 
 /** Whether this page can get Web Push from worki (ADR 0022): a browser, over HTTPS or localhost.
@@ -16,12 +16,6 @@ export const pushSupported = () =>
   "Notification" in window &&
   offers("subscribe_push");
 
-async function registration() {
-  const found = await navigator.serviceWorker.getRegistration();
-  if (!found) throw new Error("worki's service worker isn't running in this browser. Reload the page and try again.");
-  return found;
-}
-
 const currentSubscription = async () =>
   (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription() ?? null;
 
@@ -31,9 +25,10 @@ const fromBase64Url = (text: string) =>
 async function enable(permission: Promise<NotificationPermission>) {
   if ((await permission) !== "granted")
     throw new Error("Notifications are blocked for worki. Allow them in the browser's or the phone's settings.");
-  const { pushManager } = await registration();
-  await (await pushManager.getSubscription())?.unsubscribe();
-  const subscription = await pushManager.subscribe({
+  const registration = await navigator.serviceWorker.getRegistration();
+  if (!registration) throw new Error("worki's service worker isn't running in this browser. Reload the page and try again.");
+  await (await registration.pushManager.getSubscription())?.unsubscribe();
+  const subscription = await registration.pushManager.subscribe({
     userVisibleOnly: true,
     applicationServerKey: fromBase64Url(await api.pushKey()),
   });
@@ -57,7 +52,7 @@ export function usePush() {
     enabled: supported,
   });
   const change = useMutation({
-    mutationFn: (permission: Promise<NotificationPermission> | null) => (permission ? enable(permission) : disable()),
+    mutationFn: (change: () => Promise<void>) => change(),
     onSettled: () => qc.invalidateQueries({ queryKey: keys.push }),
   });
   return {
@@ -66,7 +61,10 @@ export function usePush() {
     busy: change.isPending,
     error: change.error && errorMessage(change.error),
     // Asked right in the tap's handler: WebKit allows the prompt only during a user gesture.
-    set: (next: boolean) => change.mutate(next ? Notification.requestPermission() : null),
+    set: (next: boolean) => {
+      const permission = next ? Notification.requestPermission() : null;
+      change.mutate(permission ? () => enable(permission) : disable);
+    },
   };
 }
 
@@ -100,11 +98,7 @@ export function useOpenFromNotification() {
     if (!target || !sessions || !projects) return;
     const session = sessions.find((s) => s.id === target);
     const project = session && projectOfWorktree(projects, session.worktreePath);
-    if (session && project) {
-      const ui = useUi.getState();
-      ui.setActiveSession(session.worktreePath, session.id);
-      ui.select(project.id, session.worktreePath);
-    }
+    if (session && project) openSession(project.id, session);
     setTarget(null);
     if (location.search) history.replaceState(history.state, "", location.pathname + location.hash);
   }, [target, sessions, projects]);

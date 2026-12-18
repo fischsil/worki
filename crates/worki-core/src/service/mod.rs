@@ -33,6 +33,8 @@ const SNAPSHOTS_KEY: &str = "snapshots";
 const KEEP_AWAKE_KEY: &str = "keepAwake";
 const BROWSER_ACCESS_KEY: &str = "browserAccess";
 const BROWSER_REMOTE_KEY: &str = "browserRemote";
+/// Browsers' Web Push subscriptions, as `PushSubscription.toJSON()` gave them.
+const PUSH_SUBSCRIPTIONS_KEY: &str = "pushSubscriptions";
 const SNAPSHOT_CLEANUP_KEY: &str = "snapshotCleanup";
 /// [`ProjectEnvironment`]s by project id, where they aren't the default.
 const PROJECT_ENVIRONMENTS_KEY: &str = "projectEnvironments";

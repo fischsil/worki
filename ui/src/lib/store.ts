@@ -302,3 +302,10 @@ export const useUi = create<UiState>()(
     },
   ),
 );
+
+/** Shows a session: its worktree, with that session's tab in front. */
+export function openSession(projectId: string, session: { id: string; worktreePath: string }) {
+  const ui = useUi.getState();
+  ui.setActiveSession(session.worktreePath, session.id);
+  ui.select(projectId, session.worktreePath);
+}

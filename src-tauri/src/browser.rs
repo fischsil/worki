@@ -52,7 +52,7 @@ pub fn set_remote(app: &AppHandle, on: bool) -> anyhow::Result<()> {
 /// they stop getting notifications.
 pub fn renew_token(app: &AppHandle) -> anyhow::Result<()> {
     ws::forget_browser_token()?;
-    projects(app).set_push_subscriptions(&[])?;
+    projects(app).update_push_subscriptions(Vec::clear)?;
     restart(app)
 }
 

@@ -10,7 +10,6 @@ pub mod model;
 pub mod openers;
 pub mod paths;
 pub mod prompt;
-mod push;
 pub mod secrets;
 pub mod service;
 pub mod setup;

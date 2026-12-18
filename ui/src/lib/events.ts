@@ -6,6 +6,8 @@ import type { LogLine, Operation, SessionInfo } from "./api";
 /** Events the backend sends, with their payloads (see `sessions::events` in src-tauri). */
 export interface AppEvents {
   "session-changed": SessionInfo;
+  /** A running session started waiting for the user; phones get the same as a Web Push. */
+  "session-waiting": { session: string; title: string; body: string };
   "app-quitting": null;
   /** Settings… was chosen in the app menu. */
   "open-settings": null;

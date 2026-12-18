@@ -221,16 +221,20 @@ pub fn forget_browser_token() -> std::io::Result<()> {
 
 /// The token browsers sign in with, kept in the data folder so links keep working.
 pub fn browser_token() -> anyhow::Result<String> {
+    private_file(&browser_token_path(), new_token)
+}
+
+/// A secret kept in a file only the user can read; `make` gives it the first time.
+pub(crate) fn private_file(path: &Path, make: impl FnOnce() -> String) -> anyhow::Result<String> {
     use std::io::Write;
-    let path = browser_token_path();
-    if let Ok(token) = std::fs::read_to_string(&path) {
-        return Ok(token.trim().to_owned());
+    if let Ok(text) = std::fs::read_to_string(path) {
+        return Ok(text.trim().to_owned());
     }
-    let token = new_token();
-    let mut file = std::fs::File::create_new(&path)?;
-    worki_isolation::os::set_mode(&path, worki_isolation::os::Mode::Private)?;
-    file.write_all(token.as_bytes())?;
-    Ok(token)
+    let text = make();
+    let mut file = std::fs::File::create_new(path)?;
+    worki_isolation::os::set_mode(path, worki_isolation::os::Mode::Private)?;
+    file.write_all(text.as_bytes())?;
+    Ok(text)
 }
 
 /// The link that signs a browser in. A listener on every interface gets a link to this computer.

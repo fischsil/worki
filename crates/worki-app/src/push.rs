@@ -1,8 +1,8 @@
-//! Web Push to the browsers that turned notifications on (ADR 0022): a session that starts
-//! waiting for the user notifies them, as the desktop app's own notification does.
+//! When a session starts waiting for the user: the `session-waiting` event, which the desktop app
+//! shows as a notification, and Web Push to the browsers that turned notifications on (ADR 0022).
 
 use std::collections::HashSet;
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Mutex, OnceLock};
 
 use anyhow::Context as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -10,6 +10,7 @@ use base64::Engine;
 use p256::ecdsa::signature::Signer;
 use p256::ecdsa::{Signature, SigningKey};
 use p256::elliptic_curve::Generate;
+use serde::Deserialize as _;
 use serde_json::{json, Value};
 use web_push_native::WebPushBuilder;
 use worki_pty::{Activity, SessionInfo, SessionState};
@@ -22,7 +23,6 @@ const CONTACT: &str = "https://github.com/fischsil/worki";
 #[derive(Default)]
 pub struct Push {
     waiting: Mutex<HashSet<String>>,
-    subscriptions: Mutex<()>,
     key: OnceLock<SigningKey>,
     client: OnceLock<reqwest::Client>,
 }
@@ -33,28 +33,26 @@ impl Push {
         if !self.starts_waiting(&info.id, waiting) {
             return;
         }
-        let worktree = info
-            .worktree_path
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        let message = json!({
-            "title": format!("{} is waiting", info.title),
-            "body": info.attention.clone().unwrap_or_else(|| format!("In {worktree}")),
-            "session": info.id,
+        let body = info.attention.clone().unwrap_or_else(|| {
+            let worktree = info.worktree_path.file_name().unwrap_or_default();
+            format!("In {}", worktree.to_string_lossy())
         });
+        let message = json!({
+            "session": info.id,
+            "title": format!("{} is waiting", info.title),
+            "body": body,
+        });
+        app.emit("session-waiting", &message);
         let app = app.clone();
         crate::runtime::spawn(async move { send_all(&app, message.to_string()).await });
     }
 
     fn starts_waiting(&self, id: &str, waiting: bool) -> bool {
         let mut set = self.waiting.lock().unwrap_or_else(|e| e.into_inner());
-        if waiting {
-            set.insert(id.to_owned())
-        } else {
+        if !waiting {
             set.remove(id);
-            false
         }
+        waiting && !set.contains(id) && set.insert(id.to_owned())
     }
 
     fn key(&self) -> anyhow::Result<&SigningKey> {
@@ -65,21 +63,16 @@ impl Push {
         Ok(self.key.get_or_init(|| key))
     }
 
-    fn client(&self) -> anyhow::Result<&reqwest::Client> {
-        if let Some(client) = self.client.get() {
-            return Ok(client);
-        }
-        rustls::crypto::ring::default_provider()
-            .install_default()
-            .ok();
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_secs(30))
-            .build()?;
-        Ok(self.client.get_or_init(|| client))
-    }
-
-    fn edit_subscriptions(&self) -> MutexGuard<'_, ()> {
-        self.subscriptions.lock().unwrap_or_else(|e| e.into_inner())
+    fn client(&self) -> &reqwest::Client {
+        self.client.get_or_init(|| {
+            rustls::crypto::ring::default_provider()
+                .install_default()
+                .ok();
+            reqwest::Client::builder()
+                .timeout(std::time::Duration::from_secs(30))
+                .build()
+                .expect("an HTTP client with only a timeout")
+        })
     }
 
     /// Whether the push service took it; `false` when the subscription is gone for good.
@@ -89,11 +82,11 @@ impl Push {
         subscription: &Value,
         message: &str,
     ) -> anyhow::Result<bool> {
-        let target: WebPushBuilder = serde_json::from_value(subscription.clone())?;
+        let target = WebPushBuilder::deserialize(subscription)?;
         let request = target.build(message)?;
         let (parts, body) = request.into_parts();
         let response = self
-            .client()?
+            .client()
             .post(parts.uri.to_string())
             .headers(parts.headers)
             .header("Authorization", vapid(key, &parts.uri)?)
@@ -114,17 +107,19 @@ impl Push {
 async fn send_all(app: &App, message: String) {
     let push = app.state::<Push>();
     let projects = app.state::<AppState>().projects.clone();
-    let subscriptions = match crate::spawn_traced(move || projects.push_subscriptions()).await {
-        Ok(Ok(subscriptions)) => subscriptions,
+    let loaded = crate::spawn_traced(move || -> anyhow::Result<_> {
+        let subscriptions = projects.push_subscriptions()?;
+        if subscriptions.is_empty() {
+            return Ok(None);
+        }
+        Ok(Some((subscriptions, push.key()?)))
+    })
+    .await;
+    let (subscriptions, key) = match loaded {
+        Ok(Ok(Some(loaded))) => loaded,
+        Ok(Ok(None)) => return,
         Ok(Err(e)) => return tracing::warn!("reading push subscriptions: {e:#}"),
         Err(e) => return tracing::warn!("reading push subscriptions: {e}"),
-    };
-    if subscriptions.is_empty() {
-        return;
-    }
-    let key = match push.key() {
-        Ok(key) => key,
-        Err(e) => return tracing::warn!("reading the push key: {e:#}"),
     };
     let sent = futures_util::future::join_all(
         subscriptions
@@ -141,23 +136,15 @@ async fn send_all(app: &App, message: String) {
         }
     }
     if !gone.is_empty() {
-        let app = app.clone();
+        let projects = app.state::<AppState>().projects.clone();
         crate::spawn_traced(move || {
-            if let Err(e) =
-                update_subscriptions(&app, |list| list.retain(|s| !gone.contains(&s["endpoint"])))
+            let expired = |s: &Value| gone.contains(&s["endpoint"]);
+            if let Err(e) = projects.update_push_subscriptions(|list| list.retain(|s| !expired(s)))
             {
                 tracing::warn!("dropping expired push subscriptions: {e:#}");
             }
         });
     }
-}
-
-fn update_subscriptions(app: &App, change: impl FnOnce(&mut Vec<Value>)) -> anyhow::Result<()> {
-    let _editing = app.state::<Push>().edit_subscriptions();
-    let projects = &app.state::<AppState>().projects;
-    let mut list = projects.push_subscriptions()?;
-    change(&mut list);
-    Ok(projects.set_push_subscriptions(&list)?)
 }
 
 /// The `Authorization` header of RFC 8292: a JWT for the push service's origin, signed with the
@@ -196,19 +183,14 @@ fn public_key(key: &SigningKey) -> String {
 
 /// The VAPID key, kept in the data folder: browsers subscribe to its public half.
 fn load_key() -> anyhow::Result<SigningKey> {
-    use std::io::Write;
     let path = worki_core::paths::data_dir().join("push-key");
-    if let Ok(text) = std::fs::read_to_string(&path) {
-        let bytes = URL_SAFE_NO_PAD
-            .decode(text.trim())
-            .context("reading the push key")?;
-        return SigningKey::from_slice(&bytes).context("reading the push key");
-    }
-    let key = SigningKey::generate();
-    let mut file = std::fs::File::create_new(&path)?;
-    worki_isolation::os::set_mode(&path, worki_isolation::os::Mode::Private)?;
-    file.write_all(URL_SAFE_NO_PAD.encode(key.to_bytes()).as_bytes())?;
-    Ok(key)
+    let text = crate::ws::private_file(&path, || {
+        URL_SAFE_NO_PAD.encode(SigningKey::generate().to_bytes())
+    })?;
+    let bytes = URL_SAFE_NO_PAD
+        .decode(text)
+        .context("reading the push key")?;
+    SigningKey::from_slice(&bytes).context("reading the push key")
 }
 
 /// The key browsers pass to `pushManager.subscribe` as `applicationServerKey`.
@@ -219,21 +201,24 @@ pub fn push_key(push: State<'_, Push>) -> CmdResult<String> {
 
 #[worki_macros::command]
 pub fn subscribe_push(state: State<'_, AppState>, subscription: Value) -> CmdResult<()> {
-    serde_json::from_value::<WebPushBuilder>(subscription.clone()).map_err(err)?;
-    let endpoint = subscription["endpoint"].clone();
-    update_subscriptions(&state.app, |list| {
-        list.retain(|s| s["endpoint"] != endpoint);
-        list.push(subscription);
-    })
-    .map_err(err_chain)
+    WebPushBuilder::deserialize(&subscription).map_err(err)?;
+    state
+        .projects
+        .update_push_subscriptions(|list| {
+            if !list.contains(&subscription) {
+                list.retain(|s| s["endpoint"] != subscription["endpoint"]);
+                list.push(subscription);
+            }
+        })
+        .map_err(err)
 }
 
 #[worki_macros::command]
 pub fn unsubscribe_push(state: State<'_, AppState>, endpoint: String) -> CmdResult<()> {
-    update_subscriptions(&state.app, |list| {
-        list.retain(|s| s["endpoint"] != endpoint.as_str())
-    })
-    .map_err(err_chain)
+    state
+        .projects
+        .update_push_subscriptions(|list| list.retain(|s| s["endpoint"] != endpoint.as_str()))
+        .map_err(err)
 }
 
 #[cfg(test)]
@@ -316,7 +301,7 @@ mod tests {
     async fn reaches_real_push_services_over_tls() {
         let push = Push::default();
         for host in ["https://fcm.googleapis.com", "https://web.push.apple.com"] {
-            let response = push.client().unwrap().post(host).send().await;
+            let response = push.client().post(host).send().await;
             assert!(response.is_ok(), "{host}: {response:?}");
         }
     }

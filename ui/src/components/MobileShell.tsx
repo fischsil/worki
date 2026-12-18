@@ -10,7 +10,7 @@ import { useAgentCommand, useJobs, useProjects, useSessions, useWorktrees, useWo
 import { AgentIcon } from "./AgentIcon";
 import { InstallCard } from "./InstallApp";
 import { quickAllowable } from "../lib/risk";
-import { type MobileTab, useUi } from "../lib/store";
+import { type MobileTab, openSession, useUi } from "../lib/store";
 import { plural } from "../lib/text";
 import { ActivityDot, sessionState, stateLabel } from "./ActivityDot";
 import { type Permission, summary, useAnswer } from "./ChatView";
@@ -216,16 +216,6 @@ function Card({ warn, onOpen, children }: { warn?: boolean; onOpen: () => void; 
   );
 }
 
-function useOpenSession(session: SessionInfo, project: Project | undefined) {
-  const select = useUi((s) => s.select);
-  const setActive = useUi((s) => s.setActiveSession);
-  return () => {
-    if (!project) return;
-    setActive(session.worktreePath, session.id);
-    select(project.id, session.worktreePath);
-  };
-}
-
 function SessionCard({
   session,
   project,
@@ -237,7 +227,7 @@ function SessionCard({
   warn?: boolean;
   children?: ReactNode;
 }) {
-  const open = useOpenSession(session, project);
+  const open = () => project && openSession(project.id, session);
   const command = useAgentCommand(session.profileId);
   return (
     <Card warn={warn} onOpen={open}>

@@ -130,10 +130,12 @@ A static sketch of the screens was made during the decision; it is not in the re
 ## Step 3 results (Web Push)
 
 - What sends: the backend (`crates/worki-app/src/push.rs`), when a running session's `activity`
-  becomes `waiting`, the same moment the desktop app notifies. Title "<session> is waiting", body
-  the agent's attention text or the worktree. No notification for *done* yet.
+  becomes `waiting`. It owns that moment: it also emits `session-waiting` with the same title
+  ("<session> is waiting") and body (the agent's attention text or the worktree), which the desktop
+  app shows as its notification. No notification for *done* yet.
 - Keys and subscriptions: a VAPID key in `<data dir>/push-key` (0600), made on first use; the
-  browsers' `PushSubscription.toJSON()` under the `pushSubscriptions` setting, one per endpoint.
+  browsers' `PushSubscription.toJSON()` under the `pushSubscriptions` setting, one per endpoint,
+  changed one caller at a time (`update_push_subscriptions`) and written only when they change.
   A push service's 404 or 410 drops its subscription. The tray's New Link drops them all, so a
   signed-out browser stops getting them; a browser that signs in again hands its subscription back
   (`useSyncPush`).

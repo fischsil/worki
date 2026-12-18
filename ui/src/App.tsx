@@ -45,15 +45,12 @@ export function App() {
   const [palette, setPalette] = useState(false);
   const narrow = useNarrow();
 
-  useTauriEvent("session-changed", (payload) => {
-    const before = qc.getQueryData<SessionInfo[]>(keys.sessions)?.find((s) => s.id === payload.id);
+  useTauriEvent("session-changed", (payload) =>
     qc.setQueryData<SessionInfo[]>(keys.sessions, (old) =>
       old?.some((s) => s.id === payload.id) ? old.map((s) => (s.id === payload.id ? payload : s)) : [...(old ?? []), payload],
-    );
-    if (payload.activity === "waiting" && before?.activity !== "waiting") {
-      notify(`${payload.title} is waiting`, payload.attention ?? `In ${payload.worktreePath.split("/").pop() ?? ""}`);
-    }
-  });
+    ),
+  );
+  useTauriEvent("session-waiting", ({ title, body }) => notify(title, body));
   useAttention();
   useSyncPush();
   useOpenFromNotification();
