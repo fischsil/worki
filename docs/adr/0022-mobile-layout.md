@@ -59,7 +59,8 @@ to change for each command and event, and the leaf views (chat, diff) are the sa
   a time. Commit sits at the bottom; push and PR are on the Branch tab.
 - **Resume without loss.** A phone drops the socket on each lock. The composer's draft is kept
   in `localStorage` per session (on the desktop too), so the reload in `transport.ts` loses
-  nothing.
+  nothing. The installed app also reloads each time it comes to the foreground (`install.ts`),
+  because a suspended page can show old state before its socket closes.
 - **Attachments**: a browser `<input type=file>` opens the camera and the photos. Paste stays.
 - **Notifications (later step)**: Web Push from a service worker, for *needs you* and *done*.
   It needs HTTPS (for example `tailscale serve`).
