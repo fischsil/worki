@@ -1,4 +1,3 @@
-727 crates/worki-core/src/launch.rs
 725 crates/worki-pty/src/chat/acp.rs
 707 crates/worki-pty/src/chat/claude.rs
 686 crates/worki-isolation/src/ssh.rs
