@@ -330,12 +330,16 @@ export function Composer({
           />
           {suggestion && (
             <div className={lineBox}>
-              <kbd
-                title="Press Tab to use the suggested prompt"
-                className="rounded border border-line px-1 font-sans fs-chat-xs text-faint"
+              <button
+                onClick={() => {
+                  setText(suggestion);
+                  input.current?.focus();
+                }}
+                title="Use the suggested prompt (Tab)"
+                className="rounded border border-line px-1 font-sans fs-chat-xs text-faint hover:text-fg"
               >
-                Tab
-              </kbd>
+                {canAutoFocus() ? "Tab" : "Use"}
+              </button>
             </div>
           )}
           <div className={lineBox}>
