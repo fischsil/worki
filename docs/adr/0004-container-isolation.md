@@ -59,6 +59,11 @@ and Docker Sandboxes (`sbx`, microVMs). The sbx spike is recorded in
   worki doesn't run containers as the user's UID, because the image, the agent installers and
   `HOME` all assume root. Podman runs natively (no `podman machine`); Apple containers are
   macOS-only.
+- **SELinux**: Docker and Podman containers run with `--security-opt label=disable`, as toolbox
+  and distrobox do. Under enforcing SELinux (Fedora, RHEL) a container can't read or write
+  unlabelled mounts; `:z` would relabel the worktree, `.git` and agent folders on the host for
+  good. The cost: a process that escapes the container isn't held to `container_t`, and worki's
+  containers aren't kept apart by MCS categories; namespaces and rootless mapping still apply.
 
 ## Don't break
 

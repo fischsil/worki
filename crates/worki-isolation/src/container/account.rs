@@ -180,6 +180,7 @@ pub(super) fn throwaway_launch(
             let mut args: Vec<String> = ["run", "--rm", tty, "--name", &name]
                 .map(String::from)
                 .into();
+            args.extend(engine.engine.mount_options().iter().map(|o| o.to_string()));
             for (mount, var) in mounts {
                 args.extend([
                     "-v".into(),

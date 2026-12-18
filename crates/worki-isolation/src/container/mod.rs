@@ -119,6 +119,16 @@ impl Engine {
         }
     }
 
+    /// Options for `run` with the worktree's mounts. SELinux (Fedora, RHEL) denies containers
+    /// the user's files unless they are relabelled, which `:z` would do on the host for good;
+    /// worki turns labelling off for its containers instead (ADR 0004).
+    fn mount_options(self) -> &'static [&'static str] {
+        match self {
+            Engine::Docker | Engine::Podman => &["--security-opt", "label=disable"],
+            Engine::Sbx | Engine::Apple => &[],
+        }
+    }
+
     fn noun(self) -> &'static str {
         match self {
             Engine::Sbx => "sandbox",

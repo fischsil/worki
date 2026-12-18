@@ -118,6 +118,7 @@ impl Container {
             }
             _ => {
                 args.extend(["run", "-d", "--name", name].map(String::from));
+                args.extend(self.engine.mount_options().iter().map(|o| o.to_string()));
                 args.extend([
                     "--label".into(),
                     format!("worki.workdir={}", worktree.display()),
