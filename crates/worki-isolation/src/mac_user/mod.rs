@@ -512,6 +512,7 @@ impl Backend for MacUser {
         check_output(out, &format!("writing {}", path.display())).map(drop)
     }
 
+    #[allow(clippy::too_many_lines)]
     fn doctor(&self, ws: Option<&Workspace>) -> Vec<Check> {
         let mut checks = Vec::new();
         let exists = self.user_exists();

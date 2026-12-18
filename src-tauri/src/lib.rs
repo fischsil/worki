@@ -83,6 +83,7 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     Ok(menu)
 }
 
+#[allow(clippy::too_many_lines)]
 pub fn run() {
     let context = tauri::generate_context!();
     let _guard = match worki_app::logging::init(&worki_app::logging::log_dir()) {

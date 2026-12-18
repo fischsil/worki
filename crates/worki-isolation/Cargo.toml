@@ -23,3 +23,6 @@ windows-sys = { version = "0.101", features = ["Win32_Security_Credentials", "Wi
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[lints]
+workspace = true

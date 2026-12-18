@@ -15,3 +15,6 @@ worki-isolation = { path = "../worki-isolation" }
 
 [dev-dependencies]
 tempfile.workspace = true
+
+[lints]
+workspace = true

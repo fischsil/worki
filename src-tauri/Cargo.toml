@@ -39,3 +39,6 @@ window-vibrancy = "0.8"
 
 [dev-dependencies]
 tauri = { version = "2", features = ["test"] }
+
+[lints]
+workspace = true

@@ -10,3 +10,6 @@ anyhow.workspace = true
 tokio = { workspace = true, features = ["signal"] }
 tracing.workspace = true
 rust-embed = "8"
+
+[lints]
+workspace = true

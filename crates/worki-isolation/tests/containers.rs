@@ -43,6 +43,7 @@ fn run(launch: worki_isolation::Launch) -> (bool, String) {
 
 /// Worktrees must live where the engine shares host folders at the same path: Docker Desktop
 /// and Podman share `/Users`, so the test repo goes under the home folder.
+#[allow(clippy::too_many_lines)]
 fn lifecycle(isolation: Isolation) {
     let home = std::env::var("HOME").unwrap();
     let base = Path::new(&home).join("worki");
@@ -550,6 +551,7 @@ fn sbx_account_switch() {
 /// Two projects on one account: each has its own Claude Code config folder, writable, and sees
 /// nothing of the other's or of the account's other files; only the login is shared. The project
 /// folder is shared between worktrees until it's turned off.
+#[allow(clippy::too_many_lines)]
 fn claude_files_and_project_folder(isolation: Isolation) {
     let home = std::env::var("HOME").unwrap();
     let base = Path::new(&home).join("worki");

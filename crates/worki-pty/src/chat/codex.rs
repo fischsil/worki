@@ -196,6 +196,7 @@ impl CodexProtocol {
         self.request(Asked::Turn, "turn/start", params)
     }
 
+    #[allow(clippy::too_many_lines)]
     fn response(&mut self, id: u64, msg: &Value) -> Vec<ChatEvent> {
         let Some(kind) = self.asked.remove(&id) else {
             return Vec::new();
@@ -532,6 +533,7 @@ impl CodexProtocol {
         self.changed = true;
     }
 
+    #[allow(clippy::too_many_lines)]
     fn server_request(&mut self, msg: &Value) -> Vec<ChatEvent> {
         let rpc_id = msg["id"].clone();
         let request_id = rpc_key(&rpc_id);

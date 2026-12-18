@@ -26,3 +26,6 @@ dirs = "7"
 tracing = "0.1"
 tempfile = "3"
 portable-pty = "0.8"
+
+[workspace.lints.clippy]
+too_many_lines = "warn"

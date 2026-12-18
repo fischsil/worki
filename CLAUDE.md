@@ -31,4 +31,8 @@ cargo fmt --check
 cargo clippy --workspace --all-targets -- -D warnings
 cargo test --workspace
 pnpm typecheck
+pnpm lint
 ```
+
+A source file has at most 500 lines of code, tests excluded (`.oxlintrc.json`,
+`scripts/check_file_length.sh`). Split a file instead of raising its baseline entry.

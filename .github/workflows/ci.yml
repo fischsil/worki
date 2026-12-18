@@ -52,6 +52,9 @@ jobs:
       - name: Build frontend
         continue-on-error: ${{ runner.os == 'Windows' }}
         run: pnpm build
+      - name: Lint
+        continue-on-error: ${{ runner.os == 'Windows' }}
+        run: pnpm lint
 
       - name: Format
         continue-on-error: ${{ runner.os == 'Windows' }}

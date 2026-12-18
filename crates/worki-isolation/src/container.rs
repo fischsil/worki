@@ -1947,6 +1947,7 @@ impl Backend for Container {
         result.context("building the agent image")
     }
 
+    #[allow(clippy::too_many_lines)]
     fn doctor(&self, _ws: Option<&Workspace>) -> Vec<Check> {
         let mut checks = Vec::new();
         let engine = self.engine.display();

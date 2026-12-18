@@ -110,7 +110,7 @@ pub async fn spawn_worktree_shell(
 }
 
 /// Starts a session, under `id` when it is one worki ran before and should resume.
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::too_many_lines)]
 async fn start_session(
     state: &AppState,
     project_id: String,
@@ -520,6 +520,7 @@ pub(crate) async fn prepare(
     .await
 }
 
+#[allow(clippy::too_many_lines)]
 async fn prepare_steps(
     state: &AppState,
     project_id: &str,
@@ -1076,6 +1077,7 @@ pub(crate) async fn start_chat(
 
 /// Starts a chat, or with `reattach` attaches to the kept-alive remote chat `id` whose agent
 /// kept running.
+#[allow(clippy::too_many_lines)]
 async fn run_chat(
     state: &AppState,
     project_id: String,

@@ -168,6 +168,7 @@ impl Chat {
 impl SessionHost {
     /// Starts an agent that worki talks to over its JSON protocol instead of a terminal. Its
     /// output, attached like a terminal's, is one [`ChatEvent`] as JSON per line.
+    #[allow(clippy::too_many_lines)]
     pub fn spawn_chat(&self, spec: ChatSpec) -> Result<SessionInfo> {
         let mut protocol = spec.protocol;
         let (journal, catch_up, history, start) = match (spec.journal, spec.reattach) {

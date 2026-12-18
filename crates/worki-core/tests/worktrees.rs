@@ -32,6 +32,7 @@ fn init_repo(dir: &Path) {
 }
 
 #[tokio::test]
+#[allow(clippy::too_many_lines)]
 async fn project_and_worktree_lifecycle() {
     let tmp = tempfile::tempdir().unwrap();
     let repo = tmp.path().join("app");

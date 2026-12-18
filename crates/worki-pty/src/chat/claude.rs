@@ -96,6 +96,7 @@ impl ClaudeProtocol {
     }
 
     /// Claude Code's answer to one of worki's control requests.
+    #[allow(clippy::too_many_lines)]
     fn control_response(&mut self, msg: &Value) -> Vec<ChatEvent> {
         let response = &msg["response"];
         let Some(request) = response["request_id"]

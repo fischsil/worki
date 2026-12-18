@@ -1,0 +1,17 @@
+1914 crates/worki-isolation/src/container.rs
+1832 crates/worki-core/src/service.rs
+1396 crates/worki-app/src/sessions.rs
+951 crates/worki-pty/src/chat/codex.rs
+898 crates/worki-core/src/git.rs
+752 crates/worki-isolation/src/lib.rs
+727 crates/worki-core/src/launch.rs
+725 crates/worki-pty/src/chat/acp.rs
+707 crates/worki-pty/src/chat/claude.rs
+686 crates/worki-isolation/src/ssh.rs
+668 crates/worki-core/src/model.rs
+666 crates/worki-app/src/commands.rs
+567 crates/worki-pty/src/chat/host.rs
+565 crates/worki-pty/src/lib.rs
+543 crates/worki-core/src/github.rs
+541 crates/worki-core/src/agents.rs
+537 crates/worki-isolation/src/mac_user/mod.rs
