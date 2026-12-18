@@ -9,6 +9,7 @@ use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Mutex;
 
 use anyhow::{bail, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -127,15 +128,50 @@ impl Engine {
 
     fn binary(self) -> Result<PathBuf> {
         let name = self.program();
-        [
-            format!("/opt/homebrew/bin/{name}"),
-            format!("/usr/local/bin/{name}"),
-        ]
-        .into_iter()
-        .map(PathBuf::from)
-        .find(|p| p.is_file())
-        .or_else(|| host_which(name).map(PathBuf::from))
-        .with_context(|| format!("{} is not installed", self.display()))
+        let mut foreign = None;
+        let found = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"]
+            .into_iter()
+            .map(|dir| Path::new(dir).join(name))
+            .filter(|p| p.is_file())
+            .chain(host_which(name).map(PathBuf::from))
+            .find(|p| {
+                let ours = self.is_ours(p);
+                if !ours {
+                    foreign.get_or_insert_with(|| p.clone());
+                }
+                ours
+            });
+        match (found, foreign) {
+            (Some(path), _) => Ok(path),
+            (None, Some(other)) => bail!(
+                "{} is not installed: {} is another program with the same name",
+                self.display(),
+                other.display()
+            ),
+            (None, None) => bail!("{} is not installed", self.display()),
+        }
+    }
+
+    /// Other tools ship a binary called `sbx` too; Docker's answers `sbx version`.
+    fn is_ours(self, path: &Path) -> bool {
+        static SEEN: Mutex<BTreeMap<PathBuf, bool>> = Mutex::new(BTreeMap::new());
+        if self != Engine::Sbx {
+            return true;
+        }
+        if let Some(&ours) = SEEN.lock().unwrap().get(path) {
+            return ours;
+        }
+        let ours = crate::os::command(&path.to_string_lossy(), ["version"])
+            .stdin(Stdio::null())
+            .stderr(Stdio::null())
+            .traced()
+            .output()
+            .is_ok_and(|out| {
+                out.status.success()
+                    && String::from_utf8_lossy(&out.stdout).starts_with("sbx version")
+            });
+        SEEN.lock().unwrap().insert(path.to_owned(), ours);
+        ours
     }
 
     /// Fallback home when the environment can't be asked.
