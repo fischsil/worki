@@ -19,7 +19,7 @@ window and ties every rule to IPC.
 | `src-tauri` | Desktop shell: window, menu, quit handling, native dialogs, dictation, openers. |
 | `ui` | React + Tailwind frontend (see [0015](0015-frontend-ipc-and-state.md)). |
 
-- `ProjectService` (`worki-core/src/service.rs`) is the single facade over the store, git, GitHub
+- `ProjectService` (`worki-core/src/service/`) is the single facade over the store, git, GitHub
   and isolation; Tauri commands call it and do little else.
 - Commands return `CmdResult<T> = Result<T, String>`; blocking work runs through `blocking()` in
   `crates/worki-app/src/lib.rs`, which keeps the trace sink attached ([0014](0014-activities-and-tracing.md)).
