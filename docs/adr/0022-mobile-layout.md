@@ -120,7 +120,9 @@ A static sketch of the screens was made during the decision; it is not in the re
 - `ui/public/manifest.webmanifest` (standalone, start `/`). Its icons are rendered from
   the full-bleed `ui/public/icons/icon.svg` (no transparent corners: iOS fills them white; the
   mark stays in the maskable safe zone), plus `apple-touch-icon` and `theme-color` in
-  `index.html`. The server sends `.webmanifest` as
+  `index.html`. Android keeps its system bars in standalone mode, so `theme-color` takes the
+  colour of the app's header bars (`--bar`) for light and dark, and `theme.ts` follows the chosen theme. Chrome paints the navigation bar
+  from the manifest's `theme_color` (dark `--bar`), read at install and on its periodic update. The server sends `.webmanifest` as
   `application/manifest+json`.
 - `ui/public/sw.js` keeps the UI in the `worki-ui` cache, so the foreground reload starts fast
   after a long pause. A page load asks the server first and takes the cached page if the server

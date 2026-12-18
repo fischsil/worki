@@ -5,8 +5,8 @@ import { useUi } from "./store";
 
 const darkQuery = window.matchMedia("(prefers-color-scheme: dark)");
 
-/** Applies the chosen theme to the page and the window (title bar, vibrancy, system controls),
- * the chosen font sizes and corners. */
+/** Applies the chosen theme to the page and the window (title bar, vibrancy, system controls,
+ * a phone's system bars), the chosen font sizes and corners. */
 export function useApplyTheme() {
   const theme = useUi((s) => s.theme);
   const rounded = useUi((s) => s.rounded);
@@ -14,6 +14,7 @@ export function useApplyTheme() {
   const diffFont = useUi((s) => s.diffFontSize);
   const chatFont = useUi((s) => s.chatFontSize);
   const sidebarFont = useUi((s) => s.sidebarFontSize);
+  const dark = useIsDark();
   useEffect(() => {
     const style = document.documentElement.style;
     style.setProperty("--panel-font", `${panelFont}px`);
@@ -30,6 +31,10 @@ export function useApplyTheme() {
     else root.dataset.theme = theme;
     api.setWindowTheme(theme === "system" ? null : theme).catch(() => {});
   }, [theme]);
+  useEffect(() => {
+    const color = getComputedStyle(document.documentElement).getPropertyValue("--bar");
+    for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="theme-color"]')) meta.content = color;
+  }, [dark]);
 }
 
 const systemDark = () => darkQuery.matches;
