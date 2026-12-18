@@ -59,8 +59,11 @@ to change for each command and event, and the leaf views (chat, diff) are the sa
   a time. Commit sits at the bottom; push and PR are on the Branch tab.
 - **Resume without loss.** A phone drops the socket on each lock. The composer's draft is kept
   in `localStorage` per session (on the desktop too), so the reload in `transport.ts` loses
-  nothing. The installed app also reloads each time it comes to the foreground (`install.ts`),
-  because a suspended page can show old state before its socket closes.
+  nothing. A suspended page can hold a socket that died without closing and show old state on it,
+  so a browser page that comes to the foreground sends a probe call (`transport.ts`). Any reply,
+  also "not found", proves the socket alive; none within 3 s reloads the page. A socket that
+  doesn't connect within 8 s also reloads it. Until the socket opens, `index.html` shows a static
+  "Connecting to worki…" screen in `#root`; React replaces it.
 - **Attachments**: a browser `<input type=file>` opens the camera and the photos. Paste stays.
 - **Notifications (later step)**: Web Push from a service worker, for *needs you* and *done*.
   It needs HTTPS (for example `tailscale serve`).
@@ -119,8 +122,12 @@ A static sketch of the screens was made during the decision; it is not in the re
   mark stays in the maskable safe zone), plus `apple-touch-icon` and `theme-color` in
   `index.html`. The server sends `.webmanifest` as
   `application/manifest+json`.
-- `ui/public/sw.js` has no fetch handler and no cache: worki is useless offline, and a cache would
-  serve an old UI after an update. `main.tsx` registers it only in a browser, not in the window.
+- `ui/public/sw.js` keeps the UI in the `worki-ui` cache, so the foreground reload starts fast
+  after a long pause. A page load asks the server first and takes the cached page if the server
+  doesn't answer within 2 s; `/assets/` files have hashed names and come from the cache first. A
+  changed page empties the cache, so one update later the old build is gone. worki still needs
+  its socket, so it isn't an offline app. `main.tsx` registers the worker only in a browser, not
+  in the window.
 - Installing: browsers that fire `beforeinstallprompt` (Chrome, Edge, Android) get an Install
   button in an Install card at the top of the phone Inbox and in Settings › General › App
   (`ui/src/lib/install.ts`); elsewhere both say how (Safari: Share › Add to Home Screen; others: the browser menu).

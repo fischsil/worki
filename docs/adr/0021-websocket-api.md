@@ -144,7 +144,7 @@ Branch `websocket-api-spike`: `crates/worki-app/src/ws.rs` and `ui/src/lib/trans
   Tailscale. The link names `127.0.0.1`; the tray's Copy Link asks the Tailscale CLI instead
   (`tray/tailscale.rs`) and copies the `tailscale serve` HTTPS address that proxies to worki, else,
   with remote connections on, `http://<Tailscale name>:7340`. Plain HTTP: only over an encrypted network. Changing it restarts the listener.
-- **Installable page**: the browser UI is a PWA (manifest, a service worker without a cache) and
+- **Installable page**: the browser UI is a PWA (manifest, a service worker that caches the UI) and
   shows a sign-in form when it has no working token; see [0022](0022-mobile-layout.md), step 3.
 - **Tray icon** (`src-tauri/src/tray`): Show worki, Browser Access, Allow Remote Connections, a
   status line, Open in Browser, Copy Link, New Link, Quit. New Link deletes the token file and

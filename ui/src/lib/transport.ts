@@ -31,6 +31,8 @@ const listeners = new Map<string, Set<(payload: unknown) => void>>();
 
 const TOKEN_KEY = "worki-server-token";
 const REFUSED = 4401;
+const CONNECT_WAIT = 8000;
+const ANSWER_WAIT = 3000;
 
 let commands = new Set<string>();
 
@@ -54,7 +56,9 @@ function server(): { url: string; token: string | null } {
 function open(): Promise<WebSocket> {
   const { url, token } = server();
   const ws = new WebSocket(url);
+  const late = setTimeout(() => location.reload(), CONNECT_WAIT);
   ws.onclose = (e) => {
+    clearTimeout(late);
     if (e.code === REFUSED) {
       localStorage.removeItem(TOKEN_KEY);
       void shareToken(null);
@@ -67,12 +71,28 @@ function open(): Promise<WebSocket> {
     ws.onmessage = (e) => {
       const frame = JSON.parse(e.data as string) as Frame | { commands: string[] };
       if (!("commands" in frame)) return receive(frame);
+      clearTimeout(late);
       commands = new Set(frame.commands);
       if (!window.__WORKI_WS__) void shareToken(token);
       resolve(ws);
     };
   });
 }
+
+/** A page back from the background can hold a socket that died without closing, and show old
+ * state on it. Any reply proves it alive, even the error for a command that doesn't exist. */
+async function checkSocket() {
+  const ws = await socket?.catch(() => null);
+  if (document.visibilityState !== "visible" || ws?.readyState !== WebSocket.OPEN) return;
+  const answered = call("ping").then(
+    () => true,
+    () => true,
+  );
+  const late = new Promise<boolean>((done) => setTimeout(() => done(false), ANSWER_WAIT));
+  if (!(await Promise.race([answered, late]))) location.reload();
+}
+
+if (!window.__WORKI_WS__) document.addEventListener("visibilitychange", () => void checkSocket());
 
 /** Hands the token to the service worker, which can't read `localStorage`, for answering from a
  * notification (`ui/public/sw.js`). */

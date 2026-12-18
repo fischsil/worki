@@ -9,9 +9,73 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <title>worki</title>
+    <style>
+      .connecting {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 14px;
+        font: 15px system-ui, sans-serif;
+        color: var(--muted, #545458);
+        background: var(--sidebar, #f0f0f3);
+      }
+      .connecting img {
+        width: 72px;
+        height: 72px;
+        border-radius: 18px;
+        animation: breathe 1.6s ease-in-out infinite;
+      }
+      .connecting .bar {
+        width: 120px;
+        height: 3px;
+        border-radius: 2px;
+        overflow: hidden;
+        background: rgb(128 128 128 / 0.15);
+      }
+      .connecting .bar::before {
+        content: "";
+        display: block;
+        width: 50%;
+        height: 100%;
+        background: linear-gradient(90deg, transparent, #6d5dfc, #c04dff, #ff5c8a, transparent);
+        animation: sweep 1.2s ease-in-out infinite;
+      }
+      .connecting .later {
+        max-width: 260px;
+        text-align: center;
+        font-size: 13px;
+        animation: appear 0.4s 4s both;
+      }
+      @keyframes breathe {
+        50% { transform: scale(0.92); opacity: 0.75; }
+      }
+      @keyframes sweep {
+        from { transform: translateX(-100%); }
+        to { transform: translateX(200%); }
+      }
+      @keyframes appear {
+        from { opacity: 0; }
+      }
+      @media (prefers-color-scheme: dark) {
+        .connecting { color: var(--muted, #a1a1a6); background: var(--sidebar, #121212); }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .connecting img, .connecting .bar::before { animation: none; }
+      }
+    </style>
   </head>
   <body>
-    <div id="root"></div>
+    <div id="root">
+      <div class="connecting">
+        <img src="/icons/icon.svg" alt="" />
+        <div class="bar"></div>
+        <span>Connecting to worki…</span>
+        <span class="later">Still trying. worki connects by itself once your network is back.</span>
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

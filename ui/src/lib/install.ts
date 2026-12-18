@@ -20,9 +20,6 @@ addEventListener("beforeinstallprompt", (e) => {
 });
 addEventListener("appinstalled", () => store.setState({ prompt: null, installed: true }));
 standalone.addEventListener("change", () => store.setState({ installed: standalone.matches }));
-document.addEventListener("visibilitychange", () => {
-  if (document.visibilityState === "visible" && store.getState().installed && !window.__WORKI_WS__) location.reload();
-});
 
 /** How this page installs as an app: `prompt` by worki's own button, `ios` and `menu` by the
  * browser's menu, `https` not until it is served over HTTPS. */

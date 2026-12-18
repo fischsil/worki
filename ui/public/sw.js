@@ -1,7 +1,48 @@
-// No fetch handler and no cache: worki needs its server anyway, and a cache would serve an old UI
-// after an update. The worker makes the app installable and shows its notifications (ADR 0022).
+// The worker makes the app installable, keeps the UI for a fast start and shows notifications
+// (ADR 0022).
 self.addEventListener("install", () => self.skipWaiting());
 self.addEventListener("activate", (event) => event.waitUntil(self.clients.claim()));
+
+const UI = "worki-ui";
+const NETWORK_WAIT = 2000;
+
+self.addEventListener("fetch", (event) => {
+  const url = new URL(event.request.url);
+  if (event.request.method !== "GET" || url.origin !== self.location.origin) return;
+  if (event.request.mode === "navigate" && !/\.\w+$/.test(url.pathname)) event.respondWith(page(event));
+  else if (url.pathname.startsWith("/assets/")) event.respondWith(asset(event));
+});
+
+/** The newest page when the server answers in time, else the cached one: a phone that wakes up
+ * can take seconds to reach the network. */
+async function page(event) {
+  const network = fetch(event.request);
+  event.waitUntil(network.then((response) => response.ok && keep(response.clone())).catch(() => {}));
+  const cached = await (await caches.open(UI)).match("/");
+  if (!cached) return network;
+  const late = new Promise((done) => setTimeout(() => done(cached), NETWORK_WAIT));
+  return Promise.race([network.catch(() => cached), late]);
+}
+
+/** A new page drops the old build's files. */
+async function keep(page) {
+  let cache = await caches.open(UI);
+  const old = await cache.match("/");
+  if (old && (await old.text()) !== (await page.clone().text())) {
+    await caches.delete(UI);
+    cache = await caches.open(UI);
+  }
+  await cache.put("/", page);
+}
+
+async function asset(event) {
+  const cache = await caches.open(UI);
+  const cached = await cache.match(event.request);
+  if (cached) return cached;
+  const response = await fetch(event.request);
+  if (response.ok) event.waitUntil(cache.put(event.request, response.clone()));
+  return response;
+}
 
 const ICON = "/icons/icon-192.png";
 const ANSWERS = [
