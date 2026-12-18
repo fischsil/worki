@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+  <defs>
+    <linearGradient id="stroke" x1="180" y1="300" x2="844" y2="760" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#6d5dfc"/>
+      <stop offset="0.5" stop-color="#c04dff"/>
+      <stop offset="1" stop-color="#ff5c8a"/>
+    </linearGradient>
+    <linearGradient id="sheen" x1="0" y1="250" x2="0" y2="780" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#fff" stop-opacity="0.35"/>
+      <stop offset="0.45" stop-color="#fff" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="shadow" x="-50%" y="-50%" width="200%" height="200%">
+      <feDropShadow dx="0" dy="24" stdDeviation="26" flood-color="#2a1060" flood-opacity="0.45"/>
+    </filter>
+    <filter id="glow" x="-100%" y="-100%" width="300%" height="300%">
+      <feGaussianBlur stdDeviation="16" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1024" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#262245"/>
+      <stop offset="1" stop-color="#110f22"/>
+    </linearGradient>
+    <radialGradient id="tileGlow" cx="512" cy="430" r="520" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#8b5cf6" stop-opacity="0.35"/>
+      <stop offset="1" stop-color="#8b5cf6" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+
+  <rect width="1024" height="1024" fill="url(#tile)"/>
+  <rect width="1024" height="1024" fill="url(#tileGlow)"/>
+
+  <g transform="translate(512 522) scale(0.82) translate(-512 -505)">
+  <g filter="url(#shadow)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M236 300 L372 716 L512 430 L652 716 L788 300" stroke="url(#stroke)" stroke-width="132"/>
+    <path d="M236 300 L372 716 L512 430 L652 716 L788 300" stroke="url(#sheen)" stroke-width="132"/>
+  </g>
+
+  <g stroke="#fff" stroke-width="18" filter="url(#glow)">
+    <circle cx="236" cy="300" r="62" fill="#3ddc97"/>
+    <circle cx="512" cy="430" r="62" fill="#ffb547"/>
+    <circle cx="788" cy="300" r="62" fill="#3ddc97"/>
+  </g>
+  </g>
+</svg>

@@ -110,8 +110,10 @@ A static sketch of the screens was made during the decision; it is not in the re
 
 ## Step 3 results (PWA, without push)
 
-- `ui/public/manifest.webmanifest` (standalone, start `/`), icons from the iOS app icon,
-  `apple-touch-icon` and `theme-color` in `index.html`. The server sends `.webmanifest` as
+- `ui/public/manifest.webmanifest` (standalone, start `/`). Its icons are rendered from
+  the full-bleed `ui/public/icons/icon.svg` (no transparent corners: iOS fills them white; the
+  mark stays in the maskable safe zone), plus `apple-touch-icon` and `theme-color` in
+  `index.html`. The server sends `.webmanifest` as
   `application/manifest+json`.
 - `ui/public/sw.js` has no fetch handler and no cache: worki is useless offline, and a cache would
   serve an old UI after an update. `main.tsx` registers it only in a browser, not in the window.
