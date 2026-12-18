@@ -1,4 +1,4 @@
-import { revealItemInDir } from "../lib/native";
+import { canReveal, revealItemInDir } from "../lib/native";
 import { Copy, FolderOpen, Trash2 } from "lucide-react";
 
 import type { Project, Worktree } from "../lib/api";
@@ -12,7 +12,7 @@ export function worktreeActions(
   openDialog: (d: DialogState) => void,
 ) {
   return [
-    ...(project.remote
+    ...(project.remote || !canReveal()
       ? []
       : [{ label: platform.revealLabel, icon: <FolderOpen size={13} />, onSelect: () => revealItemInDir(worktree.path) }]),
     { label: "Copy path", icon: <Copy size={13} />, onSelect: () => navigator.clipboard.writeText(worktree.path) },

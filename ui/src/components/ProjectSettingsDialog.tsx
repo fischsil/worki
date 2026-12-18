@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { ask, message } from "../lib/native";
-import { revealItemInDir } from "../lib/native";
+import { canReveal, revealItemInDir } from "../lib/native";
 import { Bot, Box, FolderOpen, KeyRound, Settings, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 
@@ -267,7 +267,7 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
                         Share a folder between the project's worktrees
                       </Checkbox>
                       {environment?.sharedFolder && <SharedBadge>Shared by all worktrees in this project</SharedBadge>}
-                      {environment?.sharedFolder && (
+                      {environment?.sharedFolder && canReveal() && (
                         <Button
                           variant="ghost"
                           className="ml-auto"

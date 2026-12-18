@@ -11,7 +11,9 @@ export const message = (text: string, options: Parameters<typeof api.showMessage
 export const openUrl = (url: string) =>
   offers("open_url") ? api.openUrl(url) : Promise.resolve(void window.open(url, "_blank", "noopener"));
 
-export const revealItemInDir = (path: string) => (offers("reveal_path") ? api.revealPath(path) : Promise.resolve());
+export const canReveal = () => offers("reveal_path");
+
+export const revealItemInDir = (path: string) => (canReveal() ? api.revealPath(path) : Promise.resolve());
 
 /** One path for a folder or a file, several with `multiple`, null when the user cancelled. In a
  * browser, a folder is a path typed on the server, and files can't be picked. */

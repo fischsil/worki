@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { openUrl, revealItemInDir } from "../lib/native";
+import { canReveal, openUrl, revealItemInDir } from "../lib/native";
 import clsx from "clsx";
 import {
   BellRing,
@@ -292,7 +292,7 @@ export function projectActions(
           ...(fetching ? [] : [{ label: "Fetch from remote", icon: <RefreshCw size={13} />, onSelect: fetch }]),
         ]
       : []),
-    ...(project.remote
+    ...(project.remote || !canReveal()
       ? []
       : [{ label: platform.revealLabel, icon: <FolderOpen size={13} />, onSelect: () => revealItemInDir(project.repoPath) }]),
     { label: "Schedule job…", icon: <Clock size={13} />, onSelect: () => openDialog({ kind: "job", jobId: null, projectId: project.id }) },

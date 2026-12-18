@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { revealItemInDir } from "../lib/native";
+import { canReveal, revealItemInDir } from "../lib/native";
 import { KeyRound } from "lucide-react";
 import { useState } from "react";
 
@@ -237,13 +237,17 @@ function AgentFilesScope({ projectId, place }: { projectId: string; place: Accou
               : place === "mac"
                 ? "Each worktree gets its own, "
                 : "Each worktree gets its own (Claude Code's starts as a copy of the project's), "}
-            <button
-              type="button"
-              className="text-accent hover:underline"
-              onClick={() => api.projectAgentDir(projectId, "claude").then(revealItemInDir)}
-            >
-              kept by worki
-            </button>
+            {canReveal() ? (
+              <button
+                type="button"
+                className="text-accent hover:underline"
+                onClick={() => api.projectAgentDir(projectId, "claude").then(revealItemInDir)}
+              >
+                kept by worki
+              </button>
+            ) : (
+              "kept by worki"
+            )}
             . No other project sees them. They link to the login of the account the project uses;{" "}
             {place === "mac"
               ? `on this ${platform.host} that's for Codex, Antigravity and Grok with an account, which start from your own settings. Without one, they use your own files and login.`
