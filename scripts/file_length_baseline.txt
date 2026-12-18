@@ -1,4 +1,3 @@
-668 crates/worki-core/src/model.rs
 666 crates/worki-app/src/commands.rs
 567 crates/worki-pty/src/chat/host.rs
 565 crates/worki-pty/src/lib.rs
