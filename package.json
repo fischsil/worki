@@ -22,7 +22,7 @@
     "clsx": "^2.1.1",
     "dompurify": "3.5.1",
     "ldrs": "^1.1.9",
-    "lucide-react": "^1.91.0",
+    "lucide-react": "^1.93.0",
     "mermaid": "12.4.1",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
@@ -34,12 +34,12 @@
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@tauri-apps/cli": "^2.13.1",
-    "@types/react": "^19.3.3",
+    "@types/react": "^19.3.4",
     "@types/react-dom": "^19.1.0",
     "@vitejs/plugin-react": "^5.2.0",
     "oxlint": "^1.98.0",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",
-    "vite": "^8.4.2"
+    "vite": "^8.4.4"
   }
 }
