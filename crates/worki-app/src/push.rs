@@ -99,6 +99,7 @@ impl Push {
 
     fn client(&self) -> &reqwest::Client {
         self.client.get_or_init(|| {
+            #[allow(deprecated, reason = "ADR 0022 chooses ring")]
             rustls::crypto::ring::default_provider()
                 .install_default()
                 .ok();
