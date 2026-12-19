@@ -8,11 +8,6 @@ updates:
       cargo:
         patterns: ["*"]
         update-types: [minor, patch]
-    ignore:
-      # 0.9 starts ConPTY with PSEUDOCONSOLE_INHERIT_CURSOR, which blocks all
-      # Windows output until the reader answers a cursor position request.
-      - dependency-name: portable-pty
-        versions: [">=0.9"]
 
   - package-ecosystem: npm
     directory: /
