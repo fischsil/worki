@@ -7,6 +7,7 @@ import {
   api,
   branchName,
   canChat,
+  defaultProfileOf,
   type CommitInfo,
   DEFAULT_WRITER_COMMAND,
   errorMessage,
@@ -20,7 +21,7 @@ import {
 import { keys, useAgentSettings, useBranches, useBranchLog, useProjects, useSessions } from "../lib/queries";
 import { askPrompt } from "../lib/askPrompts";
 import { reviewTarget, sendReview } from "../lib/review";
-import { useUi } from "../lib/store";
+import { useAgentView, useUi } from "../lib/store";
 import { plural } from "../lib/text";
 import { toast } from "../lib/toast";
 import { BranchPicker } from "./BranchPicker";
@@ -37,11 +38,12 @@ export function useAgentTarget(worktreePath: string) {
   const activeId = useUi((s) => s.activeSession[worktreePath]);
   const setActive = useUi((s) => s.setActiveSession);
   const writerCommand = useUi((s) => s.writerCommand);
+  const agentView = useAgentView();
   const open = reviewTarget(
     sessions.filter((s) => s.worktreePath === worktreePath),
     activeId,
   );
-  const fallback = agents?.profiles.find((p) => p.id === agents.defaultProfile) ?? agents?.profiles[0];
+  const fallback = defaultProfileOf(agents);
   const target: { title: string } | undefined = open ?? (fallback && { title: `a new ${fallback.name} tab` });
   const command = writerCommand.trim() || DEFAULT_WRITER_COMMAND;
   const writer: Writer = { fork: open?.id ?? null, command };
@@ -53,7 +55,7 @@ export function useAgentTarget(worktreePath: string) {
       } else if (fallback) {
         const project = projectOfWorktree(projects, worktreePath);
         if (!project) return;
-        const chat = canChat(fallback) && useUi.getState().agentView === "chat";
+        const chat = canChat(fallback) && agentView === "chat";
         const info = chat
           ? await api.spawnChatSession(project.id, worktreePath, fallback.id)
           : await api.spawnSession(project.id, worktreePath, fallback.id, 120, 32, null, prompt);

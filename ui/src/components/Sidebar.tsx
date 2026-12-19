@@ -3,7 +3,6 @@ import {
   ChevronRight,
   Folder,
   FolderGit2,
-  ListFilter,
   MoreHorizontal,
   Plus,
   RefreshCw,
@@ -19,7 +18,6 @@ import {
   useFetchingProject,
   useFetchProject,
   useJobs,
-  useOpenPullRequests,
   useProjects,
   useWorktrees,
 } from "../lib/queries";
@@ -31,64 +29,30 @@ import { Menu } from "./Menu";
 import { kbd, platform } from "../lib/platform";
 import { FolderActivity, JobsEntry, JobsSection } from "./SidebarJobs";
 import { KeepAwakeButton, UpdateButton } from "./StatusButtons";
-import { NeedsYou, projectActions, PullRequestSection, WorktreeRow } from "./SidebarRows";
-import { ProjectCard, useAccountFilter, useProjectAccounts, useProjectReorder } from "./sidebarProjects";
+import { NeedsYou, projectActions, PullRequestSections, useShownPullRequests, WorktreeRow } from "./SidebarRows";
+import { AccountFilterMenu, AddProjectMenu, ProjectCard, useAccountFilter, useProjectAccounts, useProjectReorder } from "./sidebarProjects";
 
-/** `fill`: the full width of the phone layout's Projects tab, with no resize handle. */
-export function Sidebar({ fill = false }: { fill?: boolean }) {
+export function Sidebar() {
   const { data: allProjects = [] } = useProjects();
   const filter = useAccountFilter(allProjects);
   const projects = filter.visible;
   const { navRef, dragging, drop, dragProps } = useProjectReorder(projects, allProjects);
   const addProject = useAddProject();
-  const openDialog = useUi((s) => s.openDialog);
   const width = useUi((s) => s.panelWidths.sidebar);
   const rounded = useUi((s) => s.rounded);
 
   return (
     <aside
-      className={clsx("fs-sidebar relative flex h-full shrink-0 flex-col bg-sidebar", fill && "w-full")}
-      style={fill ? undefined : { width }}
+      className="fs-sidebar relative flex h-full shrink-0 flex-col bg-sidebar"
+      style={{ width }}
     >
-      {fill ? (
-        <div className="pt-safe shrink-0" />
-      ) : (
-        <>
-          <ResizeHandle panel="sidebar" edge="right" />
-          <div data-tauri-drag-region className="h-13 shrink-0" />
-        </>
-      )}
+      <ResizeHandle panel="sidebar" edge="right" />
+      <div data-tauri-drag-region className="h-13 shrink-0" />
       <div className="flex items-center justify-between px-3 pb-1">
         <span className="fs-sidebar-xs font-semibold tracking-wide text-faint uppercase">Projects</span>
         <div className="flex items-center">
-          {filter.hasAccounts && (
-            <Menu
-              trigger={(toggle) => (
-                <IconButton
-                  label={filter.label ? `Showing projects on ${filter.label}` : "Filter by account"}
-                  onClick={toggle}
-                >
-                  <ListFilter size={14} className={clsx(filter.label && "text-accent")} />
-                </IconButton>
-              )}
-              items={filter.items}
-            />
-          )}
-          <Menu
-            trigger={(toggle) => (
-              <IconButton label="Add project" onClick={toggle}>
-                <Plus size={15} />
-              </IconButton>
-            )}
-            items={[
-              { label: "Add local repository or folder…", icon: <FolderGit2 size={13} />, onSelect: () => addProject.mutate() },
-              {
-                label: "Add remote repository or folder (SSH)…",
-                icon: <Server size={13} />,
-                onSelect: () => openDialog({ kind: "addRemoteProject" }),
-              },
-            ]}
-          />
+          <AccountFilterMenu filter={filter} size={14} />
+          <AddProjectMenu addProject={addProject} size={15} />
         </div>
       </div>
       {addProject.error && (
@@ -117,7 +81,7 @@ export function Sidebar({ fill = false }: { fill?: boolean }) {
           </p>
         )}
       </nav>
-      {!rounded && !fill && <StatusBar />}
+      {!rounded && <StatusBar />}
     </aside>
   );
 }
@@ -177,12 +141,8 @@ function ProjectNode({
   const openDialog = useUi((s) => s.openDialog);
   const { data: worktrees = [], error } = useWorktrees(project.id);
   const accounts = useProjectAccounts(project);
-  const showPullRequests = useUi((s) => s.showPullRequests);
-  const onlyRequestedReviews = useUi((s) => s.onlyRequestedReviews);
   const git = isGit(project);
-  const showPrs = showPullRequests && git;
-  const { data: prs = [] } = useOpenPullRequests(project.id, onlyRequestedReviews, showPrs);
-  const openPrs = showPrs ? prs : [];
+  const openPrs = useShownPullRequests(project);
   const prBranches = new Set(openPrs.map((pr) => pr.branch));
   const { data: allJobs = [] } = useJobs();
   const jobs = useMemo(() => allJobs.filter((j) => j.projectId === project.id), [allJobs, project.id]);
@@ -282,20 +242,7 @@ function ProjectNode({
             </>
           )}
           <JobsSection project={project} jobs={jobs} worktrees={worktrees} jobOf={jobOf} />
-          <PullRequestSection
-            id="mine"
-            title="My pull requests"
-            project={project}
-            worktrees={worktrees}
-            prs={openPrs.filter((pr) => pr.authored)}
-          />
-          <PullRequestSection
-            id="reviewing"
-            title="Reviewing"
-            project={project}
-            worktrees={worktrees}
-            prs={openPrs.filter((pr) => !pr.authored)}
-          />
+          <PullRequestSections project={project} worktrees={worktrees} prs={openPrs} />
         </div>
       )}
     </div>

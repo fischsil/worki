@@ -1,8 +1,8 @@
-import clsx from "clsx";
 import { Monitor, Moon, Square, Squircle, Sun } from "lucide-react";
-import type { ReactNode } from "react";
 
+import { useNarrow } from "../lib/narrow";
 import { FONT_SIZES, type Theme, useUi } from "../lib/store";
+import { type Choice, Segmented } from "./Segmented";
 import { Group, Select, SettingsSection } from "./ui";
 
 const themes: Choice<Theme>[] = [
@@ -18,6 +18,7 @@ const corners: Choice<boolean>[] = [
 
 export function AppearanceSettings() {
   const ui = useUi();
+  const narrow = useNarrow();
   return (
     <SettingsSection title="Appearance">
       <div className="flex flex-col gap-6">
@@ -30,8 +31,8 @@ export function AppearanceSettings() {
         </Group>
 
         <Group title="Font sizes">
-          <div className="grid w-72 grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2">
-            <FontSizeField label="Sidebar" value={ui.sidebarFontSize} onChange={ui.setSidebarFontSize} />
+          <div className="grid w-72 max-md:w-full grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2">
+            {!narrow && <FontSizeField label="Sidebar" value={ui.sidebarFontSize} onChange={ui.setSidebarFontSize} />}
             <FontSizeField label="Terminal" value={ui.terminalFontSize} onChange={ui.setTerminalFontSize} />
             <FontSizeField label="Chat" value={ui.chatFontSize} onChange={ui.setChatFontSize} />
             <FontSizeField label="Changes panel" value={ui.panelFontSize} onChange={ui.setPanelFontSize} />
@@ -55,31 +56,5 @@ function FontSizeField({ label, value, onChange }: { label: string; value: numbe
         ))}
       </Select>
     </label>
-  );
-}
-
-interface Choice<T> {
-  value: T;
-  label: string;
-  icon: ReactNode;
-}
-
-function Segmented<T>({ choices, value, onChange }: { choices: Choice<T>[]; value: T; onChange: (value: T) => void }) {
-  return (
-    <div className="flex w-fit rounded-md border border-line p-0.5">
-      {choices.map((c) => (
-        <button
-          key={c.label}
-          onClick={() => onChange(c.value)}
-          className={clsx(
-            "flex h-7 items-center gap-1.5 rounded px-3 text-[13px]",
-            value === c.value ? "bg-selected font-medium text-fg" : "text-muted hover:text-fg",
-          )}
-        >
-          {c.icon}
-          {c.label}
-        </button>
-      ))}
-    </div>
   );
 }

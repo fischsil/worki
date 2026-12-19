@@ -90,8 +90,14 @@ export function isJobWorktree(job: JobOverview, path: string, branch: string | n
 export const runningJobCount = (jobs: JobOverview[]) =>
   jobs.filter((j) => j.runs.some((r) => r.status === "running")).length;
 
-export const needsUserCount = (jobs: JobOverview[]) =>
-  jobs.reduce((n, j) => n + j.runs.filter(runNeedsUser).length, 0);
+export const runsNeedingUser = (jobs: JobOverview[]) =>
+  jobs.flatMap((job) => job.runs.filter(runNeedsUser).map((run) => ({ job, run })));
+
+export const needsUserCount = (jobs: JobOverview[]) => runsNeedingUser(jobs).length;
+
+export const byNextRun = (a: JobOverview, b: JobOverview) => (a.nextRunAt ?? Infinity) - (b.nextRunAt ?? Infinity);
+
+export const jobProjectName = (project: Project | undefined) => project?.name ?? "Removed project";
 
 /** The dot a job shows in lists: what needs the user first, then its latest run. */
 export function jobDot(job: JobOverview): string {

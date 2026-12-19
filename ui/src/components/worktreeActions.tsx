@@ -1,9 +1,11 @@
+import clsx from "clsx";
 import { canReveal, revealItemInDir } from "../lib/native";
 import { Copy, FolderOpen, Trash2 } from "lucide-react";
 
 import type { Project, Worktree } from "../lib/api";
-import type { DialogState } from "../lib/store";
+import { type DialogState, useUi } from "../lib/store";
 import { platform } from "../lib/platform";
+import { IconButton } from "./ui";
 
 /** The worktree's secondary actions, shared by the header's and the sidebar's menus. */
 export function worktreeActions(
@@ -27,4 +29,30 @@ export function worktreeActions(
           },
         ]),
   ];
+}
+
+export function RemoveWorktreeButton({
+  projectId,
+  path,
+  name,
+  className,
+}: {
+  projectId: string;
+  path: string;
+  name: string;
+  className?: string;
+}) {
+  const openDialog = useUi((s) => s.openDialog);
+  return (
+    <IconButton
+      label={`Remove worktree ${name}`}
+      className={clsx("text-faint", className)}
+      onClick={(e) => {
+        e.stopPropagation();
+        openDialog({ kind: "removeWorktree", projectId, path });
+      }}
+    >
+      <Trash2 size={17} />
+    </IconButton>
+  );
 }

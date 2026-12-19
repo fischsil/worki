@@ -1,6 +1,6 @@
 # 0022 — Mobile layout
 
-Status: **Work in progress** (steps 1 to 3 implemented)
+Status: **Work in progress** (steps 1 to 6 implemented)
 
 ## Context
 
@@ -48,13 +48,15 @@ to change for each command and event, and the leaf views (chat, diff) are the sa
   both rules; the two change together.
 - **Chats come first.** Their permissions are structured items, so they fit a phone. A terminal
   session is view-only by default, shown at the PTY's current size with pan, plus a key bar
-  (Esc, Tab, arrows, ^C, 1–3, Enter). "Type" opens the keyboard.
+  (Esc, Tab, arrows, ^C, 1–3, Enter). "Type" opens the keyboard. So an agent that can chat always
+  opens as a chat on a phone, whatever "Open agents as" says (`useAgentView`); that setting shows only on
+  the desktop. A restarted session keeps its kind.
 - **A phone never resizes the PTY**, also while you type: it would reflow the desktop's session to
   about 40 columns. `SessionInfo.size` (`worki-pty`) reports the size the last resize set, and
   the phone draws the terminal at that size. The desktop sends a resize 150 ms after the size
   settles, so a window drag does not flood clients with `session-changed`.
 - **Autofocus only with a mouse** (`canAutoFocus`, `hover: hover` and `pointer: fine`), so a
-  touch screen does not open its keyboard by itself.
+  touch screen does not open its keyboard by itself. `Input` and `Textarea` apply it.
 - **Diffs** are unified, with wrapped lines (the shell's `diff-wrap` class) and one file open at
   a time. Commit sits at the bottom; push and PR are on the Branch tab.
 - **Resume without loss.** A phone drops the socket on each lock. The composer's draft is kept
@@ -81,23 +83,24 @@ A static sketch of the screens was made during the decision; it is not in the re
 1. Mobile shell, inbox, stack navigation, chat and changes (tasks 1–4). No backend change.
 2. Terminal: view-only without resize, key bar.
 3. PWA manifest, then Web Push with Allow and Deny (done, below).
-4. New worktree from the phone.
+4. New worktree from the phone (done, below).
 5. Commit, push and PR polish.
 
 ## Step 1 and 2 results
 
 - `ui/src/lib/narrow.ts`: `useNarrow()`, a `max-width: 767px` media query. `App` renders
   `MobileShell` instead of the sidebar and main area when it matches.
-- `ui/src/components/MobileShell.tsx`: tabs Inbox, Projects (the `Sidebar` with `fill`), Jobs
-  (`JobsView`), New (the new-worktree dialog) and Settings (`SettingsWindow` full screen: a list of
-  pages, then one page with Back). The tab bar takes no touch gestures (`touch-action: none`), the page
+- `ui/src/components/MobileShell.tsx`: tabs Inbox, Projects (`MobileProjects`, step 5), Jobs
+  (`MobileJobs`, step 6), New (`MobileNewDialog`, step 4) and Settings (`MobileSettings`, step 6). The tab bar takes no touch gestures (`touch-action: none`), the page
   doesn't bounce, and `maximum-scale=1` stops iOS from zooming in on a focused field. Images, diagrams and HTML
   visuals zoom instead in their full view (`ZoomViewer`: pinch, drag, wheel, buttons). Every layer on top (a tab
   other than Inbox, the open worktree, a dialog, a Settings page, a zoom view) pushes a history
   entry (`useBackCloses` in `ui/src/lib/back.ts`), so the phone's Back button and back gesture close
   the top layer instead of leaving worki. A pull down from the top of the screen reloads the page (`PullToReload`), as
-  the browser does where the page doesn't bounce; a scrolled list, a field and `touch-none` areas don't start it. State: `mobileTab` and `mobileWorktreeOpen` in the UI store,
-  not persisted; `select()` opens the worktree.
+  the browser does where the page doesn't bounce; a scrolled list, a field and `touch-none` areas don't start it. State: `mobileTab`, `focusedJob`,
+  `mobileWorktreeOpen` and `mobilePane` in the UI store, persisted, so a reload or a killed app comes back to the same page;
+  an open dialog, Settings page or diff is not kept. `select()` opens the worktree on its sessions. `back.ts`
+  counts on from the history entries that a reload keeps.
 - Inbox: *Needs you* (waiting sessions and a link to job runs that need the user), *Running*,
   *To review* (idle sessions, one per worktree, with the uncommitted diff stat). A chat's plain
   permission gets Allow and Deny on its card, with the full command. `stateSince` changes when
@@ -131,7 +134,7 @@ A static sketch of the screens was made during the decision; it is not in the re
   needs its socket, so it isn't an offline app. `main.tsx` registers the worker only in a browser, not
   in the window.
 - Installing: browsers that fire `beforeinstallprompt` (Chrome, Edge, Android) get an Install
-  button in an Install card at the top of the phone Inbox and in Settings › General › App
+  button in an Install card at the top of the phone Inbox and in Settings (step 6; General on the desktop)
   (`ui/src/lib/install.ts`); elsewhere both say how (Safari: Share › Add to Home Screen; others: the browser menu).
 - Installing needs a secure context: `localhost` or HTTPS, for example `tailscale serve`. Plain
   HTTP over a Tailscale address works as a page but doesn't install.
@@ -156,7 +159,7 @@ A static sketch of the screens was made during the decision; it is not in the re
   (`useSyncPush`).
 - Commands: `push_key`, `subscribe_push`, `unsubscribe_push`. Sending uses `web-push-native`
   (RFC 8291 encryption, RFC 8292 VAPID) and `reqwest` with rustls and ring, with `Urgency: high`.
-- Turning it on: Settings › General › Notifications, per device (`ui/src/lib/push.ts`). It shows
+- Turning it on: Settings › Notifications (General on the desktop), per device (`ui/src/lib/push.ts`). It shows
   only where the page can subscribe: a browser, a secure context, and on iOS the installed app;
   elsewhere it says what is missing.
 - `sw.js` shows each push, one per session (`tag`, with `renotify` so a repeat still alerts), also
@@ -188,6 +191,47 @@ A static sketch of the screens was made during the decision; it is not in the re
   sends no close. Checked on Android Chrome: the notification closes when the user answers at
   the desk.
 - Not done: *done* notifications. A phone also buzzes while the user answers at the desk.
+
+## Step 4 results (New and Remove)
+
+- New opens `MobileNewDialog`: the project first, then a new worktree or a tab in the main checkout.
+  The worktree form is the desktop's `NewWorktreeDialog`, which on a phone never shows the isolation,
+  so the project's default applies; a toast says that the worktree is being created. A folder project offers only the tab.
+- A tab takes an agent (the default one is picked) or a shell. The dialog doesn't start it: it leaves
+  `pendingStart` in the UI store and opens the checkout, and `SessionArea` starts the session, so its
+  progress and an agent's sign-in show there.
+- Each inbox card of a worktree has a Remove button, which opens `RemoveWorktreeDialog`. A button
+  rather than a swipe: it can be seen, and the horizontal swipe belongs to the phone's back gesture.
+  The dialog also warns about agents at work. Main checkouts and folders have no button. A worktree
+  without sessions has no card; remove it on the Projects tab.
+- Checked in the demo at 375 × 812. Not checked: a real phone with its keyboard open.
+
+## Step 5 results (Projects)
+
+- `MobileProjects` replaces the desktop's `Sidebar` on the Projects tab: its 28 px rows, hover
+  tooltips, right-click menu and drag to reorder don't work with a finger. One card per project, which
+  folds; a folded one shows its number of worktrees and its most urgent state.
+- A worktree's row has two lines: its branch, then in words what the sidebar shows as icons with
+  tooltips (state, failed checks, uncommitted files, comments, pull request), and a Remove button.
+- It leaves out *Needs you* (Inbox) and the jobs (Jobs tab); a job's worktrees are ordinary rows.
+  "+" on a card opens New with that project. The order of projects is changed on the desktop.
+- Both rows take their data from `useWorktreeSummary`.
+
+## Step 6 results (Jobs and Settings)
+
+- `MobileJobs` replaces the desktop's `JobsView` table on a phone: *Needs you*, *Scheduled* and *Paused*
+  as cards. The sections replace the status filter; search shows from nine jobs on and also matches the
+  project. A tap opens the job on its own screen (prompt, schedule, Run now, its runs), where a run opens
+  its session; Back returns to the job. Both layouts share `jobParts.tsx`.
+- `JobDialog` fills the phone's screen (`Dialog fullOnPhone`) and stacks labelled fields, the prompt
+  first, instead of the desktop's sentence with chips. Model, effort and permission mode use the system's
+  picker, with "Other…" for free text.
+- Settings is a tab: what concerns this phone (notifications, install) first, then the pages. A page
+  opens on top with Back, also from a link elsewhere in the app. "Open in" isn't listed, as it needs a
+  desktop's editor. Project settings keep their own list of pages.
+- Touch sizes sit in the shared controls in `ui.tsx`: `Input` and `Select`, `Switch`, `Checkbox`, `InfoTip` and
+  `Button small` for rows. Layout follows the width (`max-md:`), hit size the pointer (`pointer-coarse:`).
+- Checked in the demo at 375 × 812. Not checked: a real phone with its keyboard open.
 
 ## Consequences
 

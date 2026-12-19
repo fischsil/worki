@@ -95,7 +95,7 @@ export function AccountList({ agent }: { agent: AccountAgent }) {
       icon={<UserRound size={13} className="text-muted" />}
       action={
         <Button
-          className="h-6 px-2 text-[12px]"
+          small
           onClick={() => act(async () => setSigningIn({ account: await api.addAccount(agent), isNew: true }))}
         >
           <Plus size={12} />
@@ -105,12 +105,12 @@ export function AccountList({ agent }: { agent: AccountAgent }) {
     >
       {accounts.length > 0 ? (
         accounts.map((a) => (
-          <div key={a.id} className="flex items-center gap-3 px-3 py-2">
+          <div key={a.id} className="flex items-center gap-3 px-3 py-2 max-md:flex-wrap max-md:justify-end">
             <UserRound
               size={14}
               className={clsx("shrink-0", a.signedInAs ? "text-removed" : a.email ? "text-added" : "text-faint")}
             />
-            <div className="min-w-0 flex-1">
+            <div className="min-w-0 flex-1 max-md:basis-[85%]">
               <div className="truncate text-[13px]">{accountName(all, a)}</div>
               <AccountDetails account={a} sharing={settings ? loginSharers(settings, projects, a.id).length : 0} />
             </div>

@@ -25,7 +25,7 @@ import { kbd } from "../lib/platform";
 import { api, canChat, defaultOpener, errorMessage, isGit, worktreeLabel } from "../lib/api";
 import { runCommand } from "../lib/commands";
 import { keys, useAddProject, useAgentSettings, useFetchProject, useOpenerSettings, useProjects } from "../lib/queries";
-import { useUi } from "../lib/store";
+import { useAgentView, useUi } from "../lib/store";
 import { toast } from "../lib/toast";
 import { AgentIcon } from "./AgentIcon";
 import { SETTINGS_PAGES } from "./SettingsView";
@@ -54,7 +54,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const toggleTerminal = useUi((s) => s.toggleTerminal);
   const theme = useUi((s) => s.theme);
   const setTheme = useUi((s) => s.setTheme);
-  const agentView = useUi((s) => s.agentView);
+  const agentView = useAgentView();
   const selectedProjectId = useUi((s) => s.selectedProjectId);
   const selectedWorktree = useUi((s) => s.selectedWorktreePath);
   const { mutate: addRepository } = useAddProject();

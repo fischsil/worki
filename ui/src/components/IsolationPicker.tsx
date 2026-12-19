@@ -5,10 +5,12 @@ import {
   DEFAULT_CONTAINER_IMAGE,
   hasImage,
   type Isolation,
+  isolationLabel,
+  type Project,
   type ProjectIsolation,
 } from "../lib/api";
 import { platform } from "../lib/platform";
-import { useEnvironmentTemplates } from "../lib/queries";
+import { useEnvironmentTemplates, useProjectDefaultIsolation } from "../lib/queries";
 import { Field, Input, Select } from "./ui";
 
 type Kind = ProjectIsolation["kind"];
@@ -212,5 +214,30 @@ function TemplateSelect({
         />
       )}
     </span>
+  );
+}
+
+/** The picker for a worktree, which starts from its project's default. */
+export function IsolationField({
+  project,
+  label = "Isolation",
+  value,
+  onChange,
+}: {
+  project: Project;
+  label?: string;
+  value: ProjectIsolation;
+  onChange: (v: ProjectIsolation) => void;
+}) {
+  const projectDefault = useProjectDefaultIsolation(project);
+  return (
+    <IsolationPicker
+      label={label}
+      value={value}
+      onChange={onChange}
+      allowInherit
+      inheritName="Project default"
+      inheritLabel={projectDefault ? isolationLabel(projectDefault) : undefined}
+    />
   );
 }

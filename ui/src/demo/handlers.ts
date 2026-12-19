@@ -39,6 +39,16 @@ export function handleFixture(cmd: string, args: Record<string, any>): unknown {
     }
     case "list_worktrees":
       return worktrees[args.projectId] ?? [];
+    case "create_worktree": {
+      const { name, base } = args.req;
+      const worktree = { ...worktrees[args.projectId][0], path: `/Users/dev/worki/worktrees/${args.projectId}/${name.replace(/[^a-z0-9._]+/gi, "-")}`, branch: name, base, isMain: false };
+      worktrees[args.projectId] = [...worktrees[args.projectId], worktree];
+      return new Promise((resolve) => setTimeout(() => resolve({ worktree, setupError: null }), 800));
+    }
+    case "remove_worktree":
+      worktrees[args.projectId] = worktrees[args.projectId].filter((w) => w.path !== args.req.path);
+      for (let i = sessions.length - 1; i >= 0; i--) if (sessions[i].worktreePath === args.req.path) sessions.splice(i, 1);
+      return null;
     case "worktree_status":
       return status[args.path] ?? clean;
     case "list_sessions":

@@ -1,15 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Check, ChevronRight, Clock } from "lucide-react";
-import { type KeyboardEvent, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { ChevronRight, Clock } from "lucide-react";
+import { type ChangeEvent, type ComponentProps, useState } from "react";
 
 import {
   api,
   canChat,
   errorMessage,
   isGit,
-  isolationLabel,
   type JobPlace,
   type JobSchedule,
   type JobSpec,
@@ -22,16 +20,17 @@ import {
   useAgentSettings,
   useBranches,
   useJobs,
-  useProjectDefaultIsolation,
   useProjects,
-  useWorktrees,
 } from "../lib/queries";
+import { useNarrow } from "../lib/narrow";
 import { useUi } from "../lib/store";
 import { toast } from "../lib/toast";
 import { BranchPicker } from "./BranchPicker";
-import { useEffectiveIsolation, WorktreeEnvironmentDialog } from "./WorktreeIsolation";
-import { IsolationPicker } from "./IsolationPicker";
-import { Button, Checkbox, ErrorText, Field, fieldClass, Input, Textarea, WarnText } from "./ui";
+import { ChipInput, chip } from "./ChipInput";
+import { IsolationField } from "./IsolationPicker";
+import { WorkspaceIsolation } from "./WorkspaceIsolation";
+import { WorktreeEnvironmentDialog } from "./WorktreeIsolation";
+import { Button, Checkbox, ErrorText, Field, fieldClass, Input, Select, Textarea, WarnText } from "./ui";
 import { Dialog } from "./Dialog";
 
 type When = "interval" | "daily" | "weekdays" | "weekly";
@@ -47,8 +46,9 @@ function scheduleOf(when: When, minutes: number, day: number, at: string): JobSc
   return { kind: "days", days: when === "daily" ? EVERY_DAY : when === "weekdays" ? WEEKDAYS : [day], at };
 }
 
-const chip =
-  "h-7 cursor-pointer appearance-none rounded-full border-0 bg-accent/12 px-2.5 text-[13px] font-medium text-accent focus:outline-none focus:ring-1 focus:ring-accent";
+function Pick(props: ComponentProps<"select">) {
+  return useNarrow() ? <Select {...props} className="h-8 w-full" /> : <select {...props} className={chip} />;
+}
 
 export function JobDialog({
   jobId,
@@ -60,6 +60,7 @@ export function JobDialog({
   onClose: () => void;
 }) {
   const qc = useQueryClient();
+  const narrow = useNarrow();
   const { data: projects = [] } = useProjects();
   const { data: jobs = [] } = useJobs();
   const { data: agents } = useAgentSettings();
@@ -147,95 +148,147 @@ export function JobDialog({
     );
   }
 
+  const whenPicker = (
+    <Pick value={when} onChange={(e) => setWhen(e.target.value as When)} aria-label="How often">
+      <option value="interval">Every</option>
+      <option value="daily">Every day</option>
+      <option value="weekdays">Every weekday</option>
+      <option value="weekly">Every week on</option>
+    </Pick>
+  );
+  const minutesPicker = (
+    <Pick value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} aria-label="Interval">
+      {[...new Set([...INTERVALS, minutes])]
+        .sort((a, b) => a - b)
+        .map((m) => (
+          <option key={m} value={m}>
+            {intervalName(m)}
+          </option>
+        ))}
+    </Pick>
+  );
+  const dayPicker = (
+    <Pick value={day} onChange={(e) => setDay(Number(e.target.value))} aria-label="Day">
+      {DAY_NAMES.map((d, i) => (
+        <option key={d} value={i}>
+          {d}
+        </option>
+      ))}
+    </Pick>
+  );
+  const TimeInput = narrow ? Input : "input";
+  const timePicker = (
+    <TimeInput
+      type="time"
+      className={narrow ? undefined : clsx(chip, "w-28")}
+      value={at}
+      onChange={(e: ChangeEvent<HTMLInputElement>) => setAt(e.target.value)}
+      aria-label="Time"
+    />
+  );
+  const agentPicker = (
+    <Pick value={profileId} onChange={(e) => setProfileId(e.target.value)} aria-label="Agent">
+      {profiles.map((p) => (
+        <option key={p.id} value={p.id} disabled={!canChat(p)}>
+          {p.name}
+          {canChat(p) ? "" : " (can't chat)"}
+        </option>
+      ))}
+    </Pick>
+  );
+  const modelPicker = <ChipInput value={model} onChange={setModel} placeholder="default model" label="Model" options={models} />;
+  const effortPicker = <ChipInput value={effort} onChange={setEffort} placeholder="default effort" label="Effort" options={effortLevels.map((value) => ({ value }))} />;
+  const projectPicker = (
+    <Pick value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project">
+      {projects.map((p) => (
+        <option key={p.id} value={p.id}>
+          {p.name}
+        </option>
+      ))}
+    </Pick>
+  );
+  const placePicker = (
+    <Pick value={place} onChange={(e) => setPlace(e.target.value as JobPlace["kind"])} aria-label="Where">
+      <option value="fresh">a fresh worktree</option>
+      <option value="same">the same worktree</option>
+      <option value="main">the main checkout</option>
+    </Pick>
+  );
+  const promptField = (
+    <Textarea
+      className="font-sans text-[13px] pointer-coarse:text-[16px]"
+      rows={narrow ? 5 : 3}
+      maxRows={10}
+      value={prompt}
+      onChange={(e) => setPrompt(e.target.value)}
+      placeholder="Update outdated dependencies, run the checks and open a PR if they pass."
+    />
+  );
+
   return (
     <Dialog
+      fullOnPhone
       title={existing ? "Edit job" : "Schedule a job"}
       onClose={onClose}
       width={540}
       footer={
         <>
-          <Button onClick={onClose}>Cancel</Button>
-          <Button disabled={save.isPending || !project} onClick={() => save.mutate(true)}>
+          {!narrow && <Button onClick={onClose}>Cancel</Button>}
+          <Button className="max-md:flex-1" disabled={save.isPending || !project} onClick={() => save.mutate(true)}>
             {existing ? "Save and run now" : "Run once now"}
           </Button>
-          <Button variant="primary" disabled={save.isPending || !project} onClick={() => save.mutate(false)}>
+          <Button variant="primary" className="max-md:flex-1" disabled={save.isPending || !project} onClick={() => save.mutate(false)}>
             {existing ? "Save" : "Schedule"}
           </Button>
         </>
       }
     >
-      <div className="text-[15px] leading-[2.2]">
-        <select className={chip} value={when} onChange={(e) => setWhen(e.target.value as When)} aria-label="How often">
-          <option value="interval">Every</option>
-          <option value="daily">Every day</option>
-          <option value="weekdays">Every weekday</option>
-          <option value="weekly">Every week on</option>
-        </select>{" "}
-        {when === "interval" && (
-          <select className={chip} value={minutes} onChange={(e) => setMinutes(Number(e.target.value))} aria-label="Interval">
-            {[...new Set([...INTERVALS, minutes])]
-              .sort((a, b) => a - b)
-              .map((m) => (
-                <option key={m} value={m}>
-                  {intervalName(m)}
-                </option>
-              ))}
-          </select>
-        )}
-        {when === "weekly" && (
-          <select className={chip} value={day} onChange={(e) => setDay(Number(e.target.value))} aria-label="Day">
-            {DAY_NAMES.map((d, i) => (
-              <option key={d} value={i}>
-                {d}
-              </option>
-            ))}
-          </select>
-        )}
-        {when !== "interval" && (
-          <>
-            {" at "}
-            <input type="time" className={clsx(chip, "w-28")} value={at} onChange={(e) => setAt(e.target.value)} aria-label="Time" />
-          </>
-        )}
-        {", "}
-        <select className={chip} value={profileId} onChange={(e) => setProfileId(e.target.value)} aria-label="Agent">
-          {profiles.map((p) => (
-            <option key={p.id} value={p.id} disabled={!canChat(p)}>
-              {p.name}
-              {canChat(p) ? "" : " (can't chat)"}
-            </option>
-          ))}
-        </select>{" "}
-        <ChipInput value={model} onChange={setModel} placeholder="default model" label="Model" options={models} />{" "}
-        <ChipInput value={effort} onChange={setEffort} placeholder="default effort" label="Effort" options={effortLevels} />
-        {" works in "}
-        <select className={chip} value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project">
-          {projects.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-            </option>
-          ))}
-        </select>
-        {git && (
-          <>
-            {", in "}
-            <select className={chip} value={place} onChange={(e) => setPlace(e.target.value as JobPlace["kind"])} aria-label="Where">
-              <option value="fresh">a fresh worktree</option>
-              <option value="same">the same worktree</option>
-              <option value="main">the main checkout</option>
-            </select>
-          </>
-        )}
-        {", on:"}
-      </div>
-      <Textarea
-        className="font-sans text-[13px]"
-        rows={3}
-        maxRows={10}
-        value={prompt}
-        onChange={(e) => setPrompt(e.target.value)}
-        placeholder="Update outdated dependencies, run the checks and open a PR if they pass."
-      />
+      {narrow ? (
+        <>
+          <Field label="What to do">{promptField}</Field>
+          <Field label="Project">{projectPicker}</Field>
+          {git && <Field label="Works in">{placePicker}</Field>}
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Runs">{whenPicker}</Field>
+            {when === "interval" && <Field label="Interval">{minutesPicker}</Field>}
+            {when === "weekly" && <Field label="Day">{dayPicker}</Field>}
+            {when !== "interval" && <Field label="At">{timePicker}</Field>}
+          </div>
+          <Field label="Agent">{agentPicker}</Field>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Model">{modelPicker}</Field>
+            <Field label="Effort">{effortPicker}</Field>
+          </div>
+        </>
+      ) : (
+        <>
+          <div className="text-[15px] leading-[2.2]">
+            {whenPicker}{" "}
+            {when === "interval" && minutesPicker}
+            {when === "weekly" && dayPicker}
+            {when !== "interval" && (
+              <>
+                {" at "}
+                {timePicker}
+              </>
+            )}
+            {", "}
+            {agentPicker}{" "}
+            {modelPicker}{" "}
+            {effortPicker}
+            {" works in "}
+            {projectPicker}
+            {git && (
+              <>
+                {", in "}
+                {placePicker}
+              </>
+            )}
+            {", on:"}
+          </div>
+          {promptField}
+        </>
+      )}
       {git && place === "main" && (
         <WarnText>
           The agent works in your main checkout, next to your own changes. User Isolation can't run there; use a
@@ -246,14 +299,14 @@ export function JobDialog({
         <Clock size={12} />
         {next ? `Next run: ${whenLabel(next)}` : "Pick a time"} · Runs only while worki is open
       </p>
-      <button className="flex items-center gap-1 self-start text-xs text-muted hover:text-fg" onClick={() => setMore((m) => !m)}>
+      <button className="flex items-center gap-1 self-start text-xs text-muted hover:text-fg pointer-coarse:min-h-11 pointer-coarse:text-[14px]" onClick={() => setMore((m) => !m)}>
         <ChevronRight size={12} className={clsx("transition-transform", more && "rotate-90")} />
         More options
         {!more && <span className="text-faint">· {catchUp ? "catches up once" : "skips missed runs"}</span>}
       </button>
       {more && (
         <div className="flex flex-col gap-3 rounded-lg border border-line p-3">
-          <Field label="Name" note="Shown in the jobs table. Empty uses the prompt's first line.">
+          <Field label="Name" note="Shown in the list of jobs. Empty uses the prompt's first line.">
             <Input value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
           {git && chosen && place === "fresh" && <BaseField project={chosen} base={base} onChange={setBase} />}
@@ -263,7 +316,7 @@ export function JobDialog({
               onChange={setPermissionMode}
               placeholder="default"
               label="Permission mode"
-              options={options?.permissionModes ?? []}
+              options={(options?.permissionModes ?? []).map((value) => ({ value }))}
               className={clsx(fieldClass, "h-8 w-full")}
             />
           </Field>
@@ -293,154 +346,5 @@ function BaseField({ project, base, onChange }: { project: Project; base: string
         onChange={(b) => onChange(b === project.defaultBase ? "" : b)}
       />
     </Field>
-  );
-}
-
-type Suggestion = { value: string; label?: string };
-
-/** Free text with suggestions: models and effort levels are known only from an agent's last chat. */
-function ChipInput({
-  value,
-  onChange,
-  placeholder,
-  label,
-  options,
-  className,
-}: {
-  value: string;
-  onChange: (v: string) => void;
-  placeholder: string;
-  label: string;
-  options: (string | Suggestion)[];
-  className?: string;
-}) {
-  const input = useRef<HTMLInputElement>(null);
-  const [at, setAt] = useState<DOMRect | null>(null);
-  const [cursor, setCursor] = useState(0);
-  const query = value.trim().toLowerCase();
-  const all = options.map((o) => (typeof o === "string" ? { value: o } : o));
-  const picked = all.some((o) => o.value === value);
-  const shown = picked || !query ? all : all.filter((o) => `${o.value} ${o.label ?? ""}`.toLowerCase().includes(query));
-  const chars = Math.min(Math.max((value || placeholder).length, 6), 40);
-
-  const pick = (v: string) => {
-    onChange(v);
-    setAt(null);
-  };
-  const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (!at || shown.length === 0) return;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      setCursor((c) => (c + (e.key === "ArrowDown" ? 1 : shown.length - 1)) % shown.length);
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      pick(shown[Math.min(cursor, shown.length - 1)].value);
-    } else if (e.key === "Escape") {
-      e.stopPropagation();
-      setAt(null);
-    }
-  };
-
-  return (
-    <>
-      <input
-        ref={input}
-        value={value}
-        onChange={(e) => {
-          onChange(e.target.value);
-          setCursor(0);
-        }}
-        onFocus={() => setAt(input.current?.getBoundingClientRect() ?? null)}
-        onBlur={() => setAt(null)}
-        onKeyDown={onKeyDown}
-        placeholder={placeholder}
-        aria-label={label}
-        spellCheck={false}
-        className={className ?? clsx(chip, "placeholder:text-accent/60")}
-        style={className ? undefined : { width: `calc(${chars}ch + 2.5rem)` }}
-      />
-      {at &&
-        shown.length > 0 &&
-        createPortal(
-          <div
-            role="listbox"
-            aria-label={label}
-            className="fixed z-[60] max-h-64 overflow-y-auto rounded-lg border border-line bg-elevated p-1 text-[13px] shadow-xl"
-            style={{ left: at.left, top: at.bottom + 4, minWidth: Math.max(at.width, 260) }}
-          >
-            {shown.map((o, i) => (
-              <button
-                key={o.value}
-                role="option"
-                aria-selected={o.value === value}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => pick(o.value)}
-                onMouseEnter={() => setCursor(i)}
-                className={clsx(
-                  "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left",
-                  i === cursor && "bg-selected",
-                )}
-              >
-                <Check size={13} className={clsx("shrink-0 text-accent", o.value !== value && "invisible")} />
-                <span className="truncate">{o.label ?? o.value}</span>
-                {o.label && o.label !== o.value && <span className="ml-auto pl-3 font-mono text-[11px] text-faint">{o.value}</span>}
-              </button>
-            ))}
-          </div>,
-          document.body,
-        )}
-    </>
-  );
-}
-
-function IsolationField({
-  project,
-  value,
-  onChange,
-}: {
-  project: Project;
-  value: ProjectIsolation;
-  onChange: (v: ProjectIsolation) => void;
-}) {
-  const projectDefault = useProjectDefaultIsolation(project);
-  return (
-    <IsolationPicker
-      label="Isolation"
-      value={value}
-      onChange={onChange}
-      allowInherit
-      inheritName="Project default"
-      inheritLabel={projectDefault ? isolationLabel(projectDefault) : undefined}
-    />
-  );
-}
-
-/** A workspace that already exists keeps its own isolation; a job only shows it. */
-function WorkspaceIsolation({
-  project,
-  path,
-  onChange,
-}: {
-  project: Project;
-  /** The job's kept worktree; the main checkout or folder when not given. */
-  path?: string;
-  onChange: (path: string) => void;
-}) {
-  const { data: worktrees } = useWorktrees(project.id);
-  const checkout = worktrees?.find((w) => (path ? w.path === path : w.isMain));
-  const current = useEffectiveIsolation(project, checkout);
-  if (!checkout) return null;
-  const where = path ? "the job's worktree" : isGit(project) ? "the main checkout" : "the folder";
-  return (
-    <div className="flex flex-col gap-1.5">
-      <span className="text-[13px] font-medium text-muted">Isolation</span>
-      <div className="flex items-center gap-2 text-[13px]">
-        <span className="min-w-0 flex-1 truncate">{current ? isolationLabel(current) : "…"}</span>
-        <Button onClick={() => onChange(checkout.path)}>Change…</Button>
-      </div>
-      <span className="text-xs text-faint">
-        Runs use {where}'s isolation. Changing it applies to every session there.
-      </span>
-    </div>
   );
 }

@@ -1,19 +1,15 @@
-import { ask as confirm } from "../lib/native";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { BellRing, ChevronRight, Clock, MoreHorizontal, Pause, Pencil, Play, Plus, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 
-import { api, errorMessage, type JobOverview, type JobRun, type Project, runNeedsUser } from "../lib/api";
-import { placeLabel, scheduleLabel, STATUS_CLASS, STATUS_LABEL, useDismissRun, useOpenRun, whenLabel } from "../lib/jobs";
-import { plural } from "../lib/text";
-import { elapsed, useNow } from "../lib/time";
-import { keys, useAgentSettings, useJobs, useProjects } from "../lib/queries";
-import { useNarrow } from "../lib/narrow";
+import { type JobOverview, type JobRun, type Project, runNeedsUser } from "../lib/api";
+import { byNextRun, jobProjectName, placeLabel, runsNeedingUser, scheduleLabel, useDismissRun, useOpenRun, whenLabel } from "../lib/jobs";
+import { useAgentName, useJobs, useProjects } from "../lib/queries";
 import { useUi } from "../lib/store";
-import { toast } from "../lib/toast";
-import { Button, IconButton, Input, ProjectLabel, Select, Switch } from "./ui";
+import { plural } from "../lib/text";
+import { JobSwitch, lastRunOf, RunDuration, StatusPill, useJobActions, useRuns } from "./jobParts";
 import { Menu } from "./Menu";
+import { Button, IconButton, Input, Select } from "./ui";
 
 type StatusFilter = "all" | "needsYou" | "active" | "paused";
 
@@ -26,9 +22,8 @@ export function JobsView() {
   const [query, setQuery] = useState("");
   const [project, setProject] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
-  const narrow = useNarrow();
 
-  const needsYou = jobs.flatMap((job) => job.runs.filter(runNeedsUser).map((run) => ({ job, run })));
+  const needsYou = runsNeedingUser(jobs);
   const shown = jobs
     .filter((j) => !project || j.projectId === project)
     .filter((j) => !query || `${j.name} ${j.prompt}`.toLowerCase().includes(query.toLowerCase()))
@@ -39,17 +34,14 @@ export function JobsView() {
         (status === "active" && j.enabled) ||
         (status === "paused" && !j.enabled),
     )
-    .sort((a, b) => (a.nextRunAt ?? Infinity) - (b.nextRunAt ?? Infinity));
+    .sort(byNextRun);
   const projectCount = new Set(jobs.map((j) => j.projectId)).size;
 
   return (
-    <div className={clsx("flex h-full flex-col", !narrow && "main-view")}>
+    <div className="main-view flex h-full flex-col">
       <header
         data-tauri-drag-region
-        className={clsx(
-          "flex shrink-0 items-center gap-3 border-b border-line bg-bar",
-          narrow ? "px-3 pt-safe pb-2" : "main-view-header h-13 px-5",
-        )}
+        className="main-view-header flex h-13 shrink-0 items-center gap-3 border-b border-line bg-bar px-5"
       >
         <Clock size={15} className="text-muted" />
         <h1 className="text-[14px] font-semibold">Jobs</h1>
@@ -60,12 +52,10 @@ export function JobsView() {
           <Plus size={13} /> New job
         </Button>
       </header>
-      <div
-        className={clsx("pane flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto text-[13px]", narrow ? "px-3 py-3" : "px-5 py-4")}
-      >
+      <div className="pane flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4 text-[13px]">
         {needsYou.length > 0 && <NeedsYou items={needsYou} />}
         <div className="flex flex-wrap items-center gap-2">
-          <div className={clsx("relative", narrow ? "w-full" : "w-56")}>
+          <div className="relative w-56">
             <Search size={13} className="absolute top-2 left-2 text-faint" />
             <Input className="pl-7" placeholder="Search jobs" value={query} onChange={(e) => setQuery(e.target.value)} />
           </div>
@@ -93,19 +83,17 @@ export function JobsView() {
           <Empty onCreate={() => openDialog({ kind: "job", jobId: null, projectId: null })} />
         ) : (
           <div role="table" className="flex flex-col divide-y divide-line rounded-lg border border-line">
-            {!narrow && (
-              <div role="row" className={clsx(ROW, "rounded-t-lg bg-panel/60 text-[11px] font-medium text-faint")}>
-                <span />
-                <span>Job</span>
-                <span>Project</span>
-                <span>Agent</span>
-                <span>Schedule</span>
-                <span>Next run</span>
-                <span>Last run</span>
-                <span>On</span>
-                <span />
-              </div>
-            )}
+            <div role="row" className={clsx(ROW, "rounded-t-lg bg-panel/60 text-[11px] font-medium text-faint")}>
+              <span />
+              <span>Job</span>
+              <span>Project</span>
+              <span>Agent</span>
+              <span>Schedule</span>
+              <span>Next run</span>
+              <span>Last run</span>
+              <span>On</span>
+              <span />
+            </div>
             {shown.map((job) => (
               <JobRow
                 key={job.id}
@@ -113,7 +101,6 @@ export function JobsView() {
                 project={projects.find((p) => p.id === job.projectId)}
                 open={open === job.id}
                 onToggle={() => setOpen(open === job.id ? null : job.id)}
-                narrow={narrow}
               />
             ))}
             {shown.length === 0 && <p className="py-6 text-center text-xs text-muted">No job matches these filters.</p>}
@@ -133,127 +120,66 @@ function JobRow({
   project,
   open,
   onToggle,
-  narrow,
 }: {
   job: JobOverview;
   project: Project | undefined;
   open: boolean;
   onToggle: () => void;
-  narrow: boolean;
 }) {
-  const qc = useQueryClient();
   const openDialog = useUi((s) => s.openDialog);
-  const { data: agents } = useAgentSettings();
-  const agent = agents?.profiles.find((p) => p.id === job.profileId)?.name ?? job.profileId;
-  const last = job.runs.find((r) => r.status !== "skipped") ?? job.runs[0];
-  const refresh = () => qc.invalidateQueries({ queryKey: keys.jobs });
-  const onError = (e: unknown) => toast(errorMessage(e));
-  const toggle = useMutation({ mutationFn: () => api.setJobEnabled(job.id, !job.enabled), onSuccess: refresh, onError });
-  const run = useMutation({
-    mutationFn: () => api.runJobNow(job.id),
-    onSuccess: () => {
-      refresh();
-      toast(`${job.name} started.`, "info");
-    },
-    onError,
-  });
-  const remove = useMutation({ mutationFn: () => api.deleteJob(job.id), onSuccess: refresh, onError });
-  async function confirmDelete() {
-    const ok = await confirm(
-      `Delete "${job.name}"?\n\nIts runs and the agents' conversations from them are deleted for good. Running runs stop. Worktrees the job made stay.`,
-      { title: "Delete job", kind: "warning", okLabel: "Delete" },
-    );
-    if (ok) remove.mutate();
-  }
-
-  const name = <span className={clsx("truncate", job.enabled ? "font-medium" : "text-muted")}>{job.name}</span>;
-  const projectName = project?.name ?? "Removed project";
-  const nextAt = job.enabled && job.nextRunAt ? whenLabel(job.nextRunAt) : null;
-  const lastRun = last ? <StatusPill run={last} /> : <span className="text-faint">never</span>;
-  const lastDuration = last && <RunDuration run={last} className="text-[11px]" />;
-  const controls = (
-    <>
-      <span onClick={(e) => e.stopPropagation()}>
-        <Switch checked={job.enabled} onChange={() => toggle.mutate()} label={job.enabled ? "Pause job" : "Turn job on"} />
-      </span>
-      <span onClick={(e) => e.stopPropagation()}>
-        <Menu
-          trigger={(t) => (
-            <IconButton label="Job actions" onClick={t}>
-              <MoreHorizontal size={14} />
-            </IconButton>
-          )}
-          items={[
-            { label: "Run now", icon: <Play size={13} />, onSelect: () => run.mutate() },
-            {
-              label: "Edit job…",
-              icon: <Pencil size={13} />,
-              onSelect: () => openDialog({ kind: "job", jobId: job.id, projectId: job.projectId }),
-            },
-            {
-              label: job.enabled ? "Pause" : "Turn on",
-              icon: job.enabled ? <Pause size={13} /> : <Play size={13} />,
-              onSelect: () => toggle.mutate(),
-            },
-            { label: "Delete job", icon: <Trash2 size={13} />, danger: true, onSelect: () => void confirmDelete() },
-          ]}
-        />
-      </span>
-    </>
-  );
-
-  const card = (
-    <>
-      <div className="flex min-w-0 items-center gap-2">
-        <ProjectLabel name={projectName} />
-        {controls}
-      </div>
-      <span className="flex min-w-0 text-[15px]">{name}</span>
-      <span className="truncate text-[12px] text-muted">
-        {scheduleLabel(job.schedule)} · {!job.enabled ? "paused" : nextAt ? `next ${nextAt}` : "no next run"} · {agent}
-      </span>
-      <span className="flex items-center gap-2">
-        {lastRun}
-        {lastDuration}
-      </span>
-    </>
-  );
+  const agent = useAgentName(job.profileId);
+  const last = lastRunOf(job);
+  const { toggle, run, remove } = useJobActions(job);
 
   return (
     <div className={clsx("group/job last:rounded-b-lg", open && "bg-hover/40")}>
       <div
         role="row"
-        className={clsx(
-          "cursor-pointer",
-          narrow ? "flex flex-col gap-1.5 px-3 py-2.5" : [ROW, "hover:bg-hover", !open && "group-last/job:rounded-b-lg"],
-        )}
+        className={clsx(ROW, "cursor-pointer hover:bg-hover", !open && "group-last/job:rounded-b-lg")}
         onClick={onToggle}
       >
-        {narrow ? (
-          card
-        ) : (
-          <>
-            <ChevronRight size={13} className={clsx("text-faint transition-transform", open && "rotate-90")} />
-            {name}
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate">{projectName}</span>
-              <span className="truncate text-[11px] text-muted">{placeLabel(job.place, project)}</span>
-            </span>
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate">{agent}</span>
-              <span className="truncate text-[11px] text-muted">
-                {[job.model ?? "default", job.effort].filter(Boolean).join(" · ")}
-              </span>
-            </span>
-            <span className="truncate text-muted">{scheduleLabel(job.schedule)}</span>
-            <span className="truncate text-muted">{nextAt ?? "—"}</span>
-            <span className="flex min-w-0 flex-col items-start gap-0.5">
-              {lastRun}
-              {lastDuration}
-            </span>
-            {controls}
-          </>
-        )}
+        <ChevronRight size={13} className={clsx("text-faint transition-transform", open && "rotate-90")} />
+        <span className={clsx("truncate", job.enabled ? "font-medium" : "text-muted")}>{job.name}</span>
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate">{jobProjectName(project)}</span>
+          <span className="truncate text-[11px] text-muted">{placeLabel(job.place, project)}</span>
+        </span>
+        <span className="flex min-w-0 flex-col">
+          <span className="truncate">{agent}</span>
+          <span className="truncate text-[11px] text-muted">
+            {[job.model ?? "default", job.effort].filter(Boolean).join(" · ")}
+          </span>
+        </span>
+        <span className="truncate text-muted">{scheduleLabel(job.schedule)}</span>
+        <span className="truncate text-muted">{job.enabled && job.nextRunAt ? whenLabel(job.nextRunAt) : "—"}</span>
+        <span className="flex min-w-0 flex-col items-start gap-0.5">
+          {last ? <StatusPill run={last} /> : <span className="text-faint">never</span>}
+          {last && <RunDuration run={last} className="text-[11px]" />}
+        </span>
+        <JobSwitch job={job} />
+        <span onClick={(e) => e.stopPropagation()}>
+          <Menu
+            trigger={(t) => (
+              <IconButton label="Job actions" onClick={t}>
+                <MoreHorizontal size={14} />
+              </IconButton>
+            )}
+            items={[
+              { label: "Run now", icon: <Play size={13} />, onSelect: () => run.mutate() },
+              {
+                label: "Edit job…",
+                icon: <Pencil size={13} />,
+                onSelect: () => openDialog({ kind: "job", jobId: job.id, projectId: job.projectId }),
+              },
+              {
+                label: job.enabled ? "Pause" : "Turn on",
+                icon: job.enabled ? <Pause size={13} /> : <Play size={13} />,
+                onSelect: () => toggle.mutate(),
+              },
+              { label: "Delete job", icon: <Trash2 size={13} />, danger: true, onSelect: () => void remove() },
+            ]}
+          />
+        </span>
       </div>
       {open && <Runs job={job} onRun={() => run.mutate()} />}
     </div>
@@ -262,9 +188,7 @@ function JobRow({
 
 function Runs({ job, onRun }: { job: JobOverview; onRun: () => void }) {
   const openDialog = useUi((s) => s.openDialog);
-  const [all, setAll] = useState(false);
-  const { data: allRuns } = useQuery({ queryKey: keys.jobRuns(job.id), queryFn: () => api.jobRuns(job.id), enabled: all });
-  const runs = all && allRuns ? allRuns : job.runs;
+  const { runs, all, showAll } = useRuns(job);
   return (
     <div className="mx-3 mb-3 flex flex-col gap-1 rounded-md border border-line bg-panel p-3">
       <p className="mb-1 line-clamp-2 text-xs text-muted">{job.prompt}</p>
@@ -272,7 +196,7 @@ function Runs({ job, onRun }: { job: JobOverview; onRun: () => void }) {
       {runs.map((run) => (
         <RunRow key={run.id} job={job} run={run} />
       ))}
-      {all && allRuns && <p className="text-[11px] text-faint">worki keeps the last 200 runs of the past 90 days.</p>}
+      {all && <p className="text-[11px] text-faint">worki keeps the last 200 runs of the past 90 days.</p>}
       <div className="mt-1 flex gap-2">
         <Button onClick={onRun}>
           <Play size={12} /> Run now
@@ -281,7 +205,7 @@ function Runs({ job, onRun }: { job: JobOverview; onRun: () => void }) {
           <Pencil size={12} /> Edit
         </Button>
         {!all && (
-          <Button variant="ghost" onClick={() => setAll(true)}>
+          <Button variant="ghost" onClick={showAll}>
             Earlier runs
           </Button>
         )}
@@ -294,7 +218,7 @@ function RunRow({ job, run }: { job: JobOverview; run: JobRun }) {
   const openRun = useOpenRun();
   const dismissRun = useDismissRun();
   return (
-    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1 text-xs md:grid md:grid-cols-[120px_110px_64px_minmax(0,1fr)_auto] md:py-0.5">
+    <div className="grid grid-cols-[120px_110px_64px_minmax(0,1fr)_auto] items-center gap-x-3 py-0.5 text-xs">
       <span>{whenLabel(run.startedAt)}</span>
       <span>
         <StatusPill run={run} />
@@ -305,35 +229,17 @@ function RunRow({ job, run }: { job: JobOverview; run: JobRun }) {
       </span>
       <span className="flex gap-1">
         {runNeedsUser(run) && (
-          <Button variant="ghost" className="h-6 px-2 text-xs" onClick={() => dismissRun(run.id)}>
+          <Button small variant="ghost" onClick={() => dismissRun(run.id)}>
             Dismiss
           </Button>
         )}
         {run.worktreePath && (
-          <Button variant="ghost" className="h-6 px-2 text-xs text-accent" onClick={() => openRun(job, run)}>
+          <Button small variant="ghost" className="text-accent" onClick={() => openRun(job, run)}>
             Open session
           </Button>
         )}
       </span>
     </div>
-  );
-}
-
-function RunDuration({ run, className }: { run: JobRun; className?: string }) {
-  const now = useNow(run.finishedAt === null);
-  if (run.status === "skipped") return <span />;
-  return (
-    <span className={clsx("text-muted tabular-nums", className)} title="Duration">
-      {elapsed(run.startedAt * 1000, run.finishedAt === null ? now : run.finishedAt * 1000)}
-    </span>
-  );
-}
-
-function StatusPill({ run }: { run: JobRun }) {
-  return (
-    <span className={clsx("rounded-full px-2 py-0.5 text-[11px] whitespace-nowrap", STATUS_CLASS[run.status])}>
-      {STATUS_LABEL[run.status]}
-    </span>
   );
 }
 
@@ -345,15 +251,15 @@ function NeedsYou({ items }: { items: { job: JobOverview; run: JobRun }[] }) {
         <BellRing size={11} /> Needs you
       </div>
       {items.map(({ job, run }) => (
-        <div key={run.id} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md px-1 py-1 text-xs hover:bg-hover">
-          <span className="w-full truncate font-medium md:w-40">{job.name}</span>
+        <div key={run.id} className="flex items-center gap-3 rounded-md px-1 py-1 text-xs hover:bg-hover">
+          <span className="w-40 truncate font-medium">{job.name}</span>
           <StatusPill run={run} />
           <span className="min-w-0 flex-1 truncate text-muted">
             {whenLabel(run.startedAt)}
             {run.message ? ` · ${run.message}` : ""}
           </span>
           {run.worktreePath && (
-            <Button className="h-6 px-2 text-xs" onClick={() => openRun(job, run)}>
+            <Button small onClick={() => openRun(job, run)}>
               Open
             </Button>
           )}

@@ -6,6 +6,7 @@ import { AddRemoteProjectDialog } from "./components/AddRemoteProjectDialog";
 import { CommandPalette } from "./components/CommandPalette";
 import { JobDialog } from "./components/JobDialog";
 import { JobsView } from "./components/JobsView";
+import { MobileNewDialog } from "./components/MobileNewDialog";
 import { MobileShell } from "./components/MobileShell";
 import { NewWorktreeDialog } from "./components/NewWorktreeDialog";
 import { ProjectSettingsDialog } from "./components/ProjectSettingsDialog";
@@ -158,9 +159,13 @@ export function App() {
       )}
       {rounded && !narrow && <StatusBar fullWidth />}
 
-      {dialog?.kind === "newWorktree" && dialogProject && (
-        <NewWorktreeDialog project={dialogProject} onClose={closeDialog} />
-      )}
+      {dialog?.kind === "newWorktree" &&
+        dialogProject &&
+        (narrow ? (
+          <MobileNewDialog initial={dialogProject} onClose={closeDialog} />
+        ) : (
+          <NewWorktreeDialog project={dialogProject} onClose={closeDialog} />
+        ))}
       {dialog?.kind === "settings" && <SettingsView tab={dialog.tab} />}
       {dialog?.kind === "projectSettings" && dialogProject && (
         <ProjectSettingsDialog project={dialogProject} onClose={closeDialog} />

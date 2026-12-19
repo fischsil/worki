@@ -1,10 +1,14 @@
+import clsx from "clsx";
+import { FolderGit2, ListFilter, Plus, Server } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { type AccountAgent, accountsOf, agentTitle, builtInAgents, type Project, projectAccounts } from "../lib/api";
-import { useAgentSettings, useIsolationSettings, useReorderProjects } from "../lib/queries";
+import { type useAddProject, useAgentSettings, useIsolationSettings, useReorderProjects } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { accountName } from "./Accounts";
 import { AgentIcon } from "./AgentIcon";
+import { Menu } from "./Menu";
+import { IconButton } from "./ui";
 
 /** An account and the project's agents that sign in with it. */
 type AccountUse = { name: string; agents: AccountAgent[] };
@@ -89,6 +93,41 @@ export function useAccountFilter(projects: Project[]) {
       ? "Without account"
       : null;
   return { visible, label, items, hasAccounts: true };
+}
+
+export function AccountFilterMenu({ filter, size }: { filter: ReturnType<typeof useAccountFilter>; size: number }) {
+  if (!filter.hasAccounts) return null;
+  return (
+    <Menu
+      trigger={(toggle) => (
+        <IconButton label={filter.label ? `Showing projects on ${filter.label}` : "Filter by account"} onClick={toggle}>
+          <ListFilter size={size} className={clsx(filter.label && "text-accent")} />
+        </IconButton>
+      )}
+      items={filter.items}
+    />
+  );
+}
+
+export function AddProjectMenu({ addProject, size }: { addProject: ReturnType<typeof useAddProject>; size: number }) {
+  const openDialog = useUi((s) => s.openDialog);
+  return (
+    <Menu
+      trigger={(toggle) => (
+        <IconButton label="Add project" onClick={toggle}>
+          <Plus size={size} />
+        </IconButton>
+      )}
+      items={[
+        { label: "Add local repository or folder…", icon: <FolderGit2 size={13} />, onSelect: () => addProject.mutate() },
+        {
+          label: "Add remote repository or folder (SSH)…",
+          icon: <Server size={13} />,
+          onSelect: () => openDialog({ kind: "addRemoteProject" }),
+        },
+      ]}
+    />
+  );
 }
 
 /** Reorders the shown `projects` by dragging; projects the filter hides keep their places in `all`. */

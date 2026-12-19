@@ -1,10 +1,12 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 
-import { api, errorMessage, type Project, type Worktree, worktreeLabel } from "../lib/api";
-import { keys, useWorktrees, useWorktreeStatus } from "../lib/queries";
+import { api, errorMessage, type Project, type SessionInfo, type Worktree, worktreeLabel } from "../lib/api";
+import { keys, useSessions, useWorktrees, useWorktreeStatus } from "../lib/queries";
 import { useUi } from "../lib/store";
+import { plural } from "../lib/text";
 import { toast } from "../lib/toast";
+import { sessionState } from "./ActivityDot";
 import { Button, Checkbox, WarnText } from "./ui";
 import { Dialog } from "./Dialog";
 
@@ -32,7 +34,11 @@ function RemoveWorktreeForm({
   onClose: () => void;
 }) {
   const qc = useQueryClient();
-  const { selectedWorktreePath, select } = useUi();
+  const { selectedWorktreePath, select, closeMobileWorktree } = useUi();
+  const { data: sessions = [] } = useSessions();
+  const active = sessions.filter(
+    (s) => s.worktreePath === worktree.path && ["working", "waiting"].includes(sessionState(s)),
+  ).length;
   const { data: status } = useWorktreeStatus(worktree.path);
   const dirty = status?.changedFiles.length ?? 0;
 
@@ -40,13 +46,18 @@ function RemoveWorktreeForm({
   const [force, setForce] = useState(true);
 
   async function remove() {
-    if (selectedWorktreePath === worktree.path) select(project.id, project.repoPath);
+    if (selectedWorktreePath === worktree.path) {
+      select(project.id, project.repoPath);
+      closeMobileWorktree();
+    }
     onClose();
+    qc.setQueryData<SessionInfo[]>(keys.sessions, (old) => old?.filter((s) => s.worktreePath !== worktree.path));
     try {
       await api.removeWorktree(project.id, { path: worktree.path, force, deleteBranch: deleteBranch && !!worktree.branch });
     } catch (e) {
       toast(`Couldn't remove ${worktreeLabel(worktree)}: ${errorMessage(e)}`);
     } finally {
+      qc.invalidateQueries({ queryKey: keys.sessions });
       qc.invalidateQueries({ queryKey: keys.worktrees(project.id) });
       qc.invalidateQueries({ queryKey: keys.branches(project.id) });
     }
@@ -73,6 +84,7 @@ function RemoveWorktreeForm({
         <span className="selectable mt-1 block font-mono text-xs text-muted">{worktree.path}</span>
       </p>
       <p className="text-xs text-muted">The agents' conversations that worki knows in it are deleted too.</p>
+      {active > 0 && <WarnText>{plural(active, "agent")} still at work here will be stopped.</WarnText>}
       {dirty > 0 && (
         <WarnText>
           This worktree has {dirty} uncommitted {dirty === 1 ? "change" : "changes"} that will be lost.

@@ -18,14 +18,14 @@ import { platform } from "../lib/platform";
 import { offers } from "../lib/transport";
 
 export const SETTINGS_PAGES: SettingsPage<SettingsTab>[] = [
-  { id: "general", label: "General", icon: <Settings size={14} /> },
-  { id: "appearance", label: "Appearance", icon: <Palette size={14} /> },
+  { id: "general", label: "General", about: "Power, updates, pull requests, startup", icon: <Settings size={14} /> },
+  { id: "appearance", label: "Appearance", about: "Theme, corners, font sizes", icon: <Palette size={14} /> },
   { id: "openIn", label: "Open in", icon: <AppWindow size={14} /> },
-  { id: "agents", label: "Agents", icon: <Bot size={14} /> },
-  { id: "isolation", label: "Isolation", icon: <Box size={14} /> },
-  { id: "snapshots", label: "Snapshots", icon: <Camera size={14} /> },
-  { id: "sshHosts", label: "SSH hosts", icon: <Server size={14} /> },
-  { id: "variables", label: "Variables", icon: <KeyRound size={14} /> },
+  { id: "agents", label: "Agents", about: "Commands, accounts, commit messages", icon: <Bot size={14} /> },
+  { id: "isolation", label: "Isolation", about: "Where agents run", icon: <Box size={14} /> },
+  { id: "snapshots", label: "Snapshots", about: "Saved environments", icon: <Camera size={14} /> },
+  { id: "sshHosts", label: "SSH hosts", about: "Computers for remote projects", icon: <Server size={14} /> },
+  { id: "variables", label: "Variables", about: "Variables and secrets for every agent", icon: <KeyRound size={14} /> },
 ];
 
 /** All settings in one window. Changes are saved as they're made. */
@@ -43,9 +43,10 @@ export function SettingsView({ tab }: { tab: SettingsTab }) {
       current={tab}
       onSelect={(next) => openDialog({ kind: "settings", tab: next })}
       onClose={closeDialog}
+      pageOnly
     >
       <EmbeddedDialog.Provider value>
-        <div key={tab} className="flex min-h-0 flex-1 flex-col gap-12 overflow-y-auto px-6 pt-5 pb-8">
+        <div key={tab} className="flex min-h-0 flex-1 flex-col gap-12 overflow-y-auto px-6 pt-5 pb-8 max-md:px-4">
           {tab === "general" && <GeneralSettings />}
           {tab === "appearance" && <AppearanceSettings />}
           {tab === "openIn" && (offers("open_in_app") ? <OpenInSettings /> : <RemoteOpenInSettings />)}

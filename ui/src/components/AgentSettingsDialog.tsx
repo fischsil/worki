@@ -1,5 +1,4 @@
 import { useQueryClient } from "@tanstack/react-query";
-import clsx from "clsx";
 import { ChevronLeft, ChevronRight, MessageSquare, Plus, SlidersHorizontal, SquareTerminal, Trash2 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
@@ -17,6 +16,8 @@ import {
   REMOTE_CONTROL_SETTING,
   type RemoteControlAgent,
 } from "../lib/api";
+import { useBackCloses } from "../lib/back";
+import { useNarrow } from "../lib/narrow";
 import { keys } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { plural } from "../lib/text";
@@ -37,6 +38,7 @@ import {
   YoloBadge,
 } from "./ui";
 import { Dialog, NestedDialog } from "./Dialog";
+import { Segmented } from "./Segmented";
 import { WritingSettings } from "./WritingSettings";
 import { platform } from "../lib/platform";
 
@@ -47,7 +49,9 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
   const [editingClaude, setEditingClaude] = useState(false);
   const [editing, setEditing] = useState<AgentProfile | null>(null);
 
+  const narrow = useNarrow();
   const [selected, setSelected] = useState<string | null>(null);
+  useBackCloses(selected !== null, () => setSelected(null));
   const builtIns = builtInAgents().flatMap(({ executable }) => profiles.filter((p) => p.id === executable));
   const others = profiles.filter((p) => !builtIns.includes(p));
 
@@ -128,7 +132,7 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
         <div className="-mt-2 flex items-center justify-between">
           <button
             onClick={() => setSelected(null)}
-            className="flex items-center gap-1 text-[13px] text-muted hover:text-fg"
+            className="flex items-center gap-1 text-[13px] text-muted hover:text-fg pointer-coarse:min-h-11"
           >
             <ChevronLeft size={14} />
             All agents
@@ -152,7 +156,7 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
               <span className="text-[13px]">Remote Control for every session</span>
             </Checkbox>
             {remote === "claude" && (
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-3 max-md:flex-col max-md:items-start">
                 <Button onClick={() => setEditingClaude(true)}>
                   <SlidersHorizontal size={12} />
                   Settings for isolated sessions…
@@ -174,13 +178,13 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
   return (
     <>
       <Dialog title="Agents" onClose={onClose} width={600}>
-        <OpenAs />
+        {!narrow && <OpenAs />}
 
         <ListCard
           title="Agents and accounts"
           action={
             <Button
-              className="h-6 px-2 text-[12px]"
+              small
               onClick={() => setEditing({ id: crypto.randomUUID(), name: "", command: "", install: null })}
             >
               <Plus size={12} />
@@ -254,34 +258,21 @@ function useSavedProfiles(settings: AgentSettings) {
   return { profiles, setProfiles, defaultId, setDefaultId, error, setError };
 }
 
+const OPEN_AS = [
+  { value: "chat", label: "Chat", icon: <MessageSquare size={13} /> },
+  { value: "terminal", label: "Terminal", icon: <SquareTerminal size={13} /> },
+] as const;
+
 function OpenAs() {
   const agentView = useUi((s) => s.agentView);
   const setAgentView = useUi((s) => s.setAgentView);
-  const options = [
-    { id: "chat", label: "Chat", icon: <MessageSquare size={13} /> },
-    { id: "terminal", label: "Terminal", icon: <SquareTerminal size={13} /> },
-  ] as const;
   return (
     <div className="flex items-center justify-between gap-3">
       <span className="flex items-center gap-1.5 text-[13px]">
         Open agents as
         <InfoTip>For agents that can chat. The + menu opens this one; ⌥-click opens the other.</InfoTip>
       </span>
-      <div className="flex w-fit rounded-md border border-line p-0.5">
-        {options.map(({ id, label, icon }) => (
-          <button
-            key={id}
-            onClick={() => setAgentView(id)}
-            className={clsx(
-              "flex h-7 items-center gap-1.5 rounded px-3 text-[13px]",
-              agentView === id ? "bg-selected font-medium text-fg" : "text-muted hover:text-fg",
-            )}
-          >
-            {icon}
-            {label}
-          </button>
-        ))}
-      </div>
+      <Segmented choices={OPEN_AS} value={agentView} onChange={setAgentView} />
     </div>
   );
 }
@@ -298,13 +289,17 @@ function AgentRow({
   aside: ReactNode;
 }) {
   return (
-    <div className="flex items-center gap-2 px-3 py-2 hover:bg-hover">
-      <button onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+    <div className="flex items-center gap-2 px-3 py-2 hover:bg-hover pointer-coarse:py-0">
+      <button onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left pointer-coarse:min-h-14">
         <AgentIcon command={agent.command} />
-        <span className="truncate text-[13px] font-medium">{agent.name || agentTitle(agent.id)}</span>
-        {isYolo(agent.command) && <YoloBadge />}
-        <span className="truncate text-[11px] text-faint">
-          {accounts === null ? agent.command : accounts === 0 ? "no accounts" : plural(accounts, "account")}
+        <span className="flex min-w-0 items-center gap-2 max-md:flex-col max-md:items-start max-md:gap-0.5">
+          <span className="flex max-w-full min-w-0 items-center gap-2">
+            <span className="truncate text-[13px] font-medium max-md:text-[15px]">{agent.name || agentTitle(agent.id)}</span>
+            {isYolo(agent.command) && <YoloBadge />}
+          </span>
+          <span className="max-w-full truncate text-[11px] text-faint max-md:text-[12px]">
+            {accounts === null ? agent.command : accounts === 0 ? "no accounts" : plural(accounts, "account")}
+          </span>
         </span>
       </button>
       {aside}

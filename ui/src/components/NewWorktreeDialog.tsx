@@ -1,18 +1,28 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { RefreshCw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
-import { api, errorMessage, isolationLabel, type Project, type ProjectIsolation, remoteDefaultBase } from "../lib/api";
-import { keys, useBranches, useProjectDefaultIsolation, useSetupScripts } from "../lib/queries";
+import { api, errorMessage, type Project, type ProjectIsolation, remoteDefaultBase } from "../lib/api";
+import { useNarrow } from "../lib/narrow";
+import { keys, useBranches, useSetupScripts } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { toast } from "../lib/toast";
 import { BranchPicker } from "./BranchPicker";
-import { IsolationPicker } from "./IsolationPicker";
+import { IsolationField } from "./IsolationPicker";
 import { Button, Checkbox, Field, Input } from "./ui";
 import { Dialog } from "./Dialog";
 
-export function NewWorktreeDialog({ project, onClose }: { project: Project; onClose: () => void }) {
+export function NewWorktreeDialog({
+  project,
+  choices,
+  onClose,
+}: {
+  project: Project;
+  choices?: ReactNode;
+  onClose: () => void;
+}) {
   const qc = useQueryClient();
+  const narrow = useNarrow();
   const select = useUi((s) => s.select);
   const { data: branches = [] } = useBranches(project.id);
   const { data: scripts } = useSetupScripts(project.id);
@@ -37,7 +47,6 @@ export function NewWorktreeDialog({ project, onClose }: { project: Project; onCl
   }
   const [runSetup, setRunSetup] = useState(true);
   const [isolation, setIsolation] = useState<ProjectIsolation>({ kind: "inherit" });
-  const projectDefault = useProjectDefaultIsolation(project);
 
   const branch = branchName(name);
   const nameTaken = branches.includes(branch);
@@ -49,10 +58,11 @@ export function NewWorktreeDialog({ project, onClose }: { project: Project; onCl
       setBase(branches.includes(project.defaultBase) ? project.defaultBase : (localBranches[0] ?? branches[0]));
   }, [branches]);
 
-  /** Closes at once: the Activity panel and the worktree's row show how it goes. */
+  /** Closes at once: the Activity panel and the worktree's row show how it goes, on a phone a toast. */
   async function submit() {
     if (!canSubmit) return;
     onClose();
+    if (narrow) toast(`Creating worktree ${branch}…`, "info");
     try {
       const res = await api.createWorktree(project.id, { name, base, runSetup: runSetup && !!setupScript, isolation });
       await qc.invalidateQueries({ queryKey: keys.worktrees(project.id) });
@@ -66,20 +76,23 @@ export function NewWorktreeDialog({ project, onClose }: { project: Project; onCl
 
   return (
     <Dialog
-      title={`New worktree · ${project.name}`}
+      title={narrow ? "New" : `New worktree · ${project.name}`}
       onClose={onClose}
       width={520}
       footer={
         <>
-          <Button variant="ghost" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button variant="primary" onClick={submit} disabled={!canSubmit}>
+          {!narrow && (
+            <Button variant="ghost" onClick={onClose}>
+              Cancel
+            </Button>
+          )}
+          <Button variant="primary" className={narrow ? "flex-1" : undefined} onClick={submit} disabled={!canSubmit}>
             Create worktree
           </Button>
         </>
       }
     >
+      {choices}
       <form
         className="flex flex-col gap-4"
         onSubmit={(e) => {
@@ -130,20 +143,14 @@ export function NewWorktreeDialog({ project, onClose }: { project: Project; onCl
         >
           <Input
             autoFocus
+            enterKeyHint="go"
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="feature/my-change"
           />
         </Field>
-        {!project.remote && (
-          <IsolationPicker
-            label="Isolation"
-            value={isolation}
-            onChange={setIsolation}
-            allowInherit
-            inheritName="Project default"
-            inheritLabel={projectDefault ? isolationLabel(projectDefault) : undefined}
-          />
+        {!project.remote && !narrow && (
+          <IsolationField project={project} value={isolation} onChange={setIsolation} />
         )}
         <Checkbox checked={runSetup && !!setupScript} onChange={setRunSetup} disabled={!setupScript}>
           <span className="flex flex-col gap-0.5">
@@ -159,7 +166,6 @@ export function NewWorktreeDialog({ project, onClose }: { project: Project; onCl
         </Checkbox>
         <button type="submit" hidden />
       </form>
-
     </Dialog>
   );
 }

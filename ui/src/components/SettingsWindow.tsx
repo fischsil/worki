@@ -1,15 +1,17 @@
 import clsx from "clsx";
-import { ChevronLeft, ChevronRight, X } from "lucide-react";
+import { ChevronRight, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { useBackCloses } from "../lib/back";
 import { useNarrow } from "../lib/narrow";
 
+import { BackButton } from "./MobileCards";
 import { IconButton } from "./ui";
 
 export interface SettingsPage<T extends string> {
   id: T;
   label: string;
+  about?: string;
   icon: ReactNode;
 }
 
@@ -23,7 +25,8 @@ export function SettingsWindow<T extends string>({
   current,
   onSelect,
   onClose,
-  navFooter,
+  danger,
+  pageOnly,
   children,
 }: {
   label: string;
@@ -32,7 +35,10 @@ export function SettingsWindow<T extends string>({
   current: T;
   onSelect: (page: T) => void;
   onClose: () => void;
-  navFooter?: ReactNode;
+  /** A dangerous action below the pages. */
+  danger?: { label: string; icon: ReactNode; onSelect: () => void };
+  /** On a phone the list of pages is elsewhere: this shows the current page, and Back closes it. */
+  pageOnly?: boolean;
   children: ReactNode;
 }) {
   const close = useRef(onClose);
@@ -44,8 +50,9 @@ export function SettingsWindow<T extends string>({
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   const narrow = useNarrow();
-  const [listing, setListing] = useState(true);
-  useBackCloses(narrow && !listing, () => setListing(true));
+  const [picked, setPicked] = useState(false);
+  const listing = !pageOnly && !picked;
+  useBackCloses(narrow && picked, () => setPicked(false));
 
   if (narrow) {
     return (
@@ -54,14 +61,13 @@ export function SettingsWindow<T extends string>({
           {listing ? (
             <span className="flex-1 px-2 text-[17px] font-semibold">{heading}</span>
           ) : (
-            <button onClick={() => setListing(true)} className="flex h-9 flex-1 items-center text-[15px] text-accent">
-              <ChevronLeft size={20} />
-              {heading}
-            </button>
+            <BackButton label={heading} onClick={pageOnly ? onClose : () => setPicked(false)} />
           )}
-          <IconButton label={`Close ${label.toLowerCase()}`} onClick={onClose}>
-            <X size={18} />
-          </IconButton>
+          {!pageOnly && (
+            <IconButton label={`Close ${label.toLowerCase()}`} onClick={onClose}>
+              <X size={18} />
+            </IconButton>
+          )}
         </header>
         {listing ? (
           <nav className="flex min-h-0 flex-1 flex-col overflow-y-auto p-2">
@@ -70,7 +76,7 @@ export function SettingsWindow<T extends string>({
                 key={p.id}
                 onClick={() => {
                   onSelect(p.id);
-                  setListing(false);
+                  setPicked(true);
                 }}
                 className="flex h-12 shrink-0 items-center gap-3 rounded-md px-3 text-left text-[15px] text-fg"
               >
@@ -79,7 +85,15 @@ export function SettingsWindow<T extends string>({
                 <ChevronRight size={16} className="text-faint" />
               </button>
             ))}
-            {navFooter}
+            {danger && (
+              <button
+                onClick={danger.onSelect}
+                className="flex h-12 shrink-0 items-center gap-3 rounded-md px-3 text-left text-[15px] text-removed"
+              >
+                {danger.icon}
+                {danger.label}
+              </button>
+            )}
           </nav>
         ) : (
           <div className="flex min-h-0 flex-1 flex-col">{children}</div>
@@ -116,11 +130,14 @@ export function SettingsWindow<T extends string>({
               {p.label}
             </button>
           ))}
-          {navFooter && (
-            <>
-              <div className="flex-1" />
-              {navFooter}
-            </>
+          {danger && (
+            <button
+              onClick={danger.onSelect}
+              className="mt-auto flex h-8 items-center gap-2 rounded-md px-2 text-left text-[13px] text-removed hover:bg-hover"
+            >
+              {danger.icon}
+              {danger.label}
+            </button>
           )}
         </nav>
 

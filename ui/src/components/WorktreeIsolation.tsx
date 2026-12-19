@@ -26,7 +26,7 @@ import {
 import { useUi } from "../lib/store";
 import { toast } from "../lib/toast";
 import { DoctorPanel } from "./DoctorPanel";
-import { IsolationPicker } from "./IsolationPicker";
+import { IsolationField } from "./IsolationPicker";
 import { Button, WarnText } from "./ui";
 import { Dialog } from "./Dialog";
 import { platform } from "../lib/platform";
@@ -137,14 +137,7 @@ function WorktreeIsolationDialog({
         </>
       }
     >
-      <IsolationPicker
-        label="Isolation for this worktree"
-        value={choice}
-        onChange={setChoice}
-        allowInherit
-        inheritName="Project default"
-        inheritLabel={projectDefault ? isolationLabel(projectDefault) : undefined}
-      />
+      <IsolationField project={project} label="Isolation for this worktree" value={choice} onChange={setChoice} />
       {!changed && isContainer(current.kind === "inherit" ? projectDefault : current) && (
         <div className="flex items-center gap-3 rounded-md border border-line p-3">
           <p className="flex-1 text-xs leading-relaxed text-muted">

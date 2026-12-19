@@ -14,6 +14,7 @@ import {
   useState,
 } from "react";
 
+import { canAutoFocus } from "../lib/narrow";
 import { kbd } from "../lib/platform";
 import type { LogLine } from "../lib/api";
 
@@ -27,14 +28,18 @@ type Variant = "primary" | "secondary" | "ghost" | "danger";
 
 export function Button({
   variant = "secondary",
+  small,
   className,
   ...props
-}: ComponentProps<"button"> & { variant?: Variant }) {
+}: ComponentProps<"button"> & { variant?: Variant; small?: boolean }) {
   return (
     <button
       {...props}
       className={clsx(
-        "inline-flex h-7 items-center justify-center gap-1.5 rounded-md px-3 text-[13px] font-medium transition-colors disabled:opacity-40 pointer-coarse:h-11 pointer-coarse:px-5 pointer-coarse:text-[16px]",
+        "inline-flex items-center justify-center gap-1.5 rounded-md font-medium transition-colors disabled:opacity-40",
+        small
+          ? "h-6 px-2 text-[12px] pointer-coarse:h-9 pointer-coarse:px-3 pointer-coarse:text-[14px]"
+          : "h-7 px-3 text-[13px] pointer-coarse:h-11 pointer-coarse:px-5 pointer-coarse:text-[16px]",
         variant === "primary" && "bg-accent text-accent-fg hover:brightness-110",
         variant === "secondary" && "border border-line bg-elevated text-fg shadow-xs hover:bg-hover",
         variant === "ghost" && "text-muted hover:bg-hover hover:text-fg",
@@ -66,8 +71,19 @@ export function IconButton({
 export const fieldClass =
   "w-full rounded-md border border-line bg-panel px-2.5 text-[13px] text-fg placeholder:text-faint focus:border-accent focus:outline-none";
 
-export function Input({ className, ...props }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input {...props} spellCheck={false} autoCorrect="off" className={clsx(fieldClass, "h-8", className)} />;
+const touchField = "pointer-coarse:h-11 pointer-coarse:text-[16px]";
+
+export function Input({ className, autoFocus, ...props }: InputHTMLAttributes<HTMLInputElement>) {
+  return (
+    <input
+      autoCapitalize="none"
+      {...props}
+      autoFocus={autoFocus && canAutoFocus()}
+      spellCheck={false}
+      autoCorrect="off"
+      className={clsx(fieldClass, "h-8", touchField, className)}
+    />
+  );
 }
 
 /** `maxRows` makes it grow with its text from `rows` up to that many lines, then scroll. */
@@ -75,6 +91,7 @@ export function Textarea({
   className,
   maxRows,
   ref: outer,
+  autoFocus,
   ...props
 }: ComponentProps<"textarea"> & { maxRows?: number }) {
   const ref = useRef<HTMLTextAreaElement>(null);
@@ -99,6 +116,7 @@ export function Textarea({
         else if (outer) outer.current = el;
       }}
       {...props}
+      autoFocus={autoFocus && canAutoFocus()}
       spellCheck={false}
       className={clsx(fieldClass, "py-2 font-mono text-xs", maxRows && "resize-none", className)}
     />
@@ -109,7 +127,7 @@ export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectE
   return (
     <select
       {...props}
-      className={clsx("rounded-md border border-line bg-panel px-2 focus:border-accent focus:outline-none", className)}
+      className={clsx("rounded-md border border-line bg-panel px-2 focus:border-accent focus:outline-none", touchField, className)}
     />
   );
 }
@@ -119,14 +137,19 @@ export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectE
 export function InfoTip({ children }: { children: ReactNode }) {
   const icon = useRef<HTMLButtonElement>(null);
   const popup = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState<{ top: number; left: number } | null>(null);
+  const [at, setAt] = useState<{ top?: number; bottom?: number; left: number } | null>(null);
 
   function toggle() {
     if (at) return setAt(null);
     const r = icon.current?.getBoundingClientRect();
     if (!r) return;
     const width = 320;
-    setAt({ top: r.bottom + 6, left: Math.max(8, Math.min(r.left - 8, window.innerWidth - width - 8)) });
+    const left = Math.max(8, Math.min(r.left - 8, window.innerWidth - width - 8));
+    setAt(
+      r.bottom > window.innerHeight * 0.7
+        ? { bottom: window.innerHeight - r.top + 6, left }
+        : { top: r.bottom + 6, left },
+    );
   }
 
   useEffect(() => {
@@ -163,7 +186,7 @@ export function InfoTip({ children }: { children: ReactNode }) {
           toggle();
         }}
         className={clsx(
-          "inline-flex size-4 shrink-0 items-center justify-center rounded-full hover:text-fg",
+          "relative inline-flex size-4 shrink-0 items-center justify-center rounded-full hover:text-fg pointer-coarse:after:absolute pointer-coarse:after:-inset-3",
           at ? "text-accent" : "text-faint",
         )}
       >
@@ -175,7 +198,7 @@ export function InfoTip({ children }: { children: ReactNode }) {
             ref={popup}
             role="dialog"
             aria-label="More information"
-            style={{ top: at.top, left: at.left }}
+            style={at}
             className="fixed z-[60] w-80 rounded-lg border border-line bg-elevated px-3 py-2 text-[13px] leading-relaxed font-normal text-muted shadow-lg"
           >
             {children}
@@ -218,7 +241,7 @@ export function Field({
 /** A page's title, with what the page is for in a popup on its info icon. */
 export function PageTitle({ title, info }: { title: string; info?: ReactNode }) {
   return (
-    <h2 className="flex items-center gap-2 px-6 pt-5 pb-3 text-[15px] font-semibold">
+    <h2 className="flex items-center gap-2 px-6 pt-5 pb-3 text-[15px] max-md:px-4 font-semibold">
       {title}
       {info && <InfoTip>{info}</InfoTip>}
     </h2>
@@ -319,14 +342,14 @@ export function Switch({
       title={label}
       onClick={() => onChange(!checked)}
       className={clsx(
-        "relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors",
+        "relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors pointer-coarse:h-6 pointer-coarse:w-10 pointer-coarse:after:absolute pointer-coarse:after:-inset-2.5",
         checked ? "bg-accent" : "bg-faint/40",
       )}
     >
       <span
         className={clsx(
-          "inline-block size-3 rounded-full bg-white shadow transition-transform",
-          checked ? "translate-x-3.5" : "translate-x-0.5",
+          "inline-block size-3 rounded-full bg-white shadow transition-transform pointer-coarse:size-5",
+          checked ? "translate-x-3.5 pointer-coarse:translate-x-4.5" : "translate-x-0.5",
         )}
       />
     </button>
@@ -348,10 +371,10 @@ export function Checkbox({
   children: ReactNode;
 }) {
   return (
-    <label className={clsx("flex items-start gap-2 pointer-coarse:items-center pointer-coarse:py-1", disabled && "opacity-50")}>
+    <label className={clsx("flex items-start gap-2 pointer-coarse:min-h-11 pointer-coarse:items-center", disabled && "opacity-50")}>
       <input
         type="checkbox"
-        className="mt-0.5 accent-[var(--accent)] pointer-coarse:mt-0 pointer-coarse:size-5"
+        className="mt-0.5 accent-[var(--accent)] pointer-coarse:mt-0 pointer-coarse:size-5 pointer-coarse:shrink-0"
         checked={checked}
         disabled={disabled}
         onChange={(e) => onChange(e.target.checked)}
@@ -443,7 +466,6 @@ export function LogView({ lines, className }: { lines: LogLine[]; className?: st
   );
 }
 
-/** Marks the default among a list's items, or offers to make an item the default. */
 export function YoloBadge() {
   return (
     <span
@@ -455,10 +477,11 @@ export function YoloBadge() {
   );
 }
 
+/** Marks the default among a list's items, or offers to make an item the default. */
 export function DefaultMark({
   isDefault,
   onMakeDefault,
-  label = kbd("Default · ⌘T"),
+  label,
 }: {
   isDefault: boolean;
   onMakeDefault: () => void;
@@ -468,14 +491,18 @@ export function DefaultMark({
     return (
       <span className="flex h-6 shrink-0 items-center gap-1 rounded-full bg-accent/15 px-2 text-[11px] font-medium text-accent">
         <Star size={11} className="fill-current" />
-        {label}
+        {label ?? (
+          <span>
+            Default<span className="max-md:hidden"> · {kbd("⌘T")}</span>
+          </span>
+        )}
       </span>
     );
   }
   return (
-    <Button variant="ghost" onClick={onMakeDefault} className="h-6 shrink-0 px-2 text-[11px]">
-      <Star size={11} />
-      Make default
+    <Button small variant="ghost" onClick={onMakeDefault} aria-label="Make default" className="shrink-0">
+      <Star size={11} className="max-md:size-4" />
+      <span className="max-md:hidden">Make default</span>
     </Button>
   );
 }

@@ -3,6 +3,7 @@ import { LoaderCircle, RefreshCw } from "lucide-react";
 import { errorMessage } from "../lib/api";
 import { useIsolationSettings, useUpdateIsolationSettings } from "../lib/queries";
 import { useKeepAwake } from "../lib/awake";
+import { useNarrow } from "../lib/narrow";
 import { useInstall } from "../lib/install";
 import { usePush } from "../lib/push";
 import { useUi } from "../lib/store";
@@ -23,6 +24,7 @@ export function GeneralSettings() {
   const setOnlyRequestedReviews = useUi((s) => s.setOnlyRequestedReviews);
   const reopen = useUi((s) => s.reopenSessions);
   const setReopen = useUi((s) => s.setReopenSessions);
+  const narrow = useNarrow();
   const [keepAwake, setKeepAwake] = useKeepAwake();
   const { data: isolation } = useIsolationSettings();
   const updateIsolation = useUpdateIsolationSettings();
@@ -42,9 +44,9 @@ export function GeneralSettings() {
 
         {offers("set_browser_access") && !platform.browserAccessInTray && <BrowserAccess />}
 
-        <InstallApp />
+        {!narrow && <InstallApp />}
 
-        <Notifications />
+        {!narrow && <Notifications />}
 
         <Group title="Updates">
           <Checkbox
@@ -63,7 +65,7 @@ export function GeneralSettings() {
               {updates.error
                 ? <span className="text-removed">Couldn't check: {updates.error}</span>
                 : updates.available
-                  ? `worki ${updates.available.version} is available. Use Update at the bottom of the sidebar.`
+                  ? `worki ${updates.available.version} is available. ${narrow ? `Update it on the ${platform.host}` : "Use Update at the bottom of the sidebar"}.`
                   : updates.checkedAt
                     ? "worki is up to date."
                     : null}
@@ -71,7 +73,7 @@ export function GeneralSettings() {
           </div>
         </Group>
 
-        <Group title="Sidebar">
+        <Group title={narrow ? "Projects" : "Sidebar"}>
           <Checkbox
             checked={showPullRequests}
             onChange={setShowPullRequests}
@@ -112,7 +114,7 @@ export function GeneralSettings() {
   );
 }
 
-function InstallApp() {
+export function InstallApp() {
   const how = useInstall();
   if (!how) return null;
   return (
@@ -129,7 +131,7 @@ function InstallApp() {
   );
 }
 
-function Notifications() {
+export function Notifications() {
   const push = usePush();
   const how = useInstall();
   if (!push.supported) {

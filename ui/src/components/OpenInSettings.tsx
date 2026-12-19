@@ -56,7 +56,7 @@ export function OpenInSettings() {
             <span>App</span>
           </div>
           {settings.apps.map((app) => (
-            <div key={app.id} className="grid grid-cols-[52px_1fr_24px] items-center gap-2 rounded-md px-1 py-1 hover:bg-hover">
+            <div key={app.id} className="grid grid-cols-[52px_1fr_auto] items-center gap-2 rounded-md px-1 py-1 hover:bg-hover">
               <input
                 type="radio"
                 name="default-opener"

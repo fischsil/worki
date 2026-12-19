@@ -3,6 +3,8 @@ import { Check, ChevronDown, GitBranch, Search } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
+import { canAutoFocus } from "../lib/narrow";
+
 /** Every word typed appears in the branch name, in any order; empty matches everything. */
 export function matchesBranch(branch: string, query: string): boolean {
   const name = branch.toLowerCase();
@@ -97,6 +99,7 @@ export function BranchPicker({
           quiet && !open
             ? "border-transparent hover:border-line hover:bg-hover"
             : "border-line bg-panel hover:bg-hover",
+          !quiet && "pointer-coarse:h-11",
         )}
       >
         <GitBranch size={13} className="shrink-0 text-muted" />
@@ -112,7 +115,7 @@ export function BranchPicker({
           <label className="flex items-center gap-2 border-b border-line px-2.5">
             <Search size={13} className="shrink-0 text-muted" />
             <input
-              autoFocus
+              autoFocus={canAutoFocus()}
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
@@ -133,7 +136,7 @@ export function BranchPicker({
               }}
               placeholder="Filter branches"
               spellCheck={false}
-              className="h-8 min-w-0 flex-1 bg-transparent text-[13px] outline-none! placeholder:text-faint"
+              className="h-8 min-w-0 flex-1 pointer-coarse:h-11 bg-transparent text-[13px] outline-none! placeholder:text-faint"
             />
           </label>
           <div ref={list} className="min-h-0 flex-1 overflow-y-auto py-1">
@@ -154,7 +157,7 @@ export function BranchPicker({
                       onMouseEnter={() => setCursor(i)}
                       onClick={() => pick(b)}
                       className={clsx(
-                        "flex w-full items-center gap-2 px-3 py-1 text-left font-mono text-[12px]",
+                        "flex w-full items-center gap-2 px-3 py-1 text-left font-mono text-[12px] pointer-coarse:min-h-11",
                         i === cursor ? "bg-selected text-fg" : "text-muted",
                       )}
                     >

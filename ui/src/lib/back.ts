@@ -1,7 +1,8 @@
 import { useEffect, useRef } from "react";
 
 const layers: (() => void)[] = [];
-let entries = 0;
+// A reload keeps the history entries pushed before it.
+let entries: number = history.state?.worki ?? 0;
 let ignoredPops = 0;
 let pending = false;
 

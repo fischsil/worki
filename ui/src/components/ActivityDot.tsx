@@ -11,13 +11,12 @@ export const stateLabel: Record<DotState, string> = {
   exited: "Exited",
 };
 
-/** Most urgent state among sessions: waiting beats working beats idle. */
-export function summarize(sessions: SessionInfo[]): DotState | null {
+/** Most urgent state among running sessions: waiting beats working beats idle. */
+export function summarize(sessions: SessionInfo[]): Activity | null {
   const running = sessions.filter((s) => s.state.kind === "running");
   if (running.some((s) => s.activity === "waiting")) return "waiting";
   if (running.some((s) => s.activity === "working")) return "working";
-  if (running.length > 0) return "idle";
-  return sessions.length > 0 ? "exited" : null;
+  return running.length > 0 ? "idle" : null;
 }
 
 export function sessionState(s: SessionInfo): DotState {

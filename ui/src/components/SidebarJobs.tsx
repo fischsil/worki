@@ -13,7 +13,7 @@ import { SectionHeader, WorktreeRow } from "./SidebarRows";
 export function FolderActivity({ path }: { path: string }) {
   const { data: sessions = [] } = useSessions();
   const state = summarize(sessions.filter((s) => s.worktreePath === path));
-  return state && state !== "exited" ? <ActivityDot state={state} /> : null;
+  return state ? <ActivityDot state={state} /> : null;
 }
 
 export function JobsEntry() {

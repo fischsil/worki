@@ -1,0 +1,73 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import clsx from "clsx";
+import { useState } from "react";
+
+import { api, errorMessage, type JobOverview, type JobRun } from "../lib/api";
+import { STATUS_CLASS, STATUS_LABEL } from "../lib/jobs";
+import { ask as confirm } from "../lib/native";
+import { keys } from "../lib/queries";
+import { elapsed, useNow } from "../lib/time";
+import { toast } from "../lib/toast";
+import { Switch } from "./ui";
+
+export const lastRunOf = (job: JobOverview): JobRun | undefined =>
+  job.runs.find((r) => r.status !== "skipped") ?? job.runs[0];
+
+export function useJobActions(job: JobOverview) {
+  const qc = useQueryClient();
+  const refresh = () => qc.invalidateQueries({ queryKey: keys.jobs });
+  const onError = (e: unknown) => toast(errorMessage(e));
+  const toggle = useMutation({ mutationFn: () => api.setJobEnabled(job.id, !job.enabled), onSuccess: refresh, onError });
+  const run = useMutation({
+    mutationFn: () => api.runJobNow(job.id),
+    onSuccess: () => {
+      refresh();
+      toast(`${job.name} started.`, "info");
+    },
+    onError,
+  });
+  const deletion = useMutation({ mutationFn: () => api.deleteJob(job.id), onSuccess: refresh, onError });
+  async function confirmRemove() {
+    const ok = await confirm(
+      `Delete "${job.name}"?\n\nIts runs and the agents' conversations from them are deleted for good. Running runs stop. Worktrees the job made stay.`,
+      { title: "Delete job", kind: "warning", okLabel: "Delete" },
+    );
+    if (ok) deletion.mutate();
+  }
+  return { toggle, run, remove: confirmRemove };
+}
+
+export function JobSwitch({ job }: { job: JobOverview }) {
+  const { toggle } = useJobActions(job);
+  return (
+    <span className="flex" onClick={(e) => e.stopPropagation()}>
+      <Switch checked={job.enabled} onChange={() => toggle.mutate()} label={job.enabled ? "Pause job" : "Turn job on"} />
+    </span>
+  );
+}
+
+/** A job's latest runs, and all that worki keeps once asked for. */
+export function useRuns(job: JobOverview) {
+  const [wanted, setWanted] = useState(false);
+  const { data } = useQuery({ queryKey: keys.jobRuns(job.id), queryFn: () => api.jobRuns(job.id), enabled: wanted });
+  const all = wanted && !!data;
+  return { runs: all ? data : job.runs, all, showAll: () => setWanted(true) };
+}
+
+export function RunDuration({ run, className }: { run: JobRun; className?: string }) {
+  const now = useNow(run.finishedAt === null);
+  if (run.status === "skipped") return <span />;
+  return (
+    <span className={clsx("text-muted tabular-nums", className)} title="Duration">
+      {elapsed(run.startedAt * 1000, run.finishedAt === null ? now : run.finishedAt * 1000)}
+    </span>
+  );
+}
+
+export function StatusPill({ run }: { run: JobRun }) {
+  return (
+    <span className={clsx("rounded-full px-2 py-0.5 text-[11px] whitespace-nowrap", STATUS_CLASS[run.status])}>
+      {STATUS_LABEL[run.status]}
+    </span>
+  );
+}

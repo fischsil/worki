@@ -195,6 +195,11 @@ export function useAgentCommand(profileId: string | null): string | undefined {
   return data;
 }
 
+export function useAgentName(profileId: string): string {
+  const { data } = useAgentSettings();
+  return data?.profiles.find((p) => p.id === profileId)?.name ?? profileId;
+}
+
 /** Runs a change to the agent settings, showing it busy and its error, then reloads them. */
 export function useSaveAgentSettings() {
   const qc = useQueryClient();

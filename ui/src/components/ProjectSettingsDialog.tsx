@@ -167,19 +167,11 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
       current={page}
       onSelect={setPage}
       onClose={close}
-      navFooter={
-        <button
-          onClick={removeProject}
-          className="flex h-8 items-center gap-2 rounded-md px-2 text-left text-[13px] text-removed hover:bg-hover"
-        >
-          <Trash2 size={14} />
-          Remove project…
-        </button>
-      }
+      danger={{ label: "Remove project…", icon: <Trash2 size={14} />, onSelect: removeProject }}
     >
       <section className="flex min-h-0 min-w-0 flex-1 flex-col">
         <PageTitle title={current?.label ?? ""} info={current?.info} />
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pb-6">
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pb-6 max-md:px-4">
           {page === "general" && (
             <div className="contents" onBlur={() => saveChanges()}>
               <Field label="Name">

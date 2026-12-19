@@ -2,6 +2,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import type { ModelChoice, SessionKind } from "./api";
 import type { AskPrompt } from "./askPrompts";
+import { useNarrow } from "./narrow";
 
 export type DialogState =
   | { kind: "newWorktree"; projectId: string }
@@ -29,7 +30,9 @@ export interface AgentOptions {
 
 export type ChangesScope = "uncommitted" | "branch";
 
-export type MobileTab = "inbox" | "projects" | "jobs";
+export type MobileTab = "inbox" | "projects" | "jobs" | "settings";
+
+export type MobilePane = "sessions" | "uncommitted" | "branch";
 
 export type Theme = "system" | "light" | "dark";
 
@@ -101,7 +104,11 @@ interface UiState {
   mobileTab: MobileTab;
   /** The phone layout shows the selected worktree on top of its tab; `select` opens it. */
   mobileWorktreeOpen: boolean;
+  mobilePane: MobilePane;
+  /** A session to start once its worktree's session area shows. */
+  pendingStart: { worktreePath: string; profileId: string | null } | null;
   setMobileTab: (tab: MobileTab) => void;
+  setMobilePane: (pane: MobilePane) => void;
   closeMobileWorktree: () => void;
   focusJob: (jobId: string | null) => void;
   agentOptions: Record<string, AgentOptions>;
@@ -181,7 +188,10 @@ export const useUi = create<UiState>()(
       focusedJob: null,
       mobileTab: "inbox",
       mobileWorktreeOpen: false,
-      setMobileTab: (mobileTab) => set({ mobileTab, mobileWorktreeOpen: false }),
+      mobilePane: "sessions",
+      pendingStart: null,
+      setMobileTab: (mobileTab) => set({ mobileTab, mobileWorktreeOpen: false, focusedJob: null }),
+      setMobilePane: (mobilePane) => set({ mobilePane }),
       closeMobileWorktree: () => set({ mobileWorktreeOpen: false }),
       agentOptions: {},
       openJobs: (jobId = null) => set({ showJobs: true, focusedJob: jobId }),
@@ -189,7 +199,7 @@ export const useUi = create<UiState>()(
       rememberAgentOptions: (profileId, options) =>
         set((s) => ({ agentOptions: { ...s.agentOptions, [profileId]: options } })),
       select: (selectedProjectId, selectedWorktreePath) =>
-        set({ selectedProjectId, selectedWorktreePath, showJobs: false, mobileWorktreeOpen: true }),
+        set({ selectedProjectId, selectedWorktreePath, showJobs: false, mobileWorktreeOpen: true, mobilePane: "sessions" }),
       toggleCollapsed: (id) => set((s) => ({ collapsed: { ...s.collapsed, [id]: !s.collapsed[id] } })),
       setActiveSession: (path, id) => set((s) => ({ activeSession: { ...s.activeSession, [path]: id } })),
       setActiveTerminal: (path, id) => set((s) => ({ activeTerminal: { ...s.activeTerminal, [path]: id } })),
@@ -265,6 +275,10 @@ export const useUi = create<UiState>()(
         askPrompts,
         writerCommand,
         agentOptions,
+        mobileTab,
+        focusedJob,
+        mobileWorktreeOpen,
+        mobilePane,
       }) => ({
         selectedProjectId,
         selectedWorktreePath,
@@ -294,6 +308,10 @@ export const useUi = create<UiState>()(
         askPrompts,
         writerCommand,
         agentOptions,
+        mobileTab,
+        focusedJob,
+        mobileWorktreeOpen,
+        mobilePane,
       }),
       merge: (persisted, current) => {
         const saved = persisted as Partial<UiState>;
@@ -308,4 +326,16 @@ export function openSession(projectId: string, session: { id: string; worktreePa
   const ui = useUi.getState();
   ui.setActiveSession(session.worktreePath, session.id);
   ui.select(projectId, session.worktreePath);
+}
+
+/** Shows a worktree and starts an agent there, or a shell without `profileId`. */
+export function startSession(projectId: string, worktreePath: string, profileId: string | null) {
+  useUi.setState({ pendingStart: { worktreePath, profileId } });
+  useUi.getState().select(projectId, worktreePath);
+}
+
+/** How an agent that can chat opens. A phone always chats: its terminal is view-only. */
+export function useAgentView(): SessionKind {
+  const agentView = useUi((s) => s.agentView);
+  return useNarrow() ? "chat" : agentView;
 }

@@ -85,6 +85,9 @@ export function canChat(profile: AgentProfile): boolean {
   return builtInOf(profile.command)?.canChat ?? false;
 }
 
+export const defaultProfileOf = (agents: AgentSettings | undefined): AgentProfile | undefined =>
+  agents?.profiles.find((p) => p.id === agents.defaultProfile) ?? agents?.profiles[0];
+
 /** The flag an agent takes to run without permission prompts, for agents that have one. */
 export function skipPermissionsFlag(command: string): string | null {
   return builtInOf(command)?.skipPermissions ?? null;

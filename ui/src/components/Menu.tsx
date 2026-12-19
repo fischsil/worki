@@ -67,13 +67,13 @@ function MenuItems({ items, onDone }: { items: MenuItem[]; onDone: () => void })
         item.onSelect({ altKey: e.altKey });
       }}
       className={clsx(
-        "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-accent hover:text-accent-fg",
+        "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-accent hover:text-accent-fg pointer-coarse:min-h-12 pointer-coarse:text-[15px]",
         item.danger && "text-removed",
       )}
     >
       <span className="flex w-4 justify-center">{item.icon}</span>
       <span className="flex-1 whitespace-nowrap">{item.label}</span>
-      {item.detail && <span className="shrink-0 text-[11px] opacity-60">{item.detail}</span>}
+      {item.detail && <span className="shrink-0 text-[11px] opacity-60 pointer-coarse:hidden">{item.detail}</span>}
       {item.checked && <Check size={13} />}
     </button>
   ));

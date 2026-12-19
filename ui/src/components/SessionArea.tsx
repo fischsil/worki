@@ -7,6 +7,7 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import {
   api,
   canChat,
+  defaultProfileOf,
   errorMessage,
   type Project,
   type SessionInfo,
@@ -19,7 +20,8 @@ import { onCommand } from "../lib/commands";
 import { useCopy } from "../lib/useCopy";
 import { type PendingSignIn, useSignIns } from "../lib/signIns";
 import { keys, rememberSession, useAgentSettings, useSessions } from "../lib/queries";
-import { useUi } from "../lib/store";
+import { useNarrow } from "../lib/narrow";
+import { useAgentView, useUi } from "../lib/store";
 import { ActivityDot, sessionState, stateLabel } from "./ActivityDot";
 import { AgentIcon } from "./AgentIcon";
 import { AgentStatus } from "./AgentStatus";
@@ -41,7 +43,8 @@ export function SessionArea({ project, worktree }: { project: Project; worktree:
   const { data: agents } = useAgentSettings();
   const activeId = useUi((s) => s.activeSession[worktree.path]);
   const setActive = useUi((s) => s.setActiveSession);
-  const agentView = useUi((s) => s.agentView);
+  const narrow = useNarrow();
+  const agentView = useAgentView();
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<string | null>(null);
   const busy = useWorktreeActivity(worktree.path);
@@ -50,7 +53,7 @@ export function SessionArea({ project, worktree }: { project: Project; worktree:
   const sessions = allSessions.filter((s) => s.worktreePath === worktree.path);
   const active = sessions.find((s) => s.id === activeId) ?? sessions[sessions.length - 1];
   const profiles = agents?.profiles ?? [];
-  const defaultProfile = profiles.find((p) => p.id === agents?.defaultProfile) ?? profiles[0];
+  const defaultProfile = defaultProfileOf(agents);
   const shellLabel = environmentShellLabel(useEffectiveIsolation(project, worktree));
 
   const spawn = useCallback(
@@ -73,6 +76,15 @@ export function SessionArea({ project, worktree }: { project: Project; worktree:
     },
     [project.id, worktree.path, qc, setActive, profiles, agentView],
   );
+
+  const pendingStart = useUi((s) => s.pendingStart);
+  const agentsLoaded = !!agents;
+  useEffect(() => {
+    const start = useUi.getState().pendingStart;
+    if (!agentsLoaded || start?.worktreePath !== worktree.path) return;
+    useUi.setState({ pendingStart: null });
+    spawn(start.profileId);
+  }, [pendingStart, agentsLoaded, worktree.path, spawn]);
 
   async function close(session: SessionInfo) {
     await api.closeSession(session.id).catch(() => {});
@@ -140,7 +152,7 @@ export function SessionArea({ project, worktree }: { project: Project; worktree:
     })),
     { key: "shell", label: shellLabel, icon: <SquareTerminal size={13} />, detail: kbd("⌘⇧T"), onSelect: () => spawn(null) },
   ];
-  const menuNote = profiles.some(canChat) && (
+  const menuNote = !narrow && profiles.some(canChat) && (
     <>
       Opens as {asKind(agentView)}; ⌥-click for {asKind(otherKind)}
     </>
@@ -185,11 +197,11 @@ export function SessionArea({ project, worktree }: { project: Project; worktree:
           </div>
         </div>
         <p className="text-[11px] text-faint">
-          {starting ?? (
+          {starting ?? (!narrow && (
             <>
               <Kbd>{kbd("⌘T")}</Kbd> starts {defaultProfile?.name ?? "an agent"}, <Kbd>{kbd("⌘⇧T")}</Kbd> a shell
             </>
-          )}
+          ))}
         </p>
       </div>
     );

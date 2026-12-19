@@ -265,6 +265,20 @@ function handle(cmd: string, args: Record<string, any>): unknown {
     case "delete_secret":
       agentSettings = { ...agentSettings, secrets: withoutSecret(args.scope, args.name) };
       return null;
+    case "spawn_chat_session":
+    case "spawn_session": {
+      const profile = agentSettings.profiles.find((p) => p.id === args.profileId);
+      const started = {
+        ...session(`started-${++shellCount}`, args.worktreePath, "idle"),
+        kind: cmd === "spawn_chat_session" ? "chat" : "terminal",
+        profileId: args.profileId,
+        title: profile?.name ?? "Shell",
+        usage: [],
+        createdAt: Date.now(),
+      };
+      sessions.push(started as unknown as (typeof sessions)[number]);
+      return started;
+    }
     case "spawn_worktree_shell": {
       const shell = {
         ...session(`panel-shell-${++shellCount}`, args.worktreePath, "idle"),

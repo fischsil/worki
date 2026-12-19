@@ -68,21 +68,23 @@ export function VariablesEditor({ scope }: { scope: string }) {
           {rows.map((row) => (
             <div key={row.name} className="flex flex-col gap-0.5 py-1.5 pr-1.5 pl-3">
               <div className="flex items-center gap-2">
-                <span className="w-48 shrink-0 truncate font-mono text-[13px] font-medium text-fg">{row.name}</span>
-                {row.secret ? (
-                  <span className="flex flex-1 items-center gap-1.5 text-xs text-muted">
-                    <KeyRound size={12} />
-                    {stored.has(row.name) ? `Secret, in the ${platform.vault}` : "Secret, no value"}
-                  </span>
-                ) : (
-                  <button
-                    onClick={() => edit(row.name, row.value ?? "")}
-                    title="Click to change"
-                    className="min-w-0 flex-1 truncate text-left font-mono text-[13px] text-muted hover:text-fg"
-                  >
-                    {row.value || <span className="text-faint">(empty)</span>}
-                  </button>
-                )}
+                <div className="flex min-w-0 flex-1 items-center gap-2 max-md:flex-col max-md:items-stretch max-md:gap-0.5 max-md:py-1">
+                  <span className="w-48 shrink-0 truncate font-mono text-[13px] font-medium text-fg max-md:w-full">{row.name}</span>
+                  {row.secret ? (
+                    <span className="flex flex-1 items-center gap-1.5 text-xs text-muted">
+                      <KeyRound size={12} />
+                      {stored.has(row.name) ? `Secret, in the ${platform.vault}` : "Secret, no value"}
+                    </span>
+                  ) : (
+                    <button
+                      onClick={() => edit(row.name, row.value ?? "")}
+                      title="Click to change"
+                      className="min-w-0 flex-1 truncate text-left font-mono text-[13px] text-muted hover:text-fg"
+                    >
+                      {row.value || <span className="text-faint">(empty)</span>}
+                    </button>
+                  )}
+                </div>
                 <IconButton label={`Remove ${row.name}`} onClick={() => remove(row)}>
                   <Trash2 size={13} />
                 </IconButton>
@@ -92,7 +94,7 @@ export function VariablesEditor({ scope }: { scope: string }) {
           ))}
         </div>
       )}
-      <div className="grid grid-cols-[192px_1fr_auto_auto] items-center gap-2">
+      <div className="grid grid-cols-[192px_1fr_auto_auto] items-center gap-2 max-md:grid-cols-[1fr_auto] max-md:*:[input]:col-span-2">
         <Input
           value={name}
           onChange={(e) => setName(e.target.value.trim())}

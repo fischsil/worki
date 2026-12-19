@@ -16,7 +16,7 @@ import { branchName, isGit, type Project, remoteDefaultBase, type Worktree, work
 import { useBranchChanges, useCompareBase, useWorktreeStatus } from "../lib/queries";
 import { type ReviewComment, useWorktreeComments } from "../lib/review";
 import { useNarrow } from "../lib/narrow";
-import { useUi } from "../lib/store";
+import { type MobilePane, useUi } from "../lib/store";
 import { plural } from "../lib/text";
 import { BranchCommits, BranchStatus, ConflictBox, Section } from "./BranchPanel";
 import { CommitBox } from "./CommitBox";
@@ -33,14 +33,13 @@ import { worktreeActions } from "./worktreeActions";
 import { ReviewBar } from "./ReviewBar";
 import { FileList } from "./FileList";
 
-type MobilePane = "sessions" | "uncommitted" | "branch";
-
 /** `onBack`: the phone layout's Back button. */
 export function WorktreeView({ project, worktree, onBack }: { project: Project; worktree: Worktree; onBack?: () => void }) {
   const openDialog = useUi((s) => s.openDialog);
   const git = isGit(project);
   const narrow = useNarrow();
-  const [mobilePane, setMobilePane] = useState<MobilePane>("sessions");
+  const mobilePane = useUi((s) => s.mobilePane);
+  const setMobilePane = useUi((s) => s.setMobilePane);
   const changesToggled = useUi((s) => s.showChanges);
   const showChanges = (narrow ? mobilePane !== "sessions" : changesToggled) && git;
   const toggleChanges = useUi((s) => s.toggleChanges);

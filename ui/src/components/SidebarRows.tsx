@@ -47,7 +47,7 @@ import { worktreeActions } from "./worktreeActions";
 import { kbd, platform } from "../lib/platform";
 
 /** Pull requests with a worktree show as one; the others are greyed out until clicked. */
-export function PullRequestSection({
+function PullRequestSection({
   id,
   title,
   project,
@@ -90,6 +90,23 @@ export function PullRequestSection({
             <OpenPullRequestRow key={pr.number} project={project} pr={pr} opening={opening.current} />
           );
         })}
+    </>
+  );
+}
+
+/** The project's open pull requests, when the sidebar lists them. */
+export function useShownPullRequests(project: Project): OpenPullRequest[] {
+  const enabled = useUi((s) => s.showPullRequests) && isGit(project);
+  const onlyRequestedReviews = useUi((s) => s.onlyRequestedReviews);
+  const { data = [] } = useOpenPullRequests(project.id, onlyRequestedReviews, enabled);
+  return enabled ? data : [];
+}
+
+export function PullRequestSections({ prs, ...rest }: { project: Project; worktrees: Worktree[]; prs: OpenPullRequest[] }) {
+  return (
+    <>
+      <PullRequestSection id="mine" title="My pull requests" prs={prs.filter((pr) => pr.authored)} {...rest} />
+      <PullRequestSection id="reviewing" title="Reviewing" prs={prs.filter((pr) => !pr.authored)} {...rest} />
     </>
   );
 }
@@ -137,7 +154,7 @@ function OpenPullRequestRow({ project, pr, opening }: { project: Project; pr: Op
     <div
       title={`${pr.title}${pr.authored ? "" : ` by ${pr.author}`}\nNo worktree yet: Check out creates one on ${pr.branch}`}
       className={clsx(
-        "group/pr flex h-7 cursor-default items-center gap-2 rounded-md pr-1 pl-7 text-faint hover:bg-hover hover:text-muted",
+        "group/pr flex h-7 cursor-default items-center gap-2 rounded-md pr-1 pl-7 text-faint hover:bg-hover hover:text-muted pointer-coarse:h-12 max-md:pr-3 max-md:pl-3.5",
         creating && "opacity-70",
       )}
     >
@@ -150,7 +167,7 @@ function OpenPullRequestRow({ project, pr, opening }: { project: Project; pr: Op
       {!creating && (
         <button
           onClick={create}
-          className="hidden h-5 shrink-0 items-center rounded px-1.5 fs-sidebar-xs font-medium text-fg ring-1 ring-line group-hover/pr:flex hover:bg-selected pointer-coarse:flex"
+          className="hidden h-5 shrink-0 items-center rounded px-1.5 fs-sidebar-xs font-medium text-fg ring-1 ring-line group-hover/pr:flex hover:bg-selected pointer-coarse:flex pointer-coarse:h-9 pointer-coarse:px-3"
         >
           Check out
         </button>
@@ -188,6 +205,17 @@ function PrNumberLink({ pr }: { pr: OpenPullRequest }) {
   );
 }
 
+export function useWorktreeSummary(project: Project, worktree: Worktree) {
+  const git = isGit(project);
+  const { data: status } = useWorktreeStatus(git ? worktree.path : null, 30_000);
+  const { data: sessions = [] } = useSessions();
+  const { data: pr } = usePullRequest(worktree.path, git && !worktree.isMain && !!worktree.branch);
+  const comments = useWorktreeComments(worktree.path).length;
+  const busy = useWorktreeActivity(worktree.path);
+  const mine = sessions.filter((s) => s.worktreePath === worktree.path);
+  return { pr, comments, busy, mine, dirty: status?.changedFiles.length ?? 0, activity: summarize(mine) };
+}
+
 export function WorktreeRow({
   project,
   worktree,
@@ -204,16 +232,9 @@ export function WorktreeRow({
   const openDialog = useUi((s) => s.openDialog);
   const qc = useQueryClient();
   const git = isGit(project);
-  const { data: status } = useWorktreeStatus(git ? worktree.path : null, 30_000);
-  const { data: sessions = [] } = useSessions();
-  const { data: pr } = usePullRequest(worktree.path, git && !worktree.isMain && !!worktree.branch);
-  const comments = useWorktreeComments(worktree.path).length;
-  const busy = useWorktreeActivity(worktree.path);
+  const { pr, comments, busy, mine, dirty, activity } = useWorktreeSummary(project, worktree);
   const [menuAt, setMenuAt] = useState<{ x: number; y: number } | null>(null);
 
-  const dirty = status?.changedFiles.length ?? 0;
-  const mine = sessions.filter((s) => s.worktreePath === worktree.path);
-  const activity = summarize(mine);
   const waitingOn = mine.find((s) => s.state.kind === "running" && s.activity === "waiting");
   const prTitle = openPr?.title ?? pr?.title;
 
@@ -265,7 +286,7 @@ export function WorktreeRow({
         {worktreeLabel(worktree)}
       </span>
       <span className="flex shrink-0 items-center gap-2">{badge}</span>
-      {activity && activity !== "exited" && (
+      {activity && (
         <ActivityDot
           state={activity}
           title={waitingOn ? `${waitingOn.title} is waiting${waitingOn.attention ? `: ${waitingOn.attention}` : ""}` : undefined}
@@ -326,31 +347,41 @@ export function SectionHeader({
 }
 
 /** The main checkout's house, the pull request's state, or a plain branch. */
-function WorktreeIcon({ worktree, pr, git }: { worktree: Worktree; pr: PullRequest | null | undefined; git: boolean }) {
+export function WorktreeIcon({
+  worktree,
+  pr,
+  git,
+  size = 13,
+}: {
+  worktree: Worktree;
+  pr: PullRequest | null | undefined;
+  git: boolean;
+  size?: number;
+}) {
   if (!git) {
     return (
       <Hint title="The project folder itself" className="text-faint">
-        <Folder size={13} />
+        <Folder size={size} />
       </Hint>
     );
   }
   if (worktree.isMain) {
     return (
       <Hint title="Main checkout: the repository folder itself" className="text-faint">
-        <House size={13} />
+        <House size={size} />
       </Hint>
     );
   }
   if (!pr) {
     return (
       <Hint title={`Worktree on branch ${worktree.branch ?? "(detached)"}, no pull request yet`} className="text-faint">
-        <GitBranch size={13} />
+        <GitBranch size={size} />
       </Hint>
     );
   }
   return (
     <Hint title={`Pull request #${pr.number} ${prStateLabel(pr)}: ${pr.title}`}>
-      <PrStateIcon pr={pr} size={13} />
+      <PrStateIcon pr={pr} size={size} />
     </Hint>
   );
 }
@@ -405,9 +436,9 @@ export function NeedsYou({ projects, shown }: { projects: Project[]; shown: Proj
   );
 }
 
-const checksFailed = (pr: PullRequest) => pr.state === "OPEN" && pr.checksFailed > 0;
+export const checksFailed = (pr: PullRequest) => pr.state === "OPEN" && pr.checksFailed > 0;
 
-function prStateLabel(pr: PullRequest) {
+export function prStateLabel(pr: PullRequest) {
   if (pr.state === "MERGED") return "merged";
   if (pr.state === "CLOSED") return "closed";
   return pr.isDraft ? "draft" : "open";
