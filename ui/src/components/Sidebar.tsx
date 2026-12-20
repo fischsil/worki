@@ -1,6 +1,8 @@
 import clsx from "clsx";
 import {
   ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Folder,
   FolderGit2,
   MoreHorizontal,
@@ -51,6 +53,7 @@ export function Sidebar() {
       <div className="flex items-center justify-between px-3 pb-1">
         <span className="fs-sidebar-xs font-semibold tracking-wide text-faint uppercase">Projects</span>
         <div className="flex items-center">
+          <CollapseAllButton projectIds={projects.filter(isGit).map((p) => p.id)} />
           <AccountFilterMenu filter={filter} size={14} />
           <AddProjectMenu addProject={addProject} size={15} />
         </div>
@@ -83,6 +86,22 @@ export function Sidebar() {
       </nav>
       {!rounded && <StatusBar />}
     </aside>
+  );
+}
+
+function CollapseAllButton({ projectIds }: { projectIds: string[] }) {
+  const allCollapsed = useUi((s) => projectIds.every((id) => s.collapsed[id]));
+  const collapseAll = useUi((s) => s.collapseAll);
+  const undoCollapseAll = useUi((s) => s.undoCollapseAll);
+  if (projectIds.length === 0) return null;
+  return allCollapsed ? (
+    <IconButton label="Undo collapse all" onClick={() => undoCollapseAll(projectIds)}>
+      <ChevronsUpDown size={14} />
+    </IconButton>
+  ) : (
+    <IconButton label="Collapse all" onClick={() => collapseAll(projectIds)}>
+      <ChevronsDownUp size={14} />
+    </IconButton>
   );
 }
 

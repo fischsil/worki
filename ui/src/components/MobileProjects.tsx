@@ -62,7 +62,8 @@ export function MobileProjects() {
 
 function ProjectCard({ project }: { project: Project }) {
   const git = isGit(project);
-  const collapsed = useUi((s) => !!s.collapsed[project.id]);
+  const openKey = `${project.id}:mobileOpen`;
+  const open = useUi((s) => !!s.collapsed[openKey]);
   const toggle = useUi((s) => s.toggleCollapsed);
   const openDialog = useUi((s) => s.openDialog);
   const { data: worktrees = [], error } = useWorktrees(project.id);
@@ -75,15 +76,15 @@ function ProjectCard({ project }: { project: Project }) {
     <section aria-label={project.name} className="rounded-xl border border-line bg-panel">
       <div className="flex min-h-14 items-center pr-1">
         <button
-          onClick={() => toggle(project.id)}
-          aria-expanded={!collapsed}
+          onClick={() => toggle(openKey)}
+          aria-expanded={open}
           className="flex min-h-14 min-w-0 flex-1 items-center gap-2 pl-3 text-left"
         >
-          <ChevronRight size={17} className={clsx("shrink-0 text-faint transition-transform", !collapsed && "rotate-90")} />
+          <ChevronRight size={17} className={clsx("shrink-0 text-faint transition-transform", open && "rotate-90")} />
           <span className="truncate text-[17px] font-semibold">{project.name}</span>
           {project.remote && <Server size={14} className="shrink-0 text-faint" />}
           {fetching && <RefreshCw size={14} className="shrink-0 animate-spin text-faint" />}
-          {collapsed && (
+          {!open && (
             <span className="ml-auto flex shrink-0 items-center gap-2 pr-1 text-[13px] text-faint">
               {git && worktrees.length}
               {activity && <ActivityDot state={activity} />}
@@ -94,15 +95,15 @@ function ProjectCard({ project }: { project: Project }) {
           <Plus size={20} />
         </IconButton>
         <Menu
-          trigger={(open) => (
-            <IconButton label={`Actions for ${project.name}`} onClick={open}>
+          trigger={(openMenu) => (
+            <IconButton label={`Actions for ${project.name}`} onClick={openMenu}>
               <MoreHorizontal size={20} />
             </IconButton>
           )}
           items={projectActions(project, openDialog, () => fetchProject.mutate(project), fetching)}
         />
       </div>
-      {!collapsed && (
+      {open && (
         <>
           {error && <p className="border-t border-line px-3 py-2 text-[13px] text-removed">{String(error)}</p>}
           {worktrees.map((w) => (

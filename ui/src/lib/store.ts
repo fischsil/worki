@@ -52,6 +52,8 @@ interface UiState {
   selectedProjectId: string | null;
   selectedWorktreePath: string | null;
   collapsed: Record<string, boolean>;
+  /** The projects that were open before the last "Collapse all". */
+  openBeforeCollapse: string[];
   /** Last focused session per worktree path. */
   activeSession: Record<string, string>;
   /** The selected terminal panel tab per worktree path. */
@@ -117,6 +119,8 @@ interface UiState {
   rememberAgentOptions: (profileId: string, options: AgentOptions) => void;
   select: (projectId: string, worktreePath: string | null) => void;
   toggleCollapsed: (projectId: string) => void;
+  collapseAll: (projectIds: string[]) => void;
+  undoCollapseAll: (projectIds: string[]) => void;
   setActiveSession: (worktreePath: string, sessionId: string) => void;
   setActiveTerminal: (worktreePath: string, sessionId: string) => void;
   setPrDraft: (worktreePath: string, draft: PrDraft | null) => void;
@@ -153,6 +157,7 @@ export const useUi = create<UiState>()(
       selectedProjectId: null,
       selectedWorktreePath: null,
       collapsed: {},
+      openBeforeCollapse: [],
       activeSession: {},
       activeTerminal: {},
       prDrafts: {},
@@ -202,6 +207,17 @@ export const useUi = create<UiState>()(
       select: (selectedProjectId, selectedWorktreePath) =>
         set({ selectedProjectId, selectedWorktreePath, showJobs: false, mobileWorktreeOpen: true, mobilePane: "sessions" }),
       toggleCollapsed: (id) => set((s) => ({ collapsed: { ...s.collapsed, [id]: !s.collapsed[id] } })),
+      collapseAll: (ids) =>
+        set((s) => ({
+          collapsed: { ...s.collapsed, ...Object.fromEntries(ids.map((id) => [id, true])) },
+          openBeforeCollapse: ids.filter((id) => !s.collapsed[id]),
+        })),
+      undoCollapseAll: (ids) =>
+        set((s) => {
+          const before = ids.filter((id) => s.openBeforeCollapse.includes(id));
+          const reopen = before.length > 0 ? before : ids;
+          return { collapsed: { ...s.collapsed, ...Object.fromEntries(reopen.map((id) => [id, false])) } };
+        }),
       setActiveSession: (path, id) => set((s) => ({ activeSession: { ...s.activeSession, [path]: id } })),
       setActiveTerminal: (path, id) => set((s) => ({ activeTerminal: { ...s.activeTerminal, [path]: id } })),
       setPrDraft: (path, draft) =>
@@ -251,6 +267,7 @@ export const useUi = create<UiState>()(
         selectedProjectId,
         selectedWorktreePath,
         collapsed,
+        openBeforeCollapse,
         showChanges,
         showTerminal,
         changesScope,
@@ -284,6 +301,7 @@ export const useUi = create<UiState>()(
         selectedProjectId,
         selectedWorktreePath,
         collapsed,
+        openBeforeCollapse,
         showChanges,
         showTerminal,
         changesScope,

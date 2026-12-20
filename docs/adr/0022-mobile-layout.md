@@ -212,7 +212,8 @@ A static sketch of the screens was made during the decision; it is not in the re
 
 - `MobileProjects` replaces the desktop's `Sidebar` on the Projects tab: its 28 px rows, hover
   tooltips, right-click menu and drag to reorder don't work with a finger. One card per project, which
-  folds; a folded one shows its number of worktrees and its most urgent state.
+  folds; a folded one shows its number of worktrees and its most urgent state. Cards start folded, and
+  the phone keeps its own fold state, apart from the sidebar's.
 - A worktree's row has two lines: its branch, then in words what the sidebar shows as icons with
   tooltips (state, failed checks, uncommitted files, comments, pull request), and a Remove button.
 - It leaves out *Needs you* (Inbox) and the jobs (Jobs tab); a job's worktrees are ordinary rows.
