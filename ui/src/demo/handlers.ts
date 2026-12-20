@@ -61,7 +61,7 @@ export function handleFixture(cmd: string, args: Record<string, any>): unknown {
       return worktrees[args.projectId] ?? [];
     case "create_worktree": {
       const { name, base } = args.req;
-      const worktree = { ...worktrees[args.projectId][0], path: `/Users/dev/worki/worktrees/${args.projectId}/${name.replace(/[^a-z0-9._]+/gi, "-")}`, branch: name, base, isMain: false };
+      const worktree = { ...worktrees[args.projectId][0], path: `${WORKI}/worktrees/${args.projectId}/${slug(name)}`, branch: name, base, isMain: false };
       worktrees[args.projectId] = [...worktrees[args.projectId], worktree];
       return new Promise((resolve) => setTimeout(() => resolve({ worktree, setupError: null }), 800));
     }

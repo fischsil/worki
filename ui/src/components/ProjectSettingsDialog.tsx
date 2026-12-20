@@ -1,5 +1,5 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ask, message } from "../lib/native";
+import { message } from "../lib/native";
 import { canReveal, revealItemInDir } from "../lib/native";
 import { Bot, Box, FolderOpen, KeyRound, Settings, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
@@ -78,7 +78,7 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
   const [page, setPage] = useState<Page>("general");
   const { data: environment } = useProjectEnvironment(project.id);
   const updateEnvironment = useUpdateProjectEnvironment(project.id);
-  const [projectFiles, setProjectFiles] = useState<ProjectFiles | null>(null);
+  const [projectFiles, setProjectFiles] = useState<ProjectFiles | null | undefined>();
   const isolationChanged = JSON.stringify(isolation) !== JSON.stringify(project.isolation);
 
   /** Saves what differs from the stored project; true when nothing is left unsaved. */
@@ -131,13 +131,7 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
 
 
   async function confirmRemoval() {
-    const files = await api.projectFiles(project.id).catch(() => null);
-    if (files) return setProjectFiles(files);
-    const ok = await ask(
-      `Remove “${project.name}” from worki? Its sessions are closed, its containers and sandboxes deleted and agent-user access removed. The repository and its worktrees stay on disk.`,
-      { title: "Remove project", kind: "warning", okLabel: "Remove" },
-    );
-    if (ok) await removeProject(false);
+    setProjectFiles(await api.projectFiles(project.id).catch(() => null));
   }
 
   async function removeProject(deleteFiles: boolean) {
@@ -305,12 +299,12 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
           </div>
         </section>
       </SettingsWindow>
-      {projectFiles && (
+      {projectFiles !== undefined && (
         <RemoveProjectDialog
           project={project}
           files={projectFiles}
           onRemove={removeProject}
-          onClose={() => setProjectFiles(null)}
+          onClose={() => setProjectFiles(undefined)}
         />
       )}
     </>

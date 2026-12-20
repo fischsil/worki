@@ -281,7 +281,7 @@ export const api = {
   addRemoteProject: (remote: Remote, path: string, password: string | null) =>
     call<Project>("add_remote_project", { remote, path, password }),
   createProject: (name: string) => call<Project>("create_project", { name }),
-  /** What deleting a project moves to the Trash; null for one outside ~/worki. */
+  /** Null for a project outside ~/worki. */
   projectFiles: (id: string) => call<ProjectFiles | null>("project_files", { id }),
   sshHosts: () => call<SshHost[]>("ssh_hosts"),
   saveSshHost: (host: SshHost, password: string | null) => call<SshHost>("save_ssh_host", { host, password }),

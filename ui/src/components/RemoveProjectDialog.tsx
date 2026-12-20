@@ -12,7 +12,7 @@ export function RemoveProjectDialog({
   onClose,
 }: {
   project: Project;
-  files: ProjectFiles;
+  files: ProjectFiles | null;
   onRemove: (deleteFiles: boolean) => void;
   onClose: () => void;
 }) {
@@ -36,15 +36,19 @@ export function RemoveProjectDialog({
         Remove <span className="font-semibold">{project.name}</span> from worki? Its sessions are closed, its containers
         and sandboxes deleted and agent-user access removed.
       </p>
-      <Checkbox checked={deleteFiles} onChange={setDeleteFiles}>
-        <span className="flex min-w-0 flex-col gap-0.5">
-          <span>Also move its files to the Trash</span>
-          <span className="selectable font-mono text-xs break-all text-muted">{files.folder}</span>
-          {files.worktrees.length > 0 && (
-            <span className="text-xs text-muted">and {plural(files.worktrees.length, "worktree")}</span>
-          )}
-        </span>
-      </Checkbox>
+      {files ? (
+        <Checkbox checked={deleteFiles} onChange={setDeleteFiles}>
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <span>Also move its files to the Trash</span>
+            <span className="selectable font-mono text-xs break-all text-muted">{files.folder}</span>
+            {files.worktrees.length > 0 && (
+              <span className="text-xs text-muted">and {plural(files.worktrees.length, "worktree")}</span>
+            )}
+          </span>
+        </Checkbox>
+      ) : (
+        <p className="leading-relaxed">The repository and its worktrees stay on disk.</p>
+      )}
     </NestedDialog>
   );
 }

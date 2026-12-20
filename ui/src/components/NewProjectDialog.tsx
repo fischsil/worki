@@ -1,11 +1,9 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { LoaderCircle } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { api } from "../lib/api";
 import { useNarrow } from "../lib/narrow";
-import { keys } from "../lib/queries";
-import { useUi } from "../lib/store";
+import { useOpenAddedProject } from "../lib/queries";
 import { useAsyncAction } from "../lib/useAsyncAction";
 import { Dialog } from "./Dialog";
 import { Button, ErrorText, Field, Input } from "./ui";
@@ -17,9 +15,8 @@ export function NewProjectDialog({
   choices?: ReactNode;
   onClose: () => void;
 }) {
-  const qc = useQueryClient();
+  const openAdded = useOpenAddedProject();
   const narrow = useNarrow();
-  const select = useUi((s) => s.select);
   const [name, setName] = useState("");
   const { busy, error, run } = useAsyncAction();
   const ready = !!name.trim() && !busy;
@@ -28,8 +25,7 @@ export function NewProjectDialog({
     if (!ready) return;
     run(async () => {
       const project = await api.createProject(name);
-      await qc.invalidateQueries({ queryKey: keys.projects });
-      select(project.id, project.repoPath);
+      await openAdded(project);
       onClose();
     });
   }

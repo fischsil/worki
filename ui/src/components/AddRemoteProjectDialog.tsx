@@ -1,19 +1,15 @@
-import { useQueryClient } from "@tanstack/react-query";
 import { LoaderCircle } from "lucide-react";
 import { useState } from "react";
 
-import { api, FOLDER_ADDED, isGit } from "../lib/api";
-import { keys } from "../lib/queries";
-import { useUi } from "../lib/store";
-import { toast } from "../lib/toast";
+import { api } from "../lib/api";
+import { useOpenAddedProject } from "../lib/queries";
 import { useAsyncAction } from "../lib/useAsyncAction";
 import { parseRemote, RemoteFields, remoteForm } from "./RemoteFields";
 import { Button, ErrorText, Field, Input } from "./ui";
 import { Dialog } from "./Dialog";
 
 export function AddRemoteProjectDialog({ onClose }: { onClose: () => void }) {
-  const qc = useQueryClient();
-  const select = useUi((s) => s.select);
+  const openAdded = useOpenAddedProject();
   const [form, setForm] = useState(() => remoteForm(null));
   const [path, setPath] = useState("");
   const { busy: adding, error, setError, run } = useAsyncAction();
@@ -23,9 +19,7 @@ export function AddRemoteProjectDialog({ onClose }: { onClose: () => void }) {
     if (typeof remote === "string") return setError(remote);
     run(async () => {
       const project = await api.addRemoteProject(remote, path.trim(), form.password || null);
-      await qc.invalidateQueries({ queryKey: keys.projects });
-      select(project.id, project.repoPath);
-      if (!isGit(project)) toast(FOLDER_ADDED);
+      await openAdded(project);
       onClose();
     });
   }

@@ -226,6 +226,7 @@ export const useWorktrees = (projectId: string) =>
   useQuery({
     queryKey: keys.worktrees(projectId),
     queryFn: () => api.listWorktrees(projectId),
+    enabled: !!projectId,
     refetchInterval: 15_000,
   });
 
@@ -265,20 +266,24 @@ export const useBranches = (projectId: string) =>
 export const useSetupScripts = (projectId: string) =>
   useQuery({ queryKey: keys.setupScripts(projectId), queryFn: () => api.setupScripts(projectId) });
 
-export function useAddProject() {
+export function useOpenAddedProject() {
   const qc = useQueryClient();
   const select = useUi((s) => s.select);
+  return async (project: Project) => {
+    await qc.invalidateQueries({ queryKey: keys.projects });
+    select(project.id, project.repoPath);
+    if (!isGit(project)) toast(FOLDER_ADDED);
+  };
+}
+
+export function useAddProject() {
+  const openAdded = useOpenAddedProject();
   return useMutation({
     mutationFn: async () => {
       const path = await open({ directory: true, title: "Choose a git repository or a folder" });
       return path ? api.addProject(path) : null;
     },
-    onSuccess: (project) => {
-      if (!project) return;
-      qc.invalidateQueries({ queryKey: keys.projects });
-      select(project.id, project.repoPath);
-      if (!isGit(project)) toast(FOLDER_ADDED);
-    },
+    onSuccess: (project) => project && openAdded(project),
   });
 }
 
