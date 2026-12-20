@@ -16,9 +16,9 @@ worktrees, isolation and secrets.
   started through `sessions::start_chat` and so through `Backend::launch` (ADR 0002); there is no
   second launch path.
 - **Storage** (`worki-core/src/jobs.rs`, `store.rs`, migration 4): table `jobs` (spec as JSON,
-  `enabled`, `next_run_at`, the job's own `worktree_path`) and table `job_runs` (status, message,
-  session id, worktree, `seen`). Both cascade from their project. Runs are pruned to 200 per job
-  and 90 days; active runs are kept.
+  `enabled`, `next_run_at`, the job's own `worktree_path`) and table `job_runs` (status, message
+  cut to 300 characters at a word, session id, worktree, `seen`). Both cascade from their
+  project. Runs are pruned to 200 per job and 90 days; active runs are kept.
 - **Schedule**: every N minutes (at least 1), or at `HH:MM` local time on chosen weekdays. A time
   a clock change skips runs an hour later. No cron.
 - **Places**: a fresh worktree per run (branch `job/<key>/<MMDD-HHMMSS>` from the project's

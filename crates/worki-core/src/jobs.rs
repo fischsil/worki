@@ -14,6 +14,7 @@ const RECENT_RUNS: usize = 5;
 const KEEP_RUNS: usize = 200;
 const KEEP_RUN_SECS: i64 = 90 * 24 * 60 * 60;
 const MIN_INTERVAL_MINUTES: u32 = 1;
+const MAX_MESSAGE_CHARS: usize = 300;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(
@@ -164,6 +165,24 @@ fn run_conversation(job: &Job, run: JobRun) -> Option<Conversation> {
         worktree: run.worktree_path?,
         profile_id: job.spec.profile_id.clone(),
     })
+}
+
+/// A run's message as it is stored: at most [`MAX_MESSAGE_CHARS`], cut at a word, with "…".
+pub fn short_message(message: Option<String>) -> Option<String> {
+    let message = message?;
+    let message = message.trim();
+    if message.chars().count() <= MAX_MESSAGE_CHARS {
+        return Some(message.to_owned());
+    }
+    let (end, _) = message
+        .char_indices()
+        .nth(MAX_MESSAGE_CHARS - 1)
+        .expect("longer than the limit");
+    let cut = &message[..end];
+    let cut = cut
+        .rfind(char::is_whitespace)
+        .map_or(cut, |space| &cut[..space]);
+    Some(format!("{}…", cut.trim_end()))
 }
 
 pub fn now() -> i64 {
@@ -414,7 +433,7 @@ impl ProjectService {
             started_at: at,
             finished_at: (!status.is_active()).then_some(at),
             status,
-            message,
+            message: short_message(message),
             session_id: None,
             worktree_path: None,
             seen: false,
@@ -445,6 +464,7 @@ impl ProjectService {
         if !run.status.is_active() && run.finished_at.is_none() {
             run.finished_at = Some(now());
         }
+        run.message = short_message(run.message);
         self.store.put_job_run(&run)?;
         Ok(run)
     }
@@ -499,6 +519,20 @@ mod tests {
             worktree_path: None,
             created_at: 0,
         }
+    }
+
+    #[test]
+    fn long_messages_are_cut_at_a_word() {
+        assert_eq!(short_message(Some(" ok ".into())).as_deref(), Some("ok"));
+        let long = "word ".repeat(100);
+        let short = short_message(Some(long)).unwrap();
+        assert!(short.chars().count() <= MAX_MESSAGE_CHARS);
+        assert!(short.ends_with("word…"), "{short}");
+        let unbroken = "é".repeat(400);
+        assert_eq!(
+            short_message(Some(unbroken)).unwrap().chars().count(),
+            MAX_MESSAGE_CHARS
+        );
     }
 
     #[test]

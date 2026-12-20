@@ -1,6 +1,6 @@
 //! What a job run's status is, from its session and how the agent's turns ended.
 
-use worki_core::jobs::{JobRun, RunStatus};
+use worki_core::jobs::{short_message, JobRun, RunStatus};
 use worki_pty::chat::TurnOutcome;
 use worki_pty::{Activity, SessionInfo, SessionState};
 
@@ -21,7 +21,7 @@ impl Verdict {
     fn new(status: RunStatus, message: Option<String>) -> Self {
         Self {
             status,
-            message,
+            message: short_message(message),
             by_user: false,
         }
     }
