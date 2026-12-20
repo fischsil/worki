@@ -1,4 +1,7 @@
-import type { ProjectIsolation } from "./api";
+import type { ProjectIsolation, SessionInfo } from "./api";
+
+/** A chat that works or waits, as far as job runs care. */
+export type LiveChat = Pick<SessionInfo, "id" | "activity" | "attention">;
 
 /** When a job runs: every `minutes`, or at `at` (HH:MM, local time) on `days` (0 = Monday). */
 export type JobSchedule = { kind: "interval"; minutes: number } | { kind: "days"; days: number[]; at: string };
@@ -52,3 +55,15 @@ export interface JobOverview extends Job {
 export function runNeedsUser(run: JobRun): boolean {
   return !run.seen && (run.status === "waiting" || run.status === "failed");
 }
+
+/** A finished run whose chat the user went on with works or waits again, as its chat does. */
+export function liveRun(run: JobRun, chats: LiveChat[]): JobRun {
+  if (run.finishedAt === null || !run.sessionId) return run;
+  const chat = chats.find((c) => c.id === run.sessionId);
+  if (!chat) return run;
+  if (chat.activity !== "waiting") return { ...run, status: "running" };
+  return { ...run, status: "waiting", message: chat.attention ?? run.message };
+}
+
+export const withLiveRuns = (jobs: JobOverview[], chats: LiveChat[]): JobOverview[] =>
+  jobs.map((job) => ({ ...job, runs: job.runs.map((run) => liveRun(run, chats)) }));

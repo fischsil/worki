@@ -358,6 +358,7 @@ pub(crate) struct Doing {
     pub activity: Activity,
     pub attention: Option<String>,
     pub turns_ended: u32,
+    pub outcome: Option<crate::chat::TurnOutcome>,
     pub request: Option<crate::chat::OpenRequest>,
 }
 

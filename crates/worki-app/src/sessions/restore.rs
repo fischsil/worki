@@ -269,6 +269,7 @@ pub async fn restore_remote_sessions(state: State<'_, AppState>) -> CmdResult<us
                 attention: None,
                 request: None,
                 turns_ended: 0,
+                outcome: None,
                 usage: Vec::new(),
                 agent: Default::default(),
                 account: None,

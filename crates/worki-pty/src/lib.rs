@@ -105,6 +105,9 @@ pub struct SessionInfo {
     pub request: Option<chat::OpenRequest>,
     /// Turns a chat agent finished; always 0 for a terminal.
     pub turns_ended: u32,
+    /// How the chat agent's last turn ended.
+    #[serde(skip)]
+    pub outcome: Option<chat::TurnOutcome>,
     /// Tokens the agent's current conversation used, per model; empty until it reports any.
     pub usage: Vec<ModelUsage>,
     /// Model, effort, context and the like, as the agent last reported them.
@@ -229,6 +232,7 @@ impl SessionHost {
             attention: None,
             request: None,
             turns_ended: 0,
+            outcome: None,
             usage: Vec::new(),
             agent: AgentState::default(),
             account: None,
@@ -470,6 +474,7 @@ fn refresh(session: &Session, on_change: &OnChange) {
                 activity: tracker.activity(Instant::now()),
                 attention: tracker.message(),
                 turns_ended: 0,
+                outcome: None,
                 request: None,
             }
         }
@@ -490,6 +495,7 @@ fn refresh(session: &Session, on_change: &OnChange) {
         }
         info.attention = doing.attention;
         info.turns_ended = doing.turns_ended;
+        info.outcome = doing.outcome;
         info.request = doing.request;
         info.clone()
     };

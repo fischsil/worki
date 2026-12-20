@@ -75,6 +75,9 @@ const MIGRATIONS: &[&str] = &[
     UPDATE jobs SET key = substr(id, 1, 8);
     CREATE UNIQUE INDEX jobs_by_key ON jobs (project_id, key);
 "#,
+    r#"
+    CREATE INDEX job_runs_by_session ON job_runs (session_id);
+"#,
 ];
 
 const SELECT_JOB: &str =
@@ -296,6 +299,17 @@ impl Store {
             &format!("{SELECT_RUN} WHERE worktree_path = ?1 AND session_id IS NOT NULL"),
             [worktree.to_string_lossy()],
         )
+    }
+
+    pub fn job_run_by_session(&self, session_id: &str) -> Result<Option<JobRun>> {
+        Ok(self
+            .conn()
+            .query_row(
+                &format!("{SELECT_RUN} WHERE session_id = ?1"),
+                [session_id],
+                row_to_run,
+            )
+            .optional()?)
     }
 
     pub fn last_job_session(&self, job_id: &str) -> Result<Option<String>> {

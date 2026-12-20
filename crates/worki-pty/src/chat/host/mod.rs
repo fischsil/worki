@@ -13,6 +13,7 @@ use anyhow::{anyhow, bail, Context, Result};
 use super::journal::{same_start, Call, Journal};
 use super::{
     Attachment, ChatEvent, ChatProtocol, ChatSetting, OpenRequest, PermissionAnswer, StateUpdate,
+    TurnOutcome,
 };
 use crate::activity::{Doing, Tracker};
 use crate::{
@@ -86,12 +87,24 @@ struct Turn {
     pending: Vec<(OpenRequest, String)>,
     /// Subagents and other jobs the agent still runs after its turn ended.
     background: usize,
+    /// A message was sent in this session, so what follows isn't a resumed chat's history.
+    live: bool,
+    /// The last text the agent finished in this turn.
+    text: String,
+    outcome: Option<TurnOutcome>,
 }
 
 impl Turn {
     fn apply(&mut self, event: &ChatEvent) {
         match event {
-            ChatEvent::User { .. } | ChatEvent::UserRead { .. } => self.working = true,
+            ChatEvent::User { id, .. } => {
+                self.working = true;
+                self.live |= id.is_some();
+            }
+            ChatEvent::UserRead { .. } => self.working = true,
+            ChatEvent::Text {
+                text, parent: None, ..
+            } if self.live => self.text.clone_from(text),
             ChatEvent::Permission {
                 request_id,
                 tool,
@@ -116,9 +129,21 @@ impl Turn {
                     .retain(|(request, _)| request.id != *request_id);
             }
             ChatEvent::BackgroundTasks { tasks } => self.background = tasks.len(),
-            ChatEvent::TurnEnded { .. } => {
+            ChatEvent::TurnEnded {
+                ok,
+                interrupted,
+                error,
+            } => {
                 self.working = false;
                 self.ended += 1;
+                if self.live {
+                    self.outcome = Some(TurnOutcome {
+                        ok: *ok,
+                        interrupted: *interrupted,
+                        error: error.clone(),
+                        text: std::mem::take(&mut self.text),
+                    });
+                }
                 self.pending.clear();
             }
             ChatEvent::Exited { .. } => {
@@ -141,6 +166,7 @@ impl Turn {
             activity,
             attention: first.map(|(_, ask)| ask.clone()),
             turns_ended: self.ended,
+            outcome: self.outcome.clone(),
             request: first.map(|(request, _)| request.clone()),
         }
     }
@@ -252,6 +278,7 @@ impl SessionHost {
             attention: None,
             request: None,
             turns_ended: 0,
+            outcome: None,
             usage: Vec::new(),
             agent: AgentState::default(),
             account: None,

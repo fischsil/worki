@@ -1,6 +1,6 @@
 import { type QueryClient, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
 import { open } from "./native";
-import { useState } from "react";
+import { useCallback, useState } from "react";
 
 import {
   api,
@@ -9,10 +9,15 @@ import {
   type Isolation,
   type IsolationSettings,
   isGit,
+  type JobOverview,
+  type JobRun,
+  liveRun,
+  type LiveChat,
   type Project,
   type ProjectEnvironment,
   type Remote,
   type SessionInfo,
+  withLiveRuns,
 } from "./api";
 import { useUi } from "./store";
 import { toast } from "./toast";
@@ -59,7 +64,28 @@ export const keys = {
   jobRuns: (jobId: string) => ["jobs", jobId, "runs"] as const,
 };
 
-export const useJobs = () => useQuery({ queryKey: keys.jobs, queryFn: api.listJobs });
+const liveChats = (all: SessionInfo[]): LiveChat[] =>
+  all
+    .filter((s) => s.state.kind === "running" && s.activity !== "idle")
+    .map(({ id, activity, attention }) => ({ id, activity, attention }));
+
+/** Only changes when a session starts or stops working or waiting, so job lists don't render on every session event. */
+const useLiveChats = () =>
+  useQuery({ queryKey: keys.sessions, queryFn: api.listSessions, select: liveChats }).data ?? NO_CHATS;
+const NO_CHATS: LiveChat[] = [];
+
+export function useJobs() {
+  const chats = useLiveChats();
+  const select = useCallback((jobs: JobOverview[]) => withLiveRuns(jobs, chats), [chats]);
+  return useQuery({ queryKey: keys.jobs, queryFn: api.listJobs, select });
+}
+
+/** Every run of a job that worki keeps, once `enabled`. */
+export function useAllJobRuns(jobId: string, enabled: boolean) {
+  const chats = useLiveChats();
+  const select = useCallback((runs: JobRun[]) => runs.map((run) => liveRun(run, chats)), [chats]);
+  return useQuery({ queryKey: keys.jobRuns(jobId), queryFn: () => api.jobRuns(jobId), enabled, select });
+}
 
 export const useOpenerSettings = () =>
   useQuery({ queryKey: keys.openers, queryFn: api.openerSettings, enabled: offers("open_in_app") });

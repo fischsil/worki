@@ -8,12 +8,17 @@ use worki_core::jobs::{self, Due, Job, JobOverview, JobRun, JobSpec, Place, RunS
 use worki_core::launch::ChatAgent;
 use worki_core::{CreateWorktree, Project, ProjectKind};
 use worki_pty::chat::ChatSetting;
-use worki_pty::{Activity, SessionState};
+use worki_pty::{Activity, SessionInfo, SessionState};
 
 use crate::commands::create_worktree_tracked;
 use crate::rpc::{self, Data};
 use crate::sessions::{discard_conversations, start_chat};
 use crate::{err, AppState, CmdResult};
+
+mod result;
+mod status;
+
+use result::RESULT_INSTRUCTION;
 
 const TICK: Duration = Duration::from_secs(10);
 const NEVER_STARTED: &str = "worki stopped before the run started";
@@ -26,6 +31,13 @@ pub struct JobRuns {
     starting: Mutex<HashSet<String>>,
     /// Chats of finished runs, by session id.
     ended: Mutex<HashMap<String, Ended>>,
+    /// The turns of each chat, by session id, whose outcome is already in its run.
+    handled: Mutex<HashMap<String, Handled>>,
+}
+
+struct Handled {
+    created_at: u64,
+    turns: u32,
 }
 
 struct Ended {
@@ -66,8 +78,10 @@ pub fn start_scheduler(app: App) {
 
 async fn tick(app: &App) {
     let state = app.state::<AppState>();
-    let mut changed = refresh_runs(app, state);
-    close_ended_chats(app, state);
+    let sessions = state.sessions.list();
+    let mut changed = refresh_runs(app, state, &sessions);
+    changed |= refresh_continued_runs(app, state, &sessions);
+    close_ended_chats(app, state, &sessions);
     match state.projects.take_due_jobs(jobs::now()) {
         Ok(due) => {
             for (job, due) in due {
@@ -110,7 +124,7 @@ fn interrupt_runs(app: &App) {
 }
 
 /// Moves active runs on from what their sessions do now.
-fn refresh_runs(app: &App, state: &AppState) -> bool {
+fn refresh_runs(app: &App, state: &AppState, sessions: &[SessionInfo]) -> bool {
     let runs = app.state::<JobRuns>();
     let active = match state.projects.active_job_runs() {
         Ok(active) => active,
@@ -122,7 +136,6 @@ fn refresh_runs(app: &App, state: &AppState) -> bool {
     if active.is_empty() {
         return false;
     }
-    let sessions = state.sessions.list();
     let mut changed = false;
     for run in active {
         let Some(session_id) = run.session_id.clone() else {
@@ -133,24 +146,9 @@ fn refresh_runs(app: &App, state: &AppState) -> bool {
             continue;
         };
         let session = sessions.iter().find(|s| s.id == session_id);
-        let (status, message) = match session {
-            None => (RunStatus::Done, Some("The session was closed".into())),
-            Some(s) => match (&s.state, s.activity) {
-                (SessionState::Exited { code }, _) if *code != 0 => (
-                    RunStatus::Failed,
-                    Some(format!("The agent exited with code {code}")),
-                ),
-                (SessionState::Exited { .. }, _) => (RunStatus::Done, None),
-                (SessionState::Running, Activity::Waiting) => {
-                    (RunStatus::Waiting, s.attention.clone())
-                }
-                (SessionState::Running, Activity::Idle) if s.turns_ended > 0 => {
-                    (RunStatus::Done, None)
-                }
-                (SessionState::Running, _) => (RunStatus::Running, None),
-            },
-        };
-        let message = message.or_else(|| run.message.clone());
+        let verdict = status::active(session);
+        let status = verdict.status;
+        let message = verdict.message.clone().or_else(|| run.message.clone());
         if status.is_active() {
             if status != run.status || message != run.message {
                 changed = true;
@@ -165,6 +163,7 @@ fn refresh_runs(app: &App, state: &AppState) -> bool {
             }
         } else {
             if let Some(s) = session {
+                handled(runs, s);
                 lock(&runs.ended).insert(
                     s.id.clone(),
                     Ended {
@@ -173,22 +172,88 @@ fn refresh_runs(app: &App, state: &AppState) -> bool {
                     },
                 );
             }
-            finish(state, run, status, message);
+            finish(
+                state,
+                JobRun {
+                    seen: verdict.seen(run.seen),
+                    ..run
+                },
+                status,
+                message,
+            );
             changed = true;
         }
     }
     changed
 }
 
+fn handled(runs: &JobRuns, s: &SessionInfo) {
+    lock(&runs.handled).insert(
+        s.id.clone(),
+        Handled {
+            created_at: s.created_at,
+            turns: s.turns_ended,
+        },
+    );
+}
+
+/// Moves finished runs on from the turns of chats the user went on with: a new result, or a
+/// failure again, which then needs the user again.
+fn refresh_continued_runs(app: &App, state: &AppState, sessions: &[SessionInfo]) -> bool {
+    let runs = app.state::<JobRuns>();
+    lock(&runs.handled).retain(|id, _| sessions.iter().any(|s| &s.id == id));
+    let mut changed = false;
+    for s in sessions {
+        let Some(outcome) = &s.outcome else { continue };
+        if s.state != SessionState::Running || s.activity != Activity::Idle {
+            continue;
+        }
+        let known = lock(&runs.handled)
+            .get(&s.id)
+            .filter(|h| h.created_at == s.created_at)
+            .map(|h| h.turns);
+        if known.is_some_and(|turns| turns >= s.turns_ended) {
+            continue;
+        }
+        handled(runs, s);
+        let run = match state.projects.job_run_by_session(&s.id) {
+            Ok(Some(run)) if !run.status.is_active() => run,
+            Ok(_) => continue,
+            Err(e) => {
+                tracing::warn!("reading the job run of session {}: {e:#}", s.id);
+                continue;
+            }
+        };
+        let Some(verdict) = status::continued(&run, outcome) else {
+            continue;
+        };
+        // A chat worki reattached to replays its turns; the same outcome again isn't news.
+        let same = verdict.status == run.status && verdict.message == run.message;
+        if known.is_none() && s.resumable && same {
+            continue;
+        }
+        save(
+            state,
+            JobRun {
+                seen: verdict.seen(run.seen),
+                status: verdict.status,
+                message: verdict.message,
+                ..run
+            },
+        );
+        changed = true;
+    }
+    changed
+}
+
 /// Closes a finished run's chat once it has sat idle for [`KEEP_CHAT`]. A chat the user went on
 /// with after the run is theirs and stays.
-fn close_ended_chats(app: &App, state: &AppState) {
+fn close_ended_chats(app: &App, state: &AppState, sessions: &[SessionInfo]) {
     let runs = app.state::<JobRuns>();
     let mut ended = lock(&runs.ended);
     if ended.is_empty() {
         return;
     }
-    let sessions = state.sessions.list();
     ended.retain(|id, ended| {
         let Some(s) = sessions.iter().find(|s| &s.id == id) else {
             return false;
@@ -299,7 +364,11 @@ async fn run_job(state: &AppState, job: &Job) -> Result<(String, PathBuf, Vec<St
     let warnings = apply_settings(state, &info.id, &job.spec);
     state
         .sessions
-        .send_message(&info.id, &job.spec.prompt, &[])
+        .send_message(
+            &info.id,
+            &format!("{}\n\n{RESULT_INSTRUCTION}", job.spec.prompt.trim_end()),
+            &[],
+        )
         .map_err(err)?;
     Ok((info.id, path, warnings))
 }

@@ -24,6 +24,48 @@ fn a_chat_works_while_its_background_tasks_run() {
 }
 
 #[test]
+fn keeps_how_turns_that_follow_a_message_ended() {
+    let user = |id: Option<&str>| ChatEvent::User {
+        id: id.map(str::to_owned),
+        text: "go".into(),
+        attachments: vec![],
+    };
+    let text = |text: &str, parent: Option<&str>| ChatEvent::Text {
+        id: "t".into(),
+        text: text.into(),
+        parent: parent.map(str::to_owned),
+    };
+    let ended = |error: Option<&str>| ChatEvent::TurnEnded {
+        ok: error.is_none(),
+        interrupted: false,
+        error: error.map(str::to_owned),
+    };
+    let mut turn = Turn::default();
+    for event in [user(None), text("earlier", None), ended(None)] {
+        turn.apply(&event);
+    }
+    assert_eq!(turn.activity().outcome, None, "history doesn't count");
+
+    for event in [
+        user(Some("m1")),
+        text("answer", None),
+        text("subagent", Some("tool")),
+        ended(None),
+    ] {
+        turn.apply(&event);
+    }
+    assert_eq!(turn.activity().outcome.unwrap().text, "answer");
+
+    turn.apply(&user(Some("m2")));
+    turn.apply(&ended(Some("overloaded")));
+    let outcome = turn.activity().outcome.unwrap();
+    assert_eq!(
+        (outcome.error.as_deref(), outcome.text.as_str()),
+        (Some("overloaded"), "")
+    );
+}
+
+#[test]
 fn tracks_the_first_open_request() {
     let mut turn = Turn::default();
     let ask = |id: &str, command: &str| ChatEvent::Permission {

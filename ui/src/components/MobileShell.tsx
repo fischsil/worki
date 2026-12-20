@@ -163,7 +163,7 @@ function Inbox() {
             <MobileCard onOpen={() => setTab("jobs")}>
               <div className="flex items-center gap-2">
                 <BellRing size={13} className="text-warn" />
-                <span className="text-[15px] font-semibold">{plural(jobsWaiting, "job run")} waiting</span>
+                <span className="text-[15px] font-semibold">{plural(jobsWaiting, "job run")} {jobsWaiting === 1 ? "needs" : "need"} you</span>
               </div>
             </MobileCard>
           )}

@@ -32,7 +32,7 @@ worktrees, isolation and secrets.
   project (ADR 0019) has only its folder, so a job there is a "global" job. The main checkout
   refuses User Isolation when the job is saved (ADR 0003), and a run is skipped while another
   session is open there.
-- **Scheduler** (`crates/worki-app/src/jobs.rs`): a 10 s tick in the app process (ADR 0010, no daemon).
+- **Scheduler** (`crates/worki-app/src/jobs/mod.rs`): a 10 s tick in the app process (ADR 0010, no daemon).
   `take_due_jobs` moves each due job's `next_run_at` on before it starts, so a job is never due
   twice. A run due more than 5 minutes ago (worki was closed) runs once if the job catches up,
   else is recorded as skipped. A job whose previous run is still active records a skipped run.
@@ -40,14 +40,32 @@ worktrees, isolation and secrets.
   chat setting path. An ACP agent queues model and permission mode until its session exists and
   sends them ahead of the first prompt; it has no effort. A setting that fails is kept as the
   run's message.
-- **Run status** comes from the run's session, each tick:
+- **The agent reports its result.** The prompt worki sends ends with `RESULT_INSTRUCTION`
+  (`crates/worki-app/src/jobs/result.rs`): the final message ends with a line
+  `Result: success — <summary>` or `Result: failure — <reason>`. A line, not an MCP tool, because
+  it works for every chat agent and needs no approval that would hold an unattended run up.
+  The chat layer knows nothing of it: `SessionInfo.outcome` (not sent to the UI) keeps how the
+  last turn ended (`TurnEnded`'s `ok`, `interrupted`, `error`) and the main agent's last text in
+  it, and the scheduler reads the line from that text. Only turns after a message sent in the
+  session count, so a resumed conversation's history doesn't.
+- **Run status** comes from the run's session, each tick (`crates/worki-app/src/jobs/status.rs`):
   - `waiting`: the session waits for the user (activity `Waiting`);
   - `running`: the chat works, which includes while its subagents and other background jobs run;
-  - `done`: the chat is idle and finished at least one turn (`SessionInfo.turns_ended`), or it
-    exited with code 0, or was closed;
+  - once the chat is idle after a turn, or exited with code 0: `failed` with the error when the
+    last turn ended with one, `failed` with "Stopped" (not needing the user) when the user
+    stopped it, else `failed` or `done` as the result line says, else `done` with "The agent
+    didn't report a result";
+  - `done` also when the session was closed;
   - `failed`: the launch failed, the agent exited with another code, or worki stopped before the
     run's session started;
   - `skipped`: see above.
+  A failed run needs the user (the jobs' "Needs you") until they open or dismiss it.
+- **Continuing a finished run.** The UI shows a finished run as `running` or `waiting` while the
+  chat the user went on with works or waits (`liveRun`, applied in `useJobs`); the stored run
+  stays finished, keeps its duration and doesn't hold the next run up. When such a chat finishes
+  a turn, a new result line sets the run's status again, and an error does while the run had
+  failed; a failure needs the user again. worki remembers in memory which turns of each chat it
+  already took; a chat it reattached to replays them, and the same outcome again changes nothing.
   A run that ends is forgotten from the saved sessions, so worki doesn't reopen every old run at
   start; "Open session" resumes its chat by the session id instead. The next run of the job
   closes the last run's chat while it is idle, so one idle agent stays per job. A finished
@@ -75,7 +93,8 @@ worktrees, isolation and secrets.
 
 - Jobs run only while worki is open.
 - Agents that can't chat (`canChat` false) can't run jobs.
-- "Done" means the agent stopped and waits; worki can't tell a finished task from one it gave up.
+- "Done" and "failed" are what the agent says of its task; worki doesn't check it. An agent that
+  forgets the result line ends as "done" with a message saying so.
 - Fresh worktrees are not removed after a run; the user removes them like any worktree. The
   sidebar finds a job's worktrees by its runs and by the `job/<key>/` branch prefix.
 

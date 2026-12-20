@@ -433,6 +433,10 @@ impl ProjectService {
         self.store.job_runs(job_id, KEEP_RUNS)
     }
 
+    pub fn job_run_by_session(&self, session_id: &str) -> Result<Option<JobRun>> {
+        self.store.job_run_by_session(session_id)
+    }
+
     pub fn active_job_runs(&self) -> Result<Vec<JobRun>> {
         self.store.active_job_runs()
     }

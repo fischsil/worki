@@ -1,11 +1,11 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { useState } from "react";
 
 import { api, errorMessage, type JobOverview, type JobRun } from "../lib/api";
 import { STATUS_CLASS, STATUS_LABEL } from "../lib/jobs";
 import { ask as confirm } from "../lib/native";
-import { keys } from "../lib/queries";
+import { keys, useAllJobRuns } from "../lib/queries";
 import { elapsed, useNow } from "../lib/time";
 import { toast } from "../lib/toast";
 import { Switch } from "./ui";
@@ -49,7 +49,7 @@ export function JobSwitch({ job }: { job: JobOverview }) {
 /** A job's latest runs, and all that worki keeps once asked for. */
 export function useRuns(job: JobOverview) {
   const [wanted, setWanted] = useState(false);
-  const { data } = useQuery({ queryKey: keys.jobRuns(job.id), queryFn: () => api.jobRuns(job.id), enabled: wanted });
+  const { data } = useAllJobRuns(job.id, wanted);
   const all = wanted && !!data;
   return { runs: all ? data : job.runs, all, showAll: () => setWanted(true) };
 }
