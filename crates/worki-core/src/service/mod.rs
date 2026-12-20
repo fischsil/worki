@@ -19,11 +19,11 @@ mod accounts;
 mod agent_setup;
 mod environments;
 mod git_ops;
-mod ideas;
+mod new_project;
 mod settings;
 mod worktrees;
 
-pub use ideas::IdeaFiles;
+pub use new_project::ProjectFiles;
 
 const AGENT_SETTINGS_KEY: &str = "agents";
 const ISOLATION_SETTINGS_KEY: &str = "isolation";
@@ -71,7 +71,7 @@ done"#;
 
 pub struct ProjectService {
     pub(crate) store: Store,
-    ideas_dir: PathBuf,
+    worki_dir: PathBuf,
     move_to_trash: fn(&Path) -> anyhow::Result<()>,
 }
 
@@ -103,16 +103,20 @@ impl ProjectService {
     pub fn new(store: Store) -> Self {
         Self {
             store,
-            ideas_dir: paths::ideas_dir(),
+            worki_dir: paths::worki_dir(),
             move_to_trash: worki_isolation::os::move_to_trash,
         }
     }
 
-    /// Keeps ideas in `dir` and deletes their files with `move_to_trash`, so tests leave the
+    /// Creates new projects in `dir` and deletes their files with `move_to_trash`, so tests leave the
     /// user's home and Trash alone.
-    pub fn with_ideas(self, dir: PathBuf, move_to_trash: fn(&Path) -> anyhow::Result<()>) -> Self {
+    pub fn with_worki_dir(
+        self,
+        dir: PathBuf,
+        move_to_trash: fn(&Path) -> anyhow::Result<()>,
+    ) -> Self {
         Self {
-            ideas_dir: dir,
+            worki_dir: dir,
             move_to_trash,
             ..self
         }

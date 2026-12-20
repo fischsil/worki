@@ -25,7 +25,7 @@ import {
   worktrees,
 } from "./fixtures";
 
-const IDEAS = "/Users/dev/worki/ideas";
+const WORKI = "/Users/dev/worki";
 
 export function handleFixture(cmd: string, args: Record<string, any>): unknown {
   switch (cmd) {
@@ -41,17 +41,17 @@ export function handleFixture(cmd: string, args: Record<string, any>): unknown {
       if (project) Object.assign(project, args.patch);
       return project;
     }
-    case "create_idea_project": {
+    case "create_project": {
       const folder = slug(args.name);
-      const idea = { ...project(folder, `${IDEAS}/${folder}`), name: args.name.trim() };
-      if (projects.some((p) => p.id === idea.id)) throw `path already exists: ${idea.repoPath}`;
-      projects.push(idea);
-      worktrees[idea.id] = [{ ...worktrees["acme-web"][0], path: idea.repoPath, branch: "main" }];
-      return idea;
+      const created = { ...project(folder, `${WORKI}/${folder}`), name: args.name.trim() };
+      if (projects.some((p) => p.id === created.id)) throw `path already exists: ${created.repoPath}`;
+      projects.push(created);
+      worktrees[created.id] = [{ ...worktrees["acme-web"][0], path: created.repoPath, branch: "main" }];
+      return created;
     }
-    case "idea_files": {
+    case "project_files": {
       const folder = projects.find((p) => p.id === args.id)?.repoPath;
-      if (!folder?.startsWith(IDEAS)) return null;
+      if (!folder?.startsWith(WORKI)) return null;
       return { folder, worktrees: worktrees[args.id].filter((w) => !w.isMain).map((w) => w.path) };
     }
     case "remove_project":

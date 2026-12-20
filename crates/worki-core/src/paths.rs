@@ -1,5 +1,8 @@
 use std::path::{Path, PathBuf};
 
+/// The folder in [`worki_dir`] that holds the projects' worktrees.
+pub const WORKTREES: &str = "worktrees";
+
 pub fn data_dir() -> PathBuf {
     dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
@@ -46,20 +49,15 @@ pub fn worktree_dir(project_id: &str, worktree: &Path) -> PathBuf {
         .join(format!("{name}-{id}"))
 }
 
-/// The folder in the user's home for what worki creates there.
-fn home_folder() -> PathBuf {
+/// Where worki creates new projects (ADR 0023), next to the folder of worktrees.
+pub fn worki_dir() -> PathBuf {
     dirs::home_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("worki")
 }
 
-/// Where worki creates the projects that start as an idea (ADR 0023).
-pub fn ideas_dir() -> PathBuf {
-    home_folder().join("ideas")
-}
-
 pub fn default_worktree_root(project_name: &str) -> PathBuf {
-    home_folder().join("worktrees").join(slug(project_name))
+    worki_dir().join(WORKTREES).join(slug(project_name))
 }
 
 /// Filesystem-friendly form of a branch or project name: `feature/Login Page` → `feature-login-page`.

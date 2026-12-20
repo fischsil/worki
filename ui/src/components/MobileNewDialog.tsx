@@ -1,69 +1,60 @@
 import clsx from "clsx";
-import { GitBranchPlus, House, Lightbulb } from "lucide-react";
+import { GitBranchPlus, House } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { defaultProfileOf, isGit, type Project, type Worktree, worktreeLabel } from "../lib/api";
 import { useAgentSettings, useProjects, useWorktrees } from "../lib/queries";
 import { startSession } from "../lib/store";
 import { Dialog } from "./Dialog";
-import { NewIdeaDialog } from "./NewIdeaDialog";
+import { NewProjectDialog } from "./NewProjectDialog";
 import { NewWorktreeDialog } from "./NewWorktreeDialog";
+import { Segmented } from "./Segmented";
 import { Button, Field, Select } from "./ui";
 import { environmentShellLabel, useEffectiveIsolation } from "./WorktreeIsolation";
 
 type Place = "worktree" | "main";
 
+const SOURCES = [
+  { value: false, label: "Existing project" },
+  { value: true, label: "New" },
+];
+
 const SHELL = "";
 
-/** The phone's New button (ADR 0022): a project, then a new worktree or a tab in its main checkout.
- * Or a new idea first, which then becomes the project; without `initial` it starts there. */
+/** The phone's New button (ADR 0022): a new worktree or a tab in the main
+ * checkout of an existing project, or a new project. Without `initial` it starts with the latter. */
 export function MobileNewDialog({ initial, onClose }: { initial?: Project; onClose: () => void }) {
   const { data: projects = [] } = useProjects();
   const [projectId, setProjectId] = useState(initial?.id);
-  const [newIdea, setNewIdea] = useState(!initial);
+  const [newProject, setNewProject] = useState(!initial);
   const [place, setPlace] = useState<Place>("worktree");
   const project = projects.find((p) => p.id === projectId) ?? initial ?? projects[0];
   const { data: worktrees = [] } = useWorktrees(project?.id ?? "");
   const main = worktrees.find((w) => w.isMain);
-  const ideaToggle = project && (
-    <button
-      type="button"
-      aria-pressed={newIdea}
-      onClick={() => setNewIdea(!newIdea)}
-      className={clsx(choiceClass(newIdea), "min-h-11 shrink-0")}
-    >
-      <Lightbulb size={18} />
-      New idea
-    </button>
-  );
+  const source = <Segmented choices={SOURCES} value={newProject} onChange={setNewProject} />;
 
-  if (!project || newIdea) {
-    return (
-      <NewIdeaDialog
-        choices={ideaToggle}
-        onCreated={(idea) => {
-          setProjectId(idea.id);
-          setPlace("worktree");
-          setNewIdea(false);
-        }}
-        onClose={onClose}
-      />
-    );
+  if (!project || newProject) {
+    return <NewProjectDialog choices={project && source} onClose={onClose} />;
   }
 
   const git = isGit(project);
   const choices = (
     <>
-      {ideaToggle}
-      <Field label="Project">
-        <Select value={project.id} onChange={(e) => setProjectId(e.target.value)} className="h-8 w-full">
+      <div className="flex flex-col gap-2">
+        {source}
+        <Select
+          aria-label="Project"
+          value={project.id}
+          onChange={(e) => setProjectId(e.target.value)}
+          className="h-8 w-full"
+        >
           {projects.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name}
             </option>
           ))}
         </Select>
-      </Field>
+      </div>
       {git && (
         <div role="radiogroup" aria-label="Where" className="flex gap-2">
           <PlaceButton icon={<GitBranchPlus size={18} />} on={place === "worktree"} onClick={() => setPlace("worktree")}>
@@ -134,12 +125,6 @@ function MainTabDialog({
   );
 }
 
-const choiceClass = (on: boolean) =>
-  clsx(
-    "flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2.5 text-[14px]",
-    on ? "border-accent bg-accent/10 font-semibold text-accent" : "border-line bg-panel text-muted",
-  );
-
 function PlaceButton({
   icon,
   on,
@@ -157,7 +142,10 @@ function PlaceButton({
       role="radio"
       aria-checked={on}
       onClick={onClick}
-      className={clsx(choiceClass(on), "min-h-16 min-w-0 flex-1 flex-col")}
+      className={clsx(
+        "flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-lg border px-2 py-2.5 text-[14px]",
+        on ? "border-accent bg-accent/10 font-semibold text-accent" : "border-line bg-panel text-muted",
+      )}
     >
       {icon}
       <span className="max-w-full truncate">{children}</span>

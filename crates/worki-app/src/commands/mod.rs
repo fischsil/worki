@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use crate::State;
-use worki_core::service::{CreatedWorktree, IdeaFiles, SetupScripts};
+use worki_core::service::{CreatedWorktree, ProjectFiles, SetupScripts};
 use worki_core::*;
 use worki_isolation::ssh;
 
@@ -36,23 +36,27 @@ pub async fn add_project(state: State<'_, AppState>, path: PathBuf) -> CmdResult
 }
 
 #[worki_macros::command]
-pub async fn create_idea_project(state: State<'_, AppState>, name: String) -> CmdResult<Project> {
+pub async fn create_project(state: State<'_, AppState>, name: String) -> CmdResult<Project> {
     track(
         state.app.clone(),
-        "Create idea",
+        "Create project",
         Scope::default(),
         |log| async move {
             log.step(format!("Creating {}…", name.trim()));
-            state.projects.create_idea(&name).await.map_err(err)
+            state.projects.create_project(&name).await.map_err(err)
         },
     )
     .await
 }
 
-/// What deleting the project's files would move to the Trash; `None` when it isn't an idea.
+/// What deleting the project's files would move to the Trash; `None` when it isn't
+/// in worki's folder.
 #[worki_macros::command]
-pub async fn idea_files(state: State<'_, AppState>, id: String) -> CmdResult<Option<IdeaFiles>> {
-    state.projects.idea_files(&id).await.map_err(err)
+pub async fn project_files(
+    state: State<'_, AppState>,
+    id: String,
+) -> CmdResult<Option<ProjectFiles>> {
+    state.projects.project_files(&id).await.map_err(err)
 }
 
 /// `password`, when given, is stored in the Keychain vault before connecting.
@@ -187,7 +191,7 @@ pub async fn remove_project(
         |log| async move {
             log.step("Removing the worktrees' environments…");
             if delete_files {
-                state.projects.delete_idea(&id).await.map_err(err)
+                state.projects.delete_project(&id).await.map_err(err)
             } else {
                 state.projects.remove_project(&id).await.map_err(err)
             }

@@ -15,9 +15,9 @@ async fn a_missing_git_identity_leaves_no_folder_behind() {
     std::env::remove_var("EMAIL");
 
     let svc = ProjectService::new(Store::in_memory().unwrap())
-        .with_ideas(home.path().join("ideas"), |_| Ok(()));
-    let result = svc.create_idea("nobody").await;
+        .with_worki_dir(home.path().join("worki"), |_| Ok(()));
+    let result = svc.create_project("nobody").await;
     assert!(matches!(result, Err(Error::NoGitIdentity)), "{result:?}");
-    assert!(!home.path().join("ideas/nobody").exists());
+    assert!(!home.path().join("worki/nobody").exists());
     assert!(svc.list_projects().unwrap().is_empty());
 }

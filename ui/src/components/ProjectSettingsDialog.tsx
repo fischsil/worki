@@ -8,12 +8,12 @@ import {
   api,
   type DelegationAccess,
   errorMessage,
-  type IdeaFiles,
   type Isolation,
   isContainer,
   isGit,
   isolationLabel,
   type Project,
+  type ProjectFiles,
   type ProjectIsolation,
   projectIsolation,
   type ProjectPatch,
@@ -35,7 +35,7 @@ import { AgentsPanel } from "./AgentsPanel";
 import { DoctorPanel } from "./DoctorPanel";
 import { IsolationPicker } from "./IsolationPicker";
 import { ProjectAccounts } from "./ProjectAccount";
-import { RemoveIdeaDialog } from "./RemoveIdeaDialog";
+import { RemoveProjectDialog } from "./RemoveProjectDialog";
 import { parseRemote, RemoteFields, remoteForm } from "./RemoteFields";
 import { ResourceFields } from "./ResourceFields";
 import { VariablesEditor } from "./VariablesEditor";
@@ -78,7 +78,7 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
   const [page, setPage] = useState<Page>("general");
   const { data: environment } = useProjectEnvironment(project.id);
   const updateEnvironment = useUpdateProjectEnvironment(project.id);
-  const [ideaFiles, setIdeaFiles] = useState<IdeaFiles | null>(null);
+  const [projectFiles, setProjectFiles] = useState<ProjectFiles | null>(null);
   const isolationChanged = JSON.stringify(isolation) !== JSON.stringify(project.isolation);
 
   /** Saves what differs from the stored project; true when nothing is left unsaved. */
@@ -131,8 +131,8 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
 
 
   async function confirmRemoval() {
-    const files = await api.ideaFiles(project.id).catch(() => null);
-    if (files) return setIdeaFiles(files);
+    const files = await api.projectFiles(project.id).catch(() => null);
+    if (files) return setProjectFiles(files);
     const ok = await ask(
       `Remove “${project.name}” from worki? Its sessions are closed, its containers and sandboxes deleted and agent-user access removed. The repository and its worktrees stay on disk.`,
       { title: "Remove project", kind: "warning", okLabel: "Remove" },
@@ -305,12 +305,12 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
           </div>
         </section>
       </SettingsWindow>
-      {ideaFiles && (
-        <RemoveIdeaDialog
+      {projectFiles && (
+        <RemoveProjectDialog
           project={project}
-          files={ideaFiles}
+          files={projectFiles}
           onRemove={removeProject}
-          onClose={() => setIdeaFiles(null)}
+          onClose={() => setProjectFiles(null)}
         />
       )}
     </>

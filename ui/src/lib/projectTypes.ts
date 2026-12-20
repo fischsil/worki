@@ -23,8 +23,8 @@ export interface Remote {
   hostId?: string | null;
 }
 
-/** What deleting an idea moves to the Trash. */
-export interface IdeaFiles {
+/** What deleting a project moves to the Trash. */
+export interface ProjectFiles {
   folder: string;
   worktrees: string[];
 }

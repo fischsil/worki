@@ -10,7 +10,6 @@ import type {
   CreatedWorktree,
   FailedCheck,
   Fix,
-  IdeaFiles,
   Isolation,
   IsolationSettings,
   JsonObject,
@@ -23,6 +22,7 @@ import type {
   PrComment,
   Project,
   ProjectEnvironment,
+  ProjectFiles,
   ProjectIsolation,
   ProjectPatch,
   PullRequest,
@@ -280,9 +280,9 @@ export const api = {
   addProject: (path: string) => call<Project>("add_project", { path }),
   addRemoteProject: (remote: Remote, path: string, password: string | null) =>
     call<Project>("add_remote_project", { remote, path, password }),
-  createIdeaProject: (name: string) => call<Project>("create_idea_project", { name }),
-  /** What deleting an idea moves to the Trash; null for any other project. */
-  ideaFiles: (id: string) => call<IdeaFiles | null>("idea_files", { id }),
+  createProject: (name: string) => call<Project>("create_project", { name }),
+  /** What deleting a project moves to the Trash; null for one outside ~/worki. */
+  projectFiles: (id: string) => call<ProjectFiles | null>("project_files", { id }),
   sshHosts: () => call<SshHost[]>("ssh_hosts"),
   saveSshHost: (host: SshHost, password: string | null) => call<SshHost>("save_ssh_host", { host, password }),
   deleteSshHost: (id: string) => call<void>("delete_ssh_host", { id }),

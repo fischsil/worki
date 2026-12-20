@@ -33,6 +33,6 @@ under a "Changed" heading, or add a new ADR and mark the old one superseded.
 | [0019](0019-plain-folder-projects.md) | Plain-folder projects | Kind stored at add time; never run git in a folder; every isolation, one workspace |
 | [0020](0020-scheduled-jobs.md) | Scheduled jobs | worki schedules, runs are ordinary chats via `start_chat`; `jobs`/`job_runs` tables; app-only, no daemon |
 | [0022](0022-mobile-layout.md) | Mobile layout (**work in progress**) | One UI, a mobile shell below 768 px: inbox home, one screen at a time; a phone never resizes a PTY |
-| [0023](0023-idea-projects.md) | Idea projects | A name becomes a git project in `~/worki/ideas`; only ideas can be deleted from disk, to the Trash |
+| [0023](0023-new-projects.md) | New projects | A name becomes a git project in `~/worki`; only projects there can be deleted from disk, to the Trash |
 
 ADRs marked **work in progress** describe uncommitted code and may still change.

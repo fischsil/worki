@@ -6,11 +6,11 @@ import {
   Camera,
   Folder,
   FolderGit2,
+  FolderPlus,
   GitBranch,
   GitBranchPlus,
   GitCompareArrows,
   House,
-  Lightbulb,
   Moon,
   PanelBottom,
   RefreshCw,
@@ -154,7 +154,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
         run: () => openDialog({ kind: "projectSettings", projectId: project.id }),
       });
     }
-    out.push({ id: "newIdea", label: "New idea…", icon: <Lightbulb size={14} />, run: () => openDialog({ kind: "newIdea" }) });
+    out.push({ id: "newProject", label: "New project…", icon: <FolderPlus size={14} />, run: () => openDialog({ kind: "newProject" }) });
     out.push({ id: "addLocal", label: "Add local repository or folder…", icon: <FolderGit2 size={14} />, run: () => addRepository() });
     out.push({
       id: "addRemote",

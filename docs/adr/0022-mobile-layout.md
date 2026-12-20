@@ -194,9 +194,9 @@ A static sketch of the screens was made during the decision; it is not in the re
 
 ## Step 4 results (New and Remove)
 
-- New opens `MobileNewDialog`: the project first, then a new worktree or a tab in the main checkout.
-  Or a new idea ([0023](0023-idea-projects.md)), which then becomes the project; with no projects,
-  New starts there.
+- New opens `MobileNewDialog`: a new worktree or a tab in the main checkout of an
+  existing project, or a new project ([0023](0023-new-projects.md)), which then opens. With no
+  projects, only a new one is offered.
   The worktree form is the desktop's `NewWorktreeDialog`, which on a phone never shows the isolation,
   so the project's default applies; a toast says that the worktree is being created. A folder project offers only the tab.
 - A tab takes an agent (the default one is picked) or a shell. The dialog doesn't start it: it leaves

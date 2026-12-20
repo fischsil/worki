@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { FolderGit2, Lightbulb, ListFilter, Plus, Server } from "lucide-react";
+import { FolderGit2, FolderPlus, ListFilter, Plus, Server } from "lucide-react";
 import { useRef, useState } from "react";
 
 import { type AccountAgent, accountsOf, agentTitle, builtInAgents, type Project, projectAccounts } from "../lib/api";
@@ -119,7 +119,7 @@ export function AddProjectMenu({ addProject, size }: { addProject: ReturnType<ty
         </IconButton>
       )}
       items={[
-        { label: "New idea…", icon: <Lightbulb size={13} />, onSelect: () => openDialog({ kind: "newIdea" }) },
+        { label: "New…", icon: <FolderPlus size={13} />, onSelect: () => openDialog({ kind: "newProject" }) },
         { label: "Add local repository or folder…", icon: <FolderGit2 size={13} />, onSelect: () => addProject.mutate() },
         {
           label: "Add remote repository or folder (SSH)…",

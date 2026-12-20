@@ -11,9 +11,9 @@ pub enum Error {
     #[error("{0} holds your home folder; choose a folder inside it")]
     HoldsHome(PathBuf),
     #[error("“{0}” can't be a folder name: use at least one letter from a to z or a digit")]
-    InvalidIdeaName(String),
-    #[error("{0} is not an idea worki created, so its files stay on disk")]
-    NotAnIdea(PathBuf),
+    InvalidProjectName(String),
+    #[error("{0} is not a project in ~/worki, so its files stay on disk")]
+    NotInWorkiFolder(PathBuf),
     #[error("git isn't installed; install it and try again")]
     GitMissing,
     #[error("git doesn't know who you are; set your name and email with `git config --global user.name \"…\"` and `git config --global user.email \"…\"`, then try again")]

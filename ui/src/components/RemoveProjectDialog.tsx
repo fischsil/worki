@@ -1,25 +1,25 @@
 import { useState } from "react";
 
-import type { IdeaFiles, Project } from "../lib/api";
+import type { Project, ProjectFiles } from "../lib/api";
 import { plural } from "../lib/text";
 import { NestedDialog } from "./Dialog";
 import { Button, Checkbox } from "./ui";
 
-export function RemoveIdeaDialog({
+export function RemoveProjectDialog({
   project,
   files,
   onRemove,
   onClose,
 }: {
   project: Project;
-  files: IdeaFiles;
+  files: ProjectFiles;
   onRemove: (deleteFiles: boolean) => void;
   onClose: () => void;
 }) {
   const [deleteFiles, setDeleteFiles] = useState(false);
   return (
     <NestedDialog
-      title="Remove idea"
+      title="Remove project"
       onClose={onClose}
       footer={
         <>
