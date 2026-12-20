@@ -33,13 +33,12 @@ pub async fn main_checkout(host: &Host, path: &Path) -> Result<Option<PathBuf>> 
         )
         .await
     {
-        Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(Error::GitMissing) => return Ok(None),
         result => result?,
     };
     if !out.status.success() {
         let err = Error::git(args.join(" "), &out);
         return match &err {
-            _ if git_missing(&out) => Ok(None),
             Error::Git { stderr, .. } if stderr.contains("not a git repository") => Ok(None),
             _ => Err(err),
         };
@@ -51,11 +50,26 @@ pub async fn main_checkout(host: &Host, path: &Path) -> Result<Option<PathBuf>> 
     }
 }
 
-/// The shell couldn't find git (127), or macOS has only the stub that asks to install it.
-fn git_missing(out: &std::process::Output) -> bool {
-    out.status.code() == Some(127)
-        || String::from_utf8_lossy(&out.stderr)
-            .contains("xcrun: error: invalid active developer path")
+/// Makes the empty folder `dir` a repository on `main` with an empty first commit, which worktrees
+/// need to start from.
+pub async fn init(host: &Host, dir: &Path) -> Result<()> {
+    let commit = [
+        "-c",
+        "commit.gpgsign=false",
+        "commit",
+        "-q",
+        "--allow-empty",
+        "--no-verify",
+        "-m",
+        "Initial commit",
+    ];
+    host.git(dir, ["init", "-q", "-b", "main"]).await?;
+    match host.git(dir, commit).await {
+        Err(Error::Git { stderr, .. }) if stderr.contains("Please tell me who you are") => {
+            Err(Error::NoGitIdentity)
+        }
+        result => result.map(drop),
+    }
 }
 
 pub async fn list_worktrees(host: &Host, repo: &Path) -> Result<Vec<Worktree>> {

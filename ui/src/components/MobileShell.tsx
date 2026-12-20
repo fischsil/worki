@@ -95,7 +95,7 @@ function TabBar({ tab }: { tab: MobileTab }) {
         icon={<Plus size={24} />}
         label="New"
         on={false}
-        onClick={() => (project ? openDialog({ kind: "newWorktree", projectId: project.id }) : setTab("projects"))}
+        onClick={() => openDialog(project ? { kind: "newWorktree", projectId: project.id } : { kind: "newIdea" })}
       />
       <TabButton
         icon={<Settings size={24} />}

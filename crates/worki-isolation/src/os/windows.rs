@@ -147,3 +147,7 @@ pub fn unlink(link: &Path) -> std::io::Result<()> {
         std::fs::remove_file(link)
     }
 }
+
+pub fn move_to_trash(path: &std::path::Path) -> anyhow::Result<()> {
+    Ok(trash::delete(path)?)
+}

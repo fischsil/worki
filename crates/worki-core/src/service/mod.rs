@@ -19,8 +19,11 @@ mod accounts;
 mod agent_setup;
 mod environments;
 mod git_ops;
+mod ideas;
 mod settings;
 mod worktrees;
+
+pub use ideas::IdeaFiles;
 
 const AGENT_SETTINGS_KEY: &str = "agents";
 const ISOLATION_SETTINGS_KEY: &str = "isolation";
@@ -68,6 +71,8 @@ done"#;
 
 pub struct ProjectService {
     pub(crate) store: Store,
+    ideas_dir: PathBuf,
+    move_to_trash: fn(&Path) -> anyhow::Result<()>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -96,7 +101,21 @@ impl SetupScripts {
 
 impl ProjectService {
     pub fn new(store: Store) -> Self {
-        Self { store }
+        Self {
+            store,
+            ideas_dir: paths::ideas_dir(),
+            move_to_trash: worki_isolation::os::move_to_trash,
+        }
+    }
+
+    /// Keeps ideas in `dir` and deletes their files with `move_to_trash`, so tests leave the
+    /// user's home and Trash alone.
+    pub fn with_ideas(self, dir: PathBuf, move_to_trash: fn(&Path) -> anyhow::Result<()>) -> Self {
+        Self {
+            ideas_dir: dir,
+            move_to_trash,
+            ..self
+        }
     }
 
     pub fn open_default() -> Result<Self> {
@@ -112,14 +131,14 @@ impl ProjectService {
     }
 
     pub async fn add_project(&self, path: &Path) -> Result<Project> {
-        self.add_project_on(Host::Local, None, path).await
+        self.add_project_on(Host::Local, None, path, None).await
     }
 
     /// Adds a repository that lives on `remote.host`; `path` is a path on that host.
     pub async fn add_remote_project(&self, remote: Remote, path: &Path) -> Result<Project> {
         let remote = self.with_saved_host(remote)?;
         remote.target().validate().map_err(Error::isolation)?;
-        self.add_project_on(Host::Ssh(remote.target()), Some(remote), path)
+        self.add_project_on(Host::Ssh(remote.target()), Some(remote), path, None)
             .await
     }
 
@@ -128,6 +147,7 @@ impl ProjectService {
         host: Host,
         remote: Option<Remote>,
         path: &Path,
+        name: Option<&str>,
     ) -> Result<Project> {
         let path = host.expand_tilde(path).await?;
         let (repo, kind) = match git::main_checkout(&host, &path).await? {
@@ -144,9 +164,9 @@ impl ProjectService {
         {
             return Err(Error::ProjectExists(repo));
         }
-        let name = repo
-            .file_name()
-            .map(|n| n.to_string_lossy().into_owned())
+        let name = name
+            .map(str::to_owned)
+            .or_else(|| Some(repo.file_name()?.to_string_lossy().into_owned()))
             .unwrap_or_else(|| "project".into());
         let (default_base, worktree_root) = match kind {
             ProjectKind::Folder => (String::new(), repo.clone()),

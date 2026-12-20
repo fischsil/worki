@@ -1,3 +1,4 @@
+import { slug } from "../lib/text";
 import { nextRun } from "./schedule";
 
 import {
@@ -14,6 +15,7 @@ import {
   file,
   isolation,
   login,
+  project,
   projectEnvironments,
   projects,
   scene,
@@ -22,6 +24,8 @@ import {
   status,
   worktrees,
 } from "./fixtures";
+
+const IDEAS = "/Users/dev/worki/ideas";
 
 export function handleFixture(cmd: string, args: Record<string, any>): unknown {
   switch (cmd) {
@@ -37,6 +41,22 @@ export function handleFixture(cmd: string, args: Record<string, any>): unknown {
       if (project) Object.assign(project, args.patch);
       return project;
     }
+    case "create_idea_project": {
+      const folder = slug(args.name);
+      const idea = { ...project(folder, `${IDEAS}/${folder}`), name: args.name.trim() };
+      if (projects.some((p) => p.id === idea.id)) throw `path already exists: ${idea.repoPath}`;
+      projects.push(idea);
+      worktrees[idea.id] = [{ ...worktrees["acme-web"][0], path: idea.repoPath, branch: "main" }];
+      return idea;
+    }
+    case "idea_files": {
+      const folder = projects.find((p) => p.id === args.id)?.repoPath;
+      if (!folder?.startsWith(IDEAS)) return null;
+      return { folder, worktrees: worktrees[args.id].filter((w) => !w.isMain).map((w) => w.path) };
+    }
+    case "remove_project":
+      projects.splice(projects.findIndex((p) => p.id === args.id), 1);
+      return null;
     case "list_worktrees":
       return worktrees[args.projectId] ?? [];
     case "create_worktree": {

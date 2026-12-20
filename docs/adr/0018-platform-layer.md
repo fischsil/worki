@@ -36,7 +36,7 @@ OS in several ways: `not(target_os = "macos")` meaning Linux, `cfg` blocks insid
 - **The concerns**:
   - `worki-isolation::os`: `user_shell`, `sh`, `set_mode(path, Mode)`, `link`/`unlink`,
     `shell_path`/`native_path` (a path in Git Bash's spelling, `/c/x`, and back), `checks`
-    (the doctor's checks of the host, such as a missing Git Bash), and the
+    (the doctor's checks of the host, such as a missing Git Bash), `move_to_trash`, and the
     facts callers branch on instead of the OS (`ENGINES_IN_VM`, `AGENT_LOGIN_IN_FILE`,
     `APPLE_CONTAINERS`, `DOCKER_SANDBOXES`, `USER_ISOLATION`, `INSTALL_PODMAN`). A new difference between OSes
     becomes a new fact, named for what it means.

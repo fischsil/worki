@@ -37,7 +37,7 @@ export const projects = [
   project("payments-api", "/Users/dev/src/payments-api"),
 ];
 
-function project(name: string, repoPath: string, kind: "git" | "folder" = "git") {
+export function project(name: string, repoPath: string, kind: "git" | "folder" = "git") {
   return {
     id: name,
     name,

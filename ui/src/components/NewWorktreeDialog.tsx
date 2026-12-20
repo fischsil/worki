@@ -6,6 +6,7 @@ import { api, errorMessage, type Project, type ProjectIsolation, remoteDefaultBa
 import { useNarrow } from "../lib/narrow";
 import { keys, useBranches, useSetupScripts } from "../lib/queries";
 import { useUi } from "../lib/store";
+import { slug } from "../lib/text";
 import { toast } from "../lib/toast";
 import { BranchPicker } from "./BranchPicker";
 import { IsolationField } from "./IsolationPicker";
@@ -173,15 +174,6 @@ export function NewWorktreeDialog({
 /** Mirrors `paths::branch_name` in worki-core. */
 function branchName(name: string): string {
   return name.trim().split(/\s+/).filter(Boolean).join("-");
-}
-
-/** Mirrors `paths::slug` in worki-core. */
-function slug(name: string): string {
-  const s = name
-    .toLowerCase()
-    .replace(/[^a-z0-9._]+/g, "-")
-    .replace(/^[-.]+|[-.]+$/g, "");
-  return s || "worktree";
 }
 
 function tildify(path: string): string {

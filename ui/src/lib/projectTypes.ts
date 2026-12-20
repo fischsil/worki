@@ -23,6 +23,12 @@ export interface Remote {
   hostId?: string | null;
 }
 
+/** What deleting an idea moves to the Trash. */
+export interface IdeaFiles {
+  folder: string;
+  worktrees: string[];
+}
+
 export type SshAddress = Pick<Remote, "host" | "user" | "port">;
 
 export interface SshHost {

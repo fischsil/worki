@@ -46,12 +46,20 @@ pub fn worktree_dir(project_id: &str, worktree: &Path) -> PathBuf {
         .join(format!("{name}-{id}"))
 }
 
-pub fn default_worktree_root(project_name: &str) -> PathBuf {
+/// The folder in the user's home for what worki creates there.
+fn home_folder() -> PathBuf {
     dirs::home_dir()
         .unwrap_or_else(|| PathBuf::from("."))
         .join("worki")
-        .join("worktrees")
-        .join(slug(project_name))
+}
+
+/// Where worki creates the projects that start as an idea (ADR 0023).
+pub fn ideas_dir() -> PathBuf {
+    home_folder().join("ideas")
+}
+
+pub fn default_worktree_root(project_name: &str) -> PathBuf {
+    home_folder().join("worktrees").join(slug(project_name))
 }
 
 /// Filesystem-friendly form of a branch or project name: `feature/Login Page` → `feature-login-page`.

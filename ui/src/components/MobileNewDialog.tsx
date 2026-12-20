@@ -1,11 +1,12 @@
 import clsx from "clsx";
-import { GitBranchPlus, House } from "lucide-react";
+import { GitBranchPlus, House, Lightbulb } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { defaultProfileOf, isGit, type Project, type Worktree, worktreeLabel } from "../lib/api";
 import { useAgentSettings, useProjects, useWorktrees } from "../lib/queries";
 import { startSession } from "../lib/store";
 import { Dialog } from "./Dialog";
+import { NewIdeaDialog } from "./NewIdeaDialog";
 import { NewWorktreeDialog } from "./NewWorktreeDialog";
 import { Button, Field, Select } from "./ui";
 import { environmentShellLabel, useEffectiveIsolation } from "./WorktreeIsolation";
@@ -14,17 +15,46 @@ type Place = "worktree" | "main";
 
 const SHELL = "";
 
-/** The phone's New button (ADR 0022): a project, then a new worktree or a tab in its main checkout. */
-export function MobileNewDialog({ initial, onClose }: { initial: Project; onClose: () => void }) {
+/** The phone's New button (ADR 0022): a project, then a new worktree or a tab in its main checkout.
+ * Or a new idea first, which then becomes the project; without `initial` it starts there. */
+export function MobileNewDialog({ initial, onClose }: { initial?: Project; onClose: () => void }) {
   const { data: projects = [] } = useProjects();
-  const [projectId, setProjectId] = useState(initial.id);
+  const [projectId, setProjectId] = useState(initial?.id);
+  const [newIdea, setNewIdea] = useState(!initial);
   const [place, setPlace] = useState<Place>("worktree");
-  const project = projects.find((p) => p.id === projectId) ?? initial;
-  const { data: worktrees = [] } = useWorktrees(project.id);
+  const project = projects.find((p) => p.id === projectId) ?? initial ?? projects[0];
+  const { data: worktrees = [] } = useWorktrees(project?.id ?? "");
   const main = worktrees.find((w) => w.isMain);
+  const ideaToggle = project && (
+    <button
+      type="button"
+      aria-pressed={newIdea}
+      onClick={() => setNewIdea(!newIdea)}
+      className={clsx(choiceClass(newIdea), "min-h-11 shrink-0")}
+    >
+      <Lightbulb size={18} />
+      New idea
+    </button>
+  );
+
+  if (!project || newIdea) {
+    return (
+      <NewIdeaDialog
+        choices={ideaToggle}
+        onCreated={(idea) => {
+          setProjectId(idea.id);
+          setPlace("worktree");
+          setNewIdea(false);
+        }}
+        onClose={onClose}
+      />
+    );
+  }
+
   const git = isGit(project);
   const choices = (
     <>
+      {ideaToggle}
       <Field label="Project">
         <Select value={project.id} onChange={(e) => setProjectId(e.target.value)} className="h-8 w-full">
           {projects.map((p) => (
@@ -104,6 +134,12 @@ function MainTabDialog({
   );
 }
 
+const choiceClass = (on: boolean) =>
+  clsx(
+    "flex items-center justify-center gap-1.5 rounded-lg border px-2 py-2.5 text-[14px]",
+    on ? "border-accent bg-accent/10 font-semibold text-accent" : "border-line bg-panel text-muted",
+  );
+
 function PlaceButton({
   icon,
   on,
@@ -121,10 +157,7 @@ function PlaceButton({
       role="radio"
       aria-checked={on}
       onClick={onClick}
-      className={clsx(
-        "flex min-h-16 min-w-0 flex-1 flex-col items-center justify-center gap-1.5 rounded-lg border px-2 py-2.5 text-[14px]",
-        on ? "border-accent bg-accent/10 font-semibold text-accent" : "border-line bg-panel text-muted",
-      )}
+      className={clsx(choiceClass(on), "min-h-16 min-w-0 flex-1 flex-col")}
     >
       {icon}
       <span className="max-w-full truncate">{children}</span>

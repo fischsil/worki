@@ -11,6 +11,7 @@ export type DialogState =
   | { kind: "worktreeEnvironment"; projectId: string; path: string }
   | { kind: "projectSettings"; projectId: string }
   | { kind: "addRemoteProject" }
+  | { kind: "newIdea" }
   | { kind: "job"; jobId: string | null; projectId: string | null }
   | { kind: "settings"; tab: SettingsTab }
   | null;

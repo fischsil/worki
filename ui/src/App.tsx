@@ -2,6 +2,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { FolderGit2, GitBranchPlus } from "lucide-react";
 import { type ReactNode, useEffect, useState } from "react";
 
+import { NewIdeaDialog } from "./components/NewIdeaDialog";
 import { AddRemoteProjectDialog } from "./components/AddRemoteProjectDialog";
 import { CommandPalette } from "./components/CommandPalette";
 import { JobDialog } from "./components/JobDialog";
@@ -170,6 +171,18 @@ export function App() {
       {dialog?.kind === "projectSettings" && dialogProject && (
         <ProjectSettingsDialog project={dialogProject} onClose={closeDialog} />
       )}
+      {dialog?.kind === "newIdea" &&
+        (narrow ? (
+          <MobileNewDialog onClose={closeDialog} />
+        ) : (
+          <NewIdeaDialog
+            onCreated={(idea) => {
+              select(idea.id, idea.repoPath);
+              closeDialog();
+            }}
+            onClose={closeDialog}
+          />
+        ))}
       {dialog?.kind === "addRemoteProject" && <AddRemoteProjectDialog onClose={closeDialog} />}
       {dialog?.kind === "job" && (
         <JobDialog jobId={dialog.jobId} projectId={dialog.projectId} onClose={closeDialog} />
@@ -212,11 +225,12 @@ function Welcome() {
             Choose isolation…
           </Button>
         </Step>
-        <Step n={2} title="Add a repository or a folder">
-          <div className="flex gap-2">
+        <Step n={2} title="Add a repository or a folder, or start an idea">
+          <div className="flex flex-wrap gap-2">
             <Button variant="primary" onClick={() => addProject.mutate()}>
               Add repository or folder…
             </Button>
+            <Button onClick={() => openDialog({ kind: "newIdea" })}>New idea…</Button>
             <Button onClick={() => openDialog({ kind: "addRemoteProject" })}>Add remote (SSH)…</Button>
           </div>
           {addProject.error && <p className="text-xs text-removed">{String(addProject.error)}</p>}

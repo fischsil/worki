@@ -8,6 +8,7 @@ import {
   api,
   type DelegationAccess,
   errorMessage,
+  type IdeaFiles,
   type Isolation,
   isContainer,
   isGit,
@@ -34,6 +35,7 @@ import { AgentsPanel } from "./AgentsPanel";
 import { DoctorPanel } from "./DoctorPanel";
 import { IsolationPicker } from "./IsolationPicker";
 import { ProjectAccounts } from "./ProjectAccount";
+import { RemoveIdeaDialog } from "./RemoveIdeaDialog";
 import { parseRemote, RemoteFields, remoteForm } from "./RemoteFields";
 import { ResourceFields } from "./ResourceFields";
 import { VariablesEditor } from "./VariablesEditor";
@@ -76,6 +78,7 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
   const [page, setPage] = useState<Page>("general");
   const { data: environment } = useProjectEnvironment(project.id);
   const updateEnvironment = useUpdateProjectEnvironment(project.id);
+  const [ideaFiles, setIdeaFiles] = useState<IdeaFiles | null>(null);
   const isolationChanged = JSON.stringify(isolation) !== JSON.stringify(project.isolation);
 
   /** Saves what differs from the stored project; true when nothing is left unsaved. */
@@ -127,16 +130,21 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
   }, [isolation]);
 
 
-  async function removeProject() {
+  async function confirmRemoval() {
+    const files = await api.ideaFiles(project.id).catch(() => null);
+    if (files) return setIdeaFiles(files);
     const ok = await ask(
       `Remove “${project.name}” from worki? Its sessions are closed, its containers and sandboxes deleted and agent-user access removed. The repository and its worktrees stay on disk.`,
       { title: "Remove project", kind: "warning", okLabel: "Remove" },
     );
-    if (!ok) return;
+    if (ok) await removeProject(false);
+  }
+
+  async function removeProject(deleteFiles: boolean) {
     if (selectedProjectId === project.id) select("", null);
     onClose();
     try {
-      const warning = await api.removeProject(project.id);
+      const warning = await api.removeProject(project.id, deleteFiles);
       if (warning) await message(warning, { title: "Project removed", kind: "warning" });
     } catch (e) {
       toast(`Couldn't remove ${project.name}: ${errorMessage(e)}`);
@@ -160,142 +168,152 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
   const current = pages.find((p) => p.id === page);
 
   return (
-    <SettingsWindow
-      label="Project settings"
-      heading={project.name}
-      pages={pages}
-      current={page}
-      onSelect={setPage}
-      onClose={close}
-      danger={{ label: "Remove project…", icon: <Trash2 size={14} />, onSelect: removeProject }}
-    >
-      <section className="flex min-h-0 min-w-0 flex-1 flex-col">
-        <PageTitle title={current?.label ?? ""} info={current?.info} />
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pb-6 max-md:px-4">
-          {page === "general" && (
-            <div className="contents" onBlur={() => saveChanges()}>
-              <Field label="Name">
-                <Input value={name} onChange={(e) => setName(e.target.value)} />
-              </Field>
-              <Field label={`${isGit(project) ? "Repository" : "Folder"}${remote ? " on the host" : ""}`}>
-                <Input value={project.repoPath} readOnly className="text-muted" />
-              </Field>
-              {project.remote && (
-                <RemoteFields
-                  value={form}
-                  onChange={setForm}
-                  passwordStored={passwordStored}
-                  onRemovePassword={async () => {
-                    await api.setSshPassword(project.remote!, null).catch((e) => setError(errorMessage(e)));
-                    refetchPassword();
-                  }}
-                />
-              )}
-              {isGit(project) && (
-                <>
-                  <Field label="Worktree folder" hint="New worktrees are created in <folder>/<branch>.">
-                    <Input value={worktreeRoot} onChange={(e) => setWorktreeRoot(e.target.value)} />
-                  </Field>
-                  <Field
-                    label="Setup script"
-                    note={
-                      scripts?.repoFile &&
-                      (setupScript.trim()
-                        ? "Overrides the script in .worki.toml."
-                        : "Empty — the script from .worki.toml is used.")
-                    }
-                    hint="Runs with zsh, where the worktree's agents run. $WORKI_ROOT_PATH, $WORKI_WORKTREE_PATH and $WORKI_BRANCH are set, and $WORKI_PROJECT_DIR when the project folder is on."
-                  >
-                    <Textarea
-                      rows={8}
-                      className="font-mono text-[12px]"
-                      value={setupScript}
-                      onChange={(e) => setSetupScript(e.target.value)}
-                      placeholder={scripts?.repoFile ?? 'cp "$WORKI_ROOT_PATH/.env" .env\npnpm install'}
-                    />
-                  </Field>
-                </>
-              )}
-              {environment && (
-                <DelegationField
-                  projectId={project.id}
-                  value={environment.delegation}
-                  onChange={(delegation) => updateEnvironment.mutate({ delegation })}
-                />
-              )}
-            </div>
-          )}
-          {page === "isolation" && (
-            <>
-              {!remote && (
-                <IsolationPicker
-                  label={isGit(project) ? "Isolation for new worktrees" : "Isolation"}
-                  value={isolation}
-                  onChange={setIsolation}
-                  allowInherit
-                  inheritLabel={isolationLabel(globalIsolation)}
-                />
-              )}
-              {effective.kind !== "none" && (
-                <DoctorPanel key={JSON.stringify(effective)} isolation={effective} projectId={project.id} />
-              )}
-              {project.remote && (
-                <AgentsPanel key={JSON.stringify(project.remote)} isolation={{ kind: "ssh", ...project.remote }} />
-              )}
-              {!remote && (
-                <Group title="Project folder">
-                  <div className="flex flex-col gap-1.5">
-                    <div className="flex items-center gap-2">
-                      <Checkbox
-                        checked={environment?.sharedFolder ?? false}
-                        onChange={(sharedFolder) => updateEnvironment.mutate({ sharedFolder })}
-                        hint={
-                          <>
-                            Mounted at <code>/worki/project</code> (<code>$WORKI_PROJECT_DIR</code>) in every
-                            worktree's container, for a build cache, say. Containers get it at their next start.
-                          </>
-                        }
-                      >
-                        Share a folder between the project's worktrees
-                      </Checkbox>
-                      {environment?.sharedFolder && <SharedBadge>Shared by all worktrees in this project</SharedBadge>}
-                      {environment?.sharedFolder && canReveal() && (
-                        <Button
-                          variant="ghost"
-                          className="ml-auto"
-                          onClick={() => api.projectSharedDir(project.id).then(revealItemInDir)}
+    <>
+      <SettingsWindow
+        label="Project settings"
+        heading={project.name}
+        pages={pages}
+        current={page}
+        onSelect={setPage}
+        onClose={close}
+        danger={{ label: "Remove project…", icon: <Trash2 size={14} />, onSelect: confirmRemoval }}
+      >
+        <section className="flex min-h-0 min-w-0 flex-1 flex-col">
+          <PageTitle title={current?.label ?? ""} info={current?.info} />
+          <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-6 pb-6 max-md:px-4">
+            {page === "general" && (
+              <div className="contents" onBlur={() => saveChanges()}>
+                <Field label="Name">
+                  <Input value={name} onChange={(e) => setName(e.target.value)} />
+                </Field>
+                <Field label={`${isGit(project) ? "Repository" : "Folder"}${remote ? " on the host" : ""}`}>
+                  <Input value={project.repoPath} readOnly className="text-muted" />
+                </Field>
+                {project.remote && (
+                  <RemoteFields
+                    value={form}
+                    onChange={setForm}
+                    passwordStored={passwordStored}
+                    onRemovePassword={async () => {
+                      await api.setSshPassword(project.remote!, null).catch((e) => setError(errorMessage(e)));
+                      refetchPassword();
+                    }}
+                  />
+                )}
+                {isGit(project) && (
+                  <>
+                    <Field label="Worktree folder" hint="New worktrees are created in <folder>/<branch>.">
+                      <Input value={worktreeRoot} onChange={(e) => setWorktreeRoot(e.target.value)} />
+                    </Field>
+                    <Field
+                      label="Setup script"
+                      note={
+                        scripts?.repoFile &&
+                        (setupScript.trim()
+                          ? "Overrides the script in .worki.toml."
+                          : "Empty — the script from .worki.toml is used.")
+                      }
+                      hint="Runs with zsh, where the worktree's agents run. $WORKI_ROOT_PATH, $WORKI_WORKTREE_PATH and $WORKI_BRANCH are set, and $WORKI_PROJECT_DIR when the project folder is on."
+                    >
+                      <Textarea
+                        rows={8}
+                        className="font-mono text-[12px]"
+                        value={setupScript}
+                        onChange={(e) => setSetupScript(e.target.value)}
+                        placeholder={scripts?.repoFile ?? 'cp "$WORKI_ROOT_PATH/.env" .env\npnpm install'}
+                      />
+                    </Field>
+                  </>
+                )}
+                {environment && (
+                  <DelegationField
+                    projectId={project.id}
+                    value={environment.delegation}
+                    onChange={(delegation) => updateEnvironment.mutate({ delegation })}
+                  />
+                )}
+              </div>
+            )}
+            {page === "isolation" && (
+              <>
+                {!remote && (
+                  <IsolationPicker
+                    label={isGit(project) ? "Isolation for new worktrees" : "Isolation"}
+                    value={isolation}
+                    onChange={setIsolation}
+                    allowInherit
+                    inheritLabel={isolationLabel(globalIsolation)}
+                  />
+                )}
+                {effective.kind !== "none" && (
+                  <DoctorPanel key={JSON.stringify(effective)} isolation={effective} projectId={project.id} />
+                )}
+                {project.remote && (
+                  <AgentsPanel key={JSON.stringify(project.remote)} isolation={{ kind: "ssh", ...project.remote }} />
+                )}
+                {!remote && (
+                  <Group title="Project folder">
+                    <div className="flex flex-col gap-1.5">
+                      <div className="flex items-center gap-2">
+                        <Checkbox
+                          checked={environment?.sharedFolder ?? false}
+                          onChange={(sharedFolder) => updateEnvironment.mutate({ sharedFolder })}
+                          hint={
+                            <>
+                              Mounted at <code>/worki/project</code> (<code>$WORKI_PROJECT_DIR</code>) in every
+                              worktree's container, for a build cache, say. Containers get it at their next start.
+                            </>
+                          }
                         >
-                          <FolderOpen size={12} />
-                          {platform.revealLabel}
-                        </Button>
+                          Share a folder between the project's worktrees
+                        </Checkbox>
+                        {environment?.sharedFolder && <SharedBadge>Shared by all worktrees in this project</SharedBadge>}
+                        {environment?.sharedFolder && canReveal() && (
+                          <Button
+                            variant="ghost"
+                            className="ml-auto"
+                            onClick={() => api.projectSharedDir(project.id).then(revealItemInDir)}
+                          >
+                            <FolderOpen size={12} />
+                            {platform.revealLabel}
+                          </Button>
+                        )}
+                      </div>
+                      {!isContainer(effective) && (
+                        <InfoText>Only Docker (sbx), Docker, Podman and Apple containers get it.</InfoText>
                       )}
                     </div>
+                  </Group>
+                )}
+                {!remote && environment && (
+                  <Group title="Container resources">
+                    <ResourceFields
+                      value={environment.resources ?? {}}
+                      fallback={isolationSettings?.resources}
+                      onChange={(resources) => updateEnvironment.mutate({ resources })}
+                    />
                     {!isContainer(effective) && (
-                      <InfoText>Only Docker (sbx), Docker, Podman and Apple containers get it.</InfoText>
+                      <InfoText>Only Docker (sbx), Docker, Podman and Apple containers use these.</InfoText>
                     )}
-                  </div>
-                </Group>
-              )}
-              {!remote && environment && (
-                <Group title="Container resources">
-                  <ResourceFields
-                    value={environment.resources ?? {}}
-                    fallback={isolationSettings?.resources}
-                    onChange={(resources) => updateEnvironment.mutate({ resources })}
-                  />
-                  {!isContainer(effective) && (
-                    <InfoText>Only Docker (sbx), Docker, Podman and Apple containers use these.</InfoText>
-                  )}
-                </Group>
-              )}
-            </>
-          )}
-          {page === "claude" && <ProjectAccounts projectId={project.id} isolation={effective} />}
-          {page === "secrets" && <VariablesEditor scope={projectScope(project.id)} />}
-          <ErrorText>{error ?? (updateEnvironment.error && errorMessage(updateEnvironment.error))}</ErrorText>
-        </div>
-      </section>
-    </SettingsWindow>
+                  </Group>
+                )}
+              </>
+            )}
+            {page === "claude" && <ProjectAccounts projectId={project.id} isolation={effective} />}
+            {page === "secrets" && <VariablesEditor scope={projectScope(project.id)} />}
+            <ErrorText>{error ?? (updateEnvironment.error && errorMessage(updateEnvironment.error))}</ErrorText>
+          </div>
+        </section>
+      </SettingsWindow>
+      {ideaFiles && (
+        <RemoveIdeaDialog
+          project={project}
+          files={ideaFiles}
+          onRemove={removeProject}
+          onClose={() => setIdeaFiles(null)}
+        />
+      )}
+    </>
   );
 }
 

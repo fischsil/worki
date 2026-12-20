@@ -20,6 +20,13 @@ pub enum Host {
     Ssh(SshTarget),
 }
 
+/// The shell couldn't find git (127), or macOS has only the stub that asks to install it.
+fn git_missing(out: &Output) -> bool {
+    out.status.code() == Some(127)
+        || String::from_utf8_lossy(&out.stderr)
+            .contains("xcrun: error: invalid active developer path")
+}
+
 impl Host {
     pub fn of(project: &Project) -> Self {
         match &project.remote {
@@ -76,8 +83,12 @@ impl Host {
                     ("GIT_OPTIONAL_LOCKS", "0"),
                 ],
             )
-            .await?;
-        Ok((args, out))
+            .await;
+        match out {
+            Err(Error::Io(e)) if e.kind() == std::io::ErrorKind::NotFound => Err(Error::GitMissing),
+            Ok(out) if git_missing(&out) => Err(Error::GitMissing),
+            out => Ok((args, out?)),
+        }
     }
 
     pub async fn git<I, S>(&self, dir: &Path, args: I) -> Result<String>

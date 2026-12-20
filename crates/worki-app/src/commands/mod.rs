@@ -2,7 +2,7 @@ use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
 use crate::State;
-use worki_core::service::{CreatedWorktree, SetupScripts};
+use worki_core::service::{CreatedWorktree, IdeaFiles, SetupScripts};
 use worki_core::*;
 use worki_isolation::ssh;
 
@@ -33,6 +33,26 @@ pub async fn add_project(state: State<'_, AppState>, path: PathBuf) -> CmdResult
         },
     )
     .await
+}
+
+#[worki_macros::command]
+pub async fn create_idea_project(state: State<'_, AppState>, name: String) -> CmdResult<Project> {
+    track(
+        state.app.clone(),
+        "Create idea",
+        Scope::default(),
+        |log| async move {
+            log.step(format!("Creating {}…", name.trim()));
+            state.projects.create_idea(&name).await.map_err(err)
+        },
+    )
+    .await
+}
+
+/// What deleting the project's files would move to the Trash; `None` when it isn't an idea.
+#[worki_macros::command]
+pub async fn idea_files(state: State<'_, AppState>, id: String) -> CmdResult<Option<IdeaFiles>> {
+    state.projects.idea_files(&id).await.map_err(err)
 }
 
 /// `password`, when given, is stored in the Keychain vault before connecting.
@@ -152,7 +172,11 @@ pub fn set_ssh_password(
 }
 
 #[worki_macros::command]
-pub async fn remove_project(state: State<'_, AppState>, id: String) -> CmdResult<Option<String>> {
+pub async fn remove_project(
+    state: State<'_, AppState>,
+    id: String,
+    delete_files: bool,
+) -> CmdResult<Option<String>> {
     let project = state.projects.project(&id).map_err(err)?;
     state.close_sessions(|s| project.contains(&s.worktree_path));
     let title = format!("Remove project {}", project.name);
@@ -162,7 +186,11 @@ pub async fn remove_project(state: State<'_, AppState>, id: String) -> CmdResult
         Scope::default(),
         |log| async move {
             log.step("Removing the worktrees' environments…");
-            state.projects.remove_project(&id).await.map_err(err)
+            if delete_files {
+                state.projects.delete_idea(&id).await.map_err(err)
+            } else {
+                state.projects.remove_project(&id).await.map_err(err)
+            }
         },
     )
     .await

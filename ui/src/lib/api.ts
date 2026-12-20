@@ -10,6 +10,7 @@ import type {
   CreatedWorktree,
   FailedCheck,
   Fix,
+  IdeaFiles,
   Isolation,
   IsolationSettings,
   JsonObject,
@@ -279,6 +280,9 @@ export const api = {
   addProject: (path: string) => call<Project>("add_project", { path }),
   addRemoteProject: (remote: Remote, path: string, password: string | null) =>
     call<Project>("add_remote_project", { remote, path, password }),
+  createIdeaProject: (name: string) => call<Project>("create_idea_project", { name }),
+  /** What deleting an idea moves to the Trash; null for any other project. */
+  ideaFiles: (id: string) => call<IdeaFiles | null>("idea_files", { id }),
   sshHosts: () => call<SshHost[]>("ssh_hosts"),
   saveSshHost: (host: SshHost, password: string | null) => call<SshHost>("save_ssh_host", { host, password }),
   deleteSshHost: (id: string) => call<void>("delete_ssh_host", { id }),
@@ -286,8 +290,8 @@ export const api = {
   setSshPassword: ({ host, user, port }: SshAddress, password: string | null) =>
     call<void>("set_ssh_password", { host, user, port, password }),
   updateProject: (id: string, patch: ProjectPatch) => call<Project>("update_project", { id, patch }),
-  /** Resolves to a warning when the isolation cleanup had to be skipped. */
-  removeProject: (id: string) => call<string | null>("remove_project", { id }),
+  /** Resolves to a warning when the isolation cleanup had to be skipped or files stayed. */
+  removeProject: (id: string, deleteFiles: boolean) => call<string | null>("remove_project", { id, deleteFiles }),
   setupScripts: (id: string) => call<SetupScripts>("setup_scripts", { id }),
   listWorktrees: (projectId: string) => call<Worktree[]>("list_worktrees", { projectId }),
   listBranches: (projectId: string) => call<string[]>("list_branches", { projectId }),
