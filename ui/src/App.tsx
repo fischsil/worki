@@ -47,11 +47,11 @@ export function App() {
   const [palette, setPalette] = useState(false);
   const narrow = useNarrow();
 
-  useTauriEvent("session-changed", (payload) =>
-    qc.setQueryData<SessionInfo[]>(keys.sessions, (old) =>
-      old?.some((s) => s.id === payload.id) ? old.map((s) => (s.id === payload.id ? payload : s)) : [...(old ?? []), payload],
-    ),
-  );
+  useTauriEvent("session-changed", (payload) => {
+    if (qc.getQueryData<SessionInfo[]>(keys.sessions)?.some((s) => s.id === payload.id))
+      qc.setQueryData<SessionInfo[]>(keys.sessions, (old) => old?.map((s) => (s.id === payload.id ? payload : s)));
+    else qc.invalidateQueries({ queryKey: keys.sessions });
+  });
   useTauriEvent("session-waiting", ({ title, body }) => notify(title, body));
   useAttention();
   useSyncPush();
@@ -59,7 +59,9 @@ export function App() {
 
   useFollowSignIns();
   useActivityEvents();
-  useTauriEvent("jobs-changed", () => qc.invalidateQueries({ queryKey: keys.jobs }));
+  useTauriEvent("data-changed", (changed) => {
+    for (const data of changed) qc.invalidateQueries({ queryKey: [data] });
+  });
   useTauriEvent("open-settings", () => openDialog({ kind: "settings", tab: "general" }));
 
   useTauriEvent("agent-installed", ({ projectId, worktreePath, agent }) =>

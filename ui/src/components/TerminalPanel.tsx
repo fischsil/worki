@@ -23,6 +23,7 @@ export function TerminalPanel({ project, worktree }: { project: Project; worktre
   const setActive = useUi((s) => s.setActiveTerminal);
   const [error, setError] = useState<string | null>(null);
   const starting = useRef(false);
+  const [hadShell, setHadShell] = useState(false);
   const shell = shells.find((s) => s.id === activeId) ?? shells.at(-1);
 
   const start = useCallback(async () => {
@@ -53,9 +54,11 @@ export function TerminalPanel({ project, worktree }: { project: Project; worktre
   }
 
   useEffect(() => {
-    if (isFetched && shells.length === 0 && !error) start();
-  }, [isFetched, shells.length, error, start]);
+    if (shells.length > 0) setHadShell(true);
+    else if (isFetched && !hadShell && !error) start();
+  }, [isFetched, shells.length, hadShell, error, start]);
 
+  const ended = shell ? shell.state.kind === "exited" : hadShell;
   const environment = useEffectiveIsolation(project, worktree);
   const isolated = environment !== undefined && environment.kind !== "none";
   const name = terminalPanelName(project);
@@ -91,7 +94,7 @@ export function TerminalPanel({ project, worktree }: { project: Project; worktre
       </div>
       <div className="relative min-h-0 flex-1">
         {shell && <TerminalView key={`${shell.id}-${shell.createdAt}`} sessionId={shell.id} active={false} />}
-        {(error || shell?.state.kind === "exited") && (
+        {(error || ended) && (
           <div className="absolute inset-0 z-10 flex items-center justify-center gap-3 bg-panel/80 p-3">
             {error ? <ErrorText>{error}</ErrorText> : <span className="text-xs text-muted">The shell exited.</span>}
             <Button onClick={() => (shell ? startAgain(shell) : start())}>

@@ -40,7 +40,6 @@ export const keys = {
   isolationSettings: ["isolationSettings"] as const,
   allDoctor: ["doctor"] as const,
   doctor: (isolation: Isolation, projectId: string | null) => ["doctor", isolation, projectId] as const,
-  allAgentStatuses: ["agentStatuses"] as const,
   agentStatuses: (isolation: Isolation) => ["agentStatuses", isolation] as const,
   allSecretStatus: ["secretStatus"] as const,
   secretStatus: (scope: string, names: string[]) => ["secretStatus", scope, names] as const,
@@ -148,7 +147,6 @@ export function useRefreshSecrets() {
   return async () => {
     await qc.invalidateQueries({ queryKey: keys.agentSettings });
     qc.invalidateQueries({ queryKey: keys.allSecretStatus });
-    qc.invalidateQueries({ queryKey: keys.allAgentStatuses });
   };
 }
 

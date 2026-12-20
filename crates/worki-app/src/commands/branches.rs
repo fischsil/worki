@@ -158,7 +158,7 @@ pub async fn compare_base(
         .map_err(err)
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(Worktrees))]
 pub async fn retarget_branch(
     state: State<'_, AppState>,
     worktree_path: PathBuf,

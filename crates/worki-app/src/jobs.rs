@@ -11,11 +11,11 @@ use worki_pty::chat::ChatSetting;
 use worki_pty::{Activity, SessionState};
 
 use crate::commands::create_worktree_tracked;
+use crate::rpc::{self, Data};
 use crate::sessions::{discard_conversations, start_chat};
 use crate::{err, AppState, CmdResult};
 
 const TICK: Duration = Duration::from_secs(10);
-const CHANGED: &str = "jobs-changed";
 const NEVER_STARTED: &str = "worki stopped before the run started";
 /// How long a finished run's chat stays open; "Open session" resumes it later.
 const KEEP_CHAT: Duration = Duration::from_secs(60 * 60);
@@ -92,7 +92,7 @@ async fn tick(app: &App) {
         Err(e) => tracing::warn!("reading due jobs: {e:#}"),
     }
     if changed {
-        app.emit(CHANGED, ());
+        rpc::changed(app, &[Data::Jobs]);
     }
 }
 
@@ -201,6 +201,7 @@ fn close_ended_chats(app: &App, state: &AppState) {
             return true;
         }
         state.sessions.close(id).ok();
+        rpc::changed(app, &[Data::Sessions]);
         false
     });
 }
@@ -269,7 +270,7 @@ fn launch(app: &App, state: &AppState, job: Job) -> CmdResult<JobRun> {
         };
         save(state, run.clone());
         lock(&app.state::<JobRuns>().starting).remove(&run.id);
-        app.emit(CHANGED, ());
+        rpc::changed(&app, &[Data::Jobs]);
     });
     Ok(run)
 }
@@ -406,7 +407,7 @@ pub fn job_runs(state: State<'_, AppState>, job_id: String) -> CmdResult<Vec<Job
     state.projects.job_runs(&job_id).map_err(err)
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(Jobs))]
 pub fn save_job(
     state: State<'_, AppState>,
     id: Option<String>,
@@ -420,19 +421,19 @@ pub fn save_job(
         .map_err(err)
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(Jobs))]
 pub async fn delete_job(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     let conversations = state.projects.delete_job(&id).map_err(err)?;
     discard_conversations(state, conversations).await;
     Ok(())
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(Jobs))]
 pub fn set_job_enabled(state: State<'_, AppState>, id: String, enabled: bool) -> CmdResult<Job> {
     state.projects.set_job_enabled(&id, enabled).map_err(err)
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(Jobs))]
 pub fn run_job_now(state: State<'_, AppState>, id: String) -> CmdResult<JobRun> {
     let job = state.projects.job(&id).map_err(err)?;
     launch(&state.app, state, job)
@@ -443,7 +444,7 @@ pub fn next_job_run(schedule: Schedule) -> Option<i64> {
     jobs::next_run(&schedule, jobs::now())
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(Jobs))]
 pub fn dismiss_job_run(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     state.projects.dismiss_job_run(&id).map_err(err)
 }

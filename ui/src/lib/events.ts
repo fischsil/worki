@@ -20,8 +20,8 @@ export interface AppEvents {
   /** An agent waits for a device-code sign-in before it starts in a worktree. */
   "agent-sign-in": { worktreePath: string; id: string; agent: string; url: string; code: string };
   "agent-signed-in": { worktreePath: string };
-  /** A job run started, changed status or ended. */
-  "jobs-changed": null;
+  /** The first parts of the query keys to load again (`rpc::Data` in worki-app). */
+  "data-changed": string[];
   /** The browser sign-in link while browser access is on, else null. */
   "browser-access-changed": string | null;
   /** Files dragged over or dropped on the window; `position` in physical pixels. */

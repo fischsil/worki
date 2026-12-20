@@ -595,10 +595,10 @@ mod tests {
         assert_eq!(next(&mut ws).await, json!({ "stream": 7, "end": true }));
         assert_eq!(next(&mut ws).await, json!({ "id": 3, "ok": null }));
 
-        events.emit("jobs-changed", ());
+        events.emit("open-settings", ());
         assert_eq!(
             next(&mut ws).await,
-            json!({ "event": "jobs-changed", "payload": null })
+            json!({ "event": "open-settings", "payload": null })
         );
     }
 

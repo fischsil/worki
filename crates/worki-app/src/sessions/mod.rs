@@ -287,7 +287,7 @@ pub fn dismiss_attention(state: State<'_, AppState>, id: String) -> CmdResult<()
     state.sessions.dismiss_attention(&id).map_err(err)
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(Sessions))]
 pub fn close_session(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     end_remote(state, &id);
     state.app.state::<McpLinks>().end(&id);

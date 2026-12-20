@@ -86,18 +86,18 @@ pub enum LoginEvent {
     },
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(AgentSettings))]
 pub fn add_account(state: State<'_, AppState>, agent: String) -> CmdResult<Account> {
     state.projects.add_account(&agent).map_err(err)
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(AgentSettings))]
 pub fn set_default_account(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     state.projects.set_default_account(&id).map_err(err)
 }
 
 /// Returns warnings about environments that couldn't be cleaned up.
-#[worki_macros::command]
+#[worki_macros::command(changes(AgentSettings, AccountToken))]
 pub async fn remove_account(state: State<'_, AppState>, id: String) -> CmdResult<Option<String>> {
     let scope = Scope::default();
     let warnings = track(
@@ -116,7 +116,7 @@ pub async fn remove_account(state: State<'_, AppState>, id: String) -> CmdResult
 /// Signs the account in with its agent's own sign-in in a throwaway container, as sign-in `id`:
 /// it sends the sign-in page's link, then the code to enter there or waits for the code that
 /// page shows ([`enter_login_code`]).
-#[worki_macros::command]
+#[worki_macros::command(changes(AgentSettings))]
 pub async fn log_in_account(
     state: State<'_, AppState>,
     logins: State<'_, Logins>,
@@ -170,7 +170,7 @@ fn throwaway_config(what: &str) -> CmdResult<tempfile::TempDir> {
 /// Gets a sign-in token for the account with `claude setup-token`, signed in like
 /// [`log_in_claude_account`] (as the sign-in `token:<id>`), and stores it. The token never
 /// leaves the backend.
-#[worki_macros::command]
+#[worki_macros::command(changes(AccountToken))]
 pub async fn obtain_account_token(
     logins: State<'_, Logins>,
     id: String,
@@ -322,7 +322,7 @@ async fn log_in_linked_account(
 }
 
 /// Picks the account of `agent` the project uses: the default one, `account_id`, or none.
-#[worki_macros::command]
+#[worki_macros::command(changes(AgentSettings))]
 pub fn set_project_account(
     state: State<'_, AppState>,
     project_id: String,
@@ -337,7 +337,7 @@ pub fn set_project_account(
         .map_err(err)
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(AgentSettings))]
 pub fn set_project_sign_in(
     state: State<'_, AppState>,
     project_id: String,
@@ -357,7 +357,7 @@ pub fn project_environment(
     state.projects.project_environment(&project_id).map_err(err)
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(ProjectEnvironment))]
 pub fn set_project_environment(
     state: State<'_, AppState>,
     project_id: String,
@@ -394,7 +394,7 @@ pub fn account_token_set(account_id: String) -> CmdResult<bool> {
 }
 
 /// Stores the account's sign-in token (`claude setup-token`), or removes it with `None`.
-#[worki_macros::command]
+#[worki_macros::command(changes(AccountToken))]
 pub fn set_account_token(account_id: String, token: Option<String>) -> CmdResult<()> {
     let token = token.map(|t| t.trim().to_owned()).filter(|t| !t.is_empty());
     worki_core::secrets::set_account_token(&account_id, token_name()?, token.as_deref())

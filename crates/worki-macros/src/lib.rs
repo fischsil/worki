@@ -1,22 +1,39 @@
 use proc_macro::TokenStream;
 use proc_macro2::Span;
 use quote::{format_ident, quote};
+use syn::parse::ParseStream;
 use syn::punctuated::Punctuated;
-use syn::{parse_macro_input, FnArg, Ident, ItemFn, Pat, Path, ReturnType, Token, Type};
+use syn::{parse_macro_input, FnArg, Ident, ItemFn, MetaList, Pat, Path, ReturnType, Token, Type};
 
 /// Adds `__ws_<name>`, which runs the function for a WebSocket call: `State`, `AppHandle` and
 /// `Stream` parameters come from the app and the connection, the rest from the camelCase args.
 /// Sync functions go to `crate::rpc::run_sync`, in the order their calls arrived.
+///
+/// `#[command(changes(Projects, Sessions))]` names the `crate::rpc::Data` the command changes:
+/// every client is told to load it again once the command ended, also when it failed halfway.
 #[proc_macro_attribute]
-pub fn command(_attr: TokenStream, item: TokenStream) -> TokenStream {
+pub fn command(attr: TokenStream, item: TokenStream) -> TokenStream {
+    let changes = parse_macro_input!(attr with changed_data);
     let function = parse_macro_input!(item as ItemFn);
-    match expand(&function) {
+    match expand(&function, &changes) {
         Ok(call) => quote!(#function #call).into(),
         Err(e) => e.to_compile_error().into(),
     }
 }
 
-fn expand(function: &ItemFn) -> syn::Result<proc_macro2::TokenStream> {
+fn changed_data(input: ParseStream) -> syn::Result<Vec<Ident>> {
+    if input.is_empty() {
+        return Ok(Vec::new());
+    }
+    let list: MetaList = input.parse()?;
+    if !list.path.is_ident("changes") {
+        return Err(syn::Error::new_spanned(list.path, "expected `changes(…)`"));
+    }
+    let data = list.parse_args_with(Punctuated::<Ident, Token![,]>::parse_terminated)?;
+    Ok(data.into_iter().collect())
+}
+
+fn expand(function: &ItemFn, changes: &[Ident]) -> syn::Result<proc_macro2::TokenStream> {
     let sig = &function.sig;
     let name = &sig.ident;
     let vis = &function.vis;
@@ -79,6 +96,11 @@ fn expand(function: &ItemFn) -> syn::Result<proc_macro2::TokenStream> {
         quote!(Box::pin(async move { let __app = &__app; #body }))
     } else {
         quote!(crate::rpc::run_sync(&__app, move |__app| #body))
+    };
+    let wrapped = if changes.is_empty() {
+        wrapped
+    } else {
+        quote!(crate::rpc::then_changed(__app.clone(), #wrapped, &[#(crate::rpc::Data::#changes),*]))
     };
     Ok(quote! {
         #[doc(hidden)]

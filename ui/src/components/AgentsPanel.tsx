@@ -1,4 +1,3 @@
-import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { CircleCheck, CircleX, KeyRound, LoaderCircle, RefreshCw } from "lucide-react";
 import { useState } from "react";
@@ -11,7 +10,7 @@ import {
   type LogLine,
   scopeKey,
 } from "../lib/api";
-import { keys, useAgentStatuses, useRefreshSecrets } from "../lib/queries";
+import { useAgentStatuses, useRefreshSecrets } from "../lib/queries";
 import { SignInDialog } from "./SignInDialog";
 import { Button, ErrorText, IconButton, LogView } from "./ui";
 import { platform } from "../lib/platform";
@@ -25,7 +24,6 @@ type AgentsIsolation = Extract<Isolation, { kind: "macUser" } | { kind: "ssh" }>
  * sandboxes need none: agents are installed on first use and Claude Code signs in with an account.
  */
 export function AgentsPanel({ isolation }: { isolation: AgentsIsolation }) {
-  const qc = useQueryClient();
   const { data: agents, isFetching, error, refetch } = useAgentStatuses(isolation);
   const [running, setRunning] = useState<{ exe: string; action: Action } | null>(null);
   const [result, setResult] = useState<{ exe: string; lines: LogLine[]; error?: string } | null>(null);
@@ -59,7 +57,6 @@ export function AgentsPanel({ isolation }: { isolation: AgentsIsolation }) {
       setResult({ exe, lines: [...lines], error: errorMessage(e) });
     } finally {
       setRunning(null);
-      qc.invalidateQueries({ queryKey: keys.agentStatuses(isolation) });
     }
   }
 

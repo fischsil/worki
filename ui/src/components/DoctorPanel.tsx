@@ -1,10 +1,9 @@
-import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { ChevronRight, CircleCheck, CircleX, LoaderCircle, RefreshCw } from "lucide-react";
 import { useState } from "react";
 
 import { api, type Check, errorMessage, type Fix, type Isolation, type LogLine } from "../lib/api";
-import { keys, useDoctor } from "../lib/queries";
+import { useDoctor } from "../lib/queries";
 import { Button, ErrorText, IconButton, LogView } from "./ui";
 
 const fixLabel: Record<Fix, string> = {
@@ -15,7 +14,6 @@ const fixLabel: Record<Fix, string> = {
 };
 
 export function DoctorPanel({ isolation, projectId }: { isolation: Isolation; projectId: string | null }) {
-  const qc = useQueryClient();
   const { data: checks, isFetching, error, refetch } = useDoctor(isolation, projectId);
   const [running, setRunning] = useState<string | null>(null);
   const [fixError, setFixError] = useState<string | null>(null);
@@ -39,7 +37,6 @@ export function DoctorPanel({ isolation, projectId }: { isolation: Isolation; pr
       setFixError(errorMessage(e));
     } finally {
       setRunning(null);
-      qc.invalidateQueries({ queryKey: keys.allDoctor });
     }
   }
 

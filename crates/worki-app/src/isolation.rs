@@ -24,7 +24,7 @@ pub fn isolation_settings(state: State<'_, AppState>) -> CmdResult<IsolationSett
     state.projects.isolation_settings().map_err(err)
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(IsolationSettings, WorktreeIsolation))]
 pub fn save_isolation_settings(
     state: State<'_, AppState>,
     settings: IsolationSettings,
@@ -55,7 +55,7 @@ pub async fn isolation_doctor(
     .map_err(err)
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(Doctor))]
 pub async fn isolation_fix(
     state: State<'_, AppState>,
     isolation: Isolation,
@@ -96,7 +96,7 @@ pub async fn isolation_fix(
 
 /// Removes an isolated environment: stops its sessions, undoes its grants and setup, and points
 /// settings that used it back to no isolation.
-#[worki_macros::command]
+#[worki_macros::command(changes(IsolationSettings, Projects, Doctor, WorktreeIsolation))]
 pub async fn isolation_remove(state: State<'_, AppState>, isolation: Isolation) -> CmdResult<()> {
     isolation.validate().map_err(err)?;
     if isolation == Isolation::None {
@@ -175,7 +175,7 @@ pub fn worktree_isolation(
 
 /// Changes a worktree's isolation: its sessions are closed and its old environment removed. The
 /// terminal panel's shell runs outside the isolation and stays open.
-#[worki_macros::command]
+#[worki_macros::command(changes(WorktreeIsolation, EnvironmentTemplates))]
 pub async fn set_worktree_isolation(
     state: State<'_, AppState>,
     project_id: String,
@@ -237,7 +237,7 @@ pub async fn warm_worktree(
 static BUILDING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Builds the isolation's image, streaming the build output. One build at a time.
-#[worki_macros::command]
+#[worki_macros::command(changes(Doctor))]
 pub async fn isolation_build_image(
     state: State<'_, AppState>,
     isolation: Isolation,
@@ -275,7 +275,7 @@ pub async fn secret_status(scope: String, names: Vec<String>) -> CmdResult<Vec<(
 }
 
 /// Stores a secret for agents in `scope` and lists it there.
-#[worki_macros::command]
+#[worki_macros::command(changes(AgentSettings, SecretStatus))]
 pub fn set_secret(
     state: State<'_, AppState>,
     scope: String,
@@ -289,7 +289,7 @@ pub fn set_secret(
         .map_err(err)
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(AgentSettings, SecretStatus))]
 pub fn set_variable(
     state: State<'_, AppState>,
     scope: String,
@@ -309,7 +309,7 @@ pub fn set_variable(
         .map_err(err)
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(AgentSettings))]
 pub fn delete_variable(state: State<'_, AppState>, scope: String, name: String) -> CmdResult<()> {
     state
         .projects
@@ -317,7 +317,7 @@ pub fn delete_variable(state: State<'_, AppState>, scope: String, name: String) 
         .map_err(err)
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(AgentSettings, SecretStatus, AgentStatuses))]
 pub fn delete_secret(state: State<'_, AppState>, scope: String, name: String) -> CmdResult<()> {
     secrets::delete(&scope, &name).map_err(err)?;
     state

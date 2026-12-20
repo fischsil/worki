@@ -86,7 +86,7 @@ pub fn keep_awake(state: State<'_, AppState>) -> CmdResult<bool> {
     state.projects.keep_awake().map_err(err)
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(KeepAwake))]
 pub fn set_keep_awake(state: State<'_, AppState>, on: bool) -> CmdResult<()> {
     state.projects.set_keep_awake(on).map_err(err)?;
     state.awake.set_enabled(on);

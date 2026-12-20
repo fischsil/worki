@@ -8,6 +8,44 @@ pub type Ctx = crate::App;
 
 pub mod prelude {}
 
+/// Backend state the UI caches; named after the first part of its query keys
+/// (`ui/src/lib/queries.ts`).
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Data {
+    AccountToken,
+    AgentSettings,
+    AgentStatuses,
+    Branches,
+    Doctor,
+    EnvironmentTemplates,
+    IsolationSettings,
+    Jobs,
+    KeepAwake,
+    ProjectEnvironment,
+    Projects,
+    SecretStatus,
+    Sessions,
+    SetupScripts,
+    SnapshotCleanup,
+    SshHosts,
+    SshPassword,
+    WorktreeIsolation,
+    Worktrees,
+}
+
+pub fn changed(app: &Ctx, data: &[Data]) {
+    app.emit("data-changed", data);
+}
+
+pub fn then_changed(app: Ctx, reply: Reply, data: &'static [Data]) -> Reply {
+    Box::pin(async move {
+        let reply = reply.await;
+        changed(&app, data);
+        reply
+    })
+}
+
 type Job = Box<dyn FnOnce() + Send>;
 
 /// Runs commands that aren't `async` one at a time, in the order their calls arrived, as Tauri
@@ -34,4 +72,20 @@ pub fn run_sync(
         queued.map_err(|e| e.to_string())?;
         replied.await.map_err(|e| e.to_string())?
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn data_is_named_after_the_ui_query_keys() {
+        let queries = include_str!("../../../ui/src/lib/queries.ts");
+        let (_, data) = include_str!("rpc.rs")
+            .split_once("pub enum Data {")
+            .unwrap();
+        let (variants, _) = data.split_once('}').unwrap();
+        for variant in variants.split(',').map(str::trim).filter(|v| !v.is_empty()) {
+            let key = variant[..1].to_lowercase() + &variant[1..];
+            assert!(queries.contains(&format!("[\"{key}\"")), "{key}");
+        }
+    }
 }

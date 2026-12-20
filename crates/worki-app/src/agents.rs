@@ -118,7 +118,7 @@ pub fn built_in_agents() -> Vec<BuiltInAgentInfo> {
 }
 
 /// Reuses the human's installation of `executable` inside `isolation`.
-#[worki_macros::command]
+#[worki_macros::command(changes(AgentStatuses))]
 pub async fn share_agent(isolation: Isolation, executable: String) -> CmdResult<String> {
     isolation.validate().map_err(err)?;
     blocking(move || agents::share_install(isolation.backend().as_ref(), &executable)).await
@@ -143,7 +143,7 @@ pub fn account_from_auth_status(output: &str) -> Option<worki_pty::Account> {
 /// the isolation's secret. Claude Code can't tell whose account a token is, so sessions that sign
 /// in with it show `name` instead. macOS keeps interactive logins only in the Keychain, which agent
 /// users lack.
-#[worki_macros::command]
+#[worki_macros::command(changes(AgentSettings, SecretStatus, AgentStatuses))]
 pub async fn sign_in_agent(
     state: State<'_, AppState>,
     isolation: Isolation,

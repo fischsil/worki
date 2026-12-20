@@ -21,6 +21,10 @@ constantly (git, sessions); UI preferences don't.
   commands run in arrival order: the backend's on one thread, the desktop's on the main thread.
 - **Backend state**: TanStack Query with the `keys` factory (`ui/src/lib/queries.ts`); polling for
   git status/diff/branch/PR. Activity events update the cache directly (`activities.ts`).
+- **Several clients**: windows and browsers share one backend. A command that changes cached state
+  names it, `#[worki_macros::command(changes(Projects, Sessions))]`; when it ends, the
+  `data-changed` event makes every client load those queries again. The names (`rpc::Data`) are the
+  first parts of the query keys.
 - **UI-only state**: zustand with `persist` (localStorage `worki-ui`) — selection, panel sizes,
   fonts, drafts, prompts (`ui/src/lib/store.ts`).
 - **Demo mode**: `ui/demo.html` + `ui/src/demo/main.tsx` fakes the backend with
@@ -37,4 +41,5 @@ constantly (git, sessions); UI preferences don't.
 - No `call` outside `api.ts`; no `invoke` for app commands.
 - Every new command or event gets a demo mock, or screenshots and the demo break. A test checks
   that `api.ts` and `commands![…]` name the same commands.
+- A command that changes state another client may show lists it in `changes(…)`.
 - Don't store backend state in zustand.

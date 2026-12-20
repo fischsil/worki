@@ -21,7 +21,7 @@ pub fn list_projects(state: State<'_, AppState>) -> CmdResult<Vec<Project>> {
     state.projects.list_projects().map_err(err)
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(Projects))]
 pub async fn add_project(state: State<'_, AppState>, path: PathBuf) -> CmdResult<Project> {
     track(
         state.app.clone(),
@@ -35,7 +35,7 @@ pub async fn add_project(state: State<'_, AppState>, path: PathBuf) -> CmdResult
     .await
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(Projects))]
 pub async fn create_project(state: State<'_, AppState>, name: String) -> CmdResult<Project> {
     track(
         state.app.clone(),
@@ -60,7 +60,7 @@ pub async fn project_files(
 }
 
 /// `password`, when given, is stored in the Keychain vault before connecting.
-#[worki_macros::command]
+#[worki_macros::command(changes(Projects, SshPassword))]
 pub async fn add_remote_project(
     state: State<'_, AppState>,
     remote: Remote,
@@ -96,7 +96,7 @@ pub async fn add_remote_project(
 }
 
 /// Keeps a remote project's stored password when its host, user or port change.
-#[worki_macros::command]
+#[worki_macros::command(changes(Projects, SetupScripts, SshPassword))]
 pub fn update_project(
     state: State<'_, AppState>,
     id: String,
@@ -127,7 +127,7 @@ pub fn ssh_hosts(state: State<'_, AppState>) -> CmdResult<Vec<SshHost>> {
 
 /// Saves a host profile; its stored password moves along when host, user or port change, and
 /// `password`, when given, replaces it.
-#[worki_macros::command]
+#[worki_macros::command(changes(SshHosts, SshPassword, Projects))]
 pub fn save_ssh_host(
     state: State<'_, AppState>,
     host: SshHost,
@@ -152,7 +152,7 @@ pub fn save_ssh_host(
     Ok(saved)
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(SshHosts, Projects))]
 pub fn delete_ssh_host(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     state.projects.delete_ssh_host(&id).map_err(err)
 }
@@ -163,7 +163,7 @@ pub fn ssh_password_set(host: String, user: Option<String>, port: Option<u16>) -
 }
 
 /// Stores the login password for `remote`, or removes it with `None`.
-#[worki_macros::command]
+#[worki_macros::command(changes(SshPassword))]
 pub fn set_ssh_password(
     host: String,
     user: Option<String>,
@@ -175,7 +175,7 @@ pub fn set_ssh_password(
     ssh::set_password(&target, password.as_deref()).map_err(err_chain)
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(Projects, Jobs))]
 pub async fn remove_project(
     state: State<'_, AppState>,
     id: String,
@@ -200,7 +200,7 @@ pub async fn remove_project(
     .await
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(Projects))]
 pub fn reorder_projects(state: State<'_, AppState>, ids: Vec<String>) -> CmdResult<()> {
     state.projects.reorder_projects(&ids).map_err(err)
 }
@@ -211,7 +211,7 @@ pub fn agent_settings(state: State<'_, AppState>) -> CmdResult<AgentSettings> {
 }
 
 /// Saves what the agents dialog edits; secrets and what new environments get set up with stay.
-#[worki_macros::command]
+#[worki_macros::command(changes(AgentSettings, AgentStatuses))]
 pub fn save_agent_profiles(
     state: State<'_, AppState>,
     profiles: Vec<AgentProfile>,
@@ -228,7 +228,7 @@ pub fn save_agent_profiles(
 
 /// Starts new sessions of the agent run by `agent` (its executable) with Remote Control, or
 /// without.
-#[worki_macros::command]
+#[worki_macros::command(changes(AgentSettings))]
 pub fn set_remote_control(
     state: State<'_, AppState>,
     agent: String,
@@ -250,7 +250,7 @@ pub fn set_remote_control(
 }
 
 /// The Claude Code settings passed to sessions in isolated environments.
-#[worki_macros::command]
+#[worki_macros::command(changes(AgentSettings))]
 pub fn set_claude_settings(state: State<'_, AppState>, settings: JsonObject) -> CmdResult<()> {
     state
         .projects

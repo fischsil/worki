@@ -64,7 +64,7 @@ pub async fn snapshots(state: State<'_, AppState>) -> CmdResult<Vec<Snapshot>> {
     state.projects.snapshots().await.map_err(err)
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(EnvironmentTemplates))]
 pub async fn delete_snapshot(
     state: State<'_, AppState>,
     engine: SnapshotEngine,
@@ -82,12 +82,12 @@ pub fn snapshot_cleanup(state: State<'_, AppState>) -> CmdResult<String> {
     state.projects.snapshot_cleanup().map_err(err)
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(SnapshotCleanup))]
 pub fn set_snapshot_cleanup(state: State<'_, AppState>, script: String) -> CmdResult<()> {
     state.projects.set_snapshot_cleanup(&script).map_err(err)
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(EnvironmentTemplates, Projects, Sessions, WorktreeIsolation))]
 pub async fn save_environment_template(
     state: State<'_, AppState>,
     project_id: String,
@@ -114,7 +114,7 @@ pub async fn save_environment_template(
     .await
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(Worktrees, Branches))]
 pub async fn create_worktree(
     state: State<'_, AppState>,
     project_id: String,
@@ -163,7 +163,7 @@ pub async fn open_pull_requests(
         .map_err(err)
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(Worktrees, Branches))]
 pub async fn create_pr_worktree(
     state: State<'_, AppState>,
     project_id: String,
@@ -190,7 +190,7 @@ pub async fn create_pr_worktree(
     .await
 }
 
-#[worki_macros::command]
+#[worki_macros::command(changes(Worktrees, Branches))]
 pub async fn remove_worktree(
     state: State<'_, AppState>,
     project_id: String,
