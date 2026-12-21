@@ -23,6 +23,9 @@ Status: Accepted
 - **CI** (`ci.yml`, macOS, Linux and Windows; Windows runs on pushes to `main` only, not on
   pull requests): `pnpm build` (tsc + vite), `cargo fmt --check`,
   `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace`.
+- **Rust version** is pinned in `rust-toolchain.toml`, so local, CI and release builds use the
+  same compiler and clippy. CI and release install it with `rustup toolchain install`. Bump it in
+  its own commit and fix new clippy warnings in the same commit.
 - **Windows** runs every check in CI, and the shell code in tests runs through Git Bash
   (`os::sh`). Test failures there fail the job, as on the other OSes.
 - **Linux** is released next to macOS. CI runs every check on macOS and Ubuntu (one matrix job);

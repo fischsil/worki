@@ -13,7 +13,8 @@ Thanks for helping. This page tells you how to set up, what a change must pass a
 
 You need:
 
-- Rust (stable) and Node 24 with pnpm (`corepack enable`).
+- [rustup](https://rustup.rs). It installs the Rust version pinned in `rust-toolchain.toml`.
+- Node 24 with pnpm (`corepack enable`).
 - macOS: the Xcode command line tools.
 - Linux: the WebKitGTK development packages. On Ubuntu 24.04:
 

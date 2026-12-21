@@ -35,9 +35,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
 
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-apple-darwin
+      - run: rustup toolchain install && rustup target add aarch64-apple-darwin
       - uses: Swatinem/rust-cache@v2
 
       - name: Build, sign and notarize
@@ -94,7 +92,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
 
-      - uses: dtolnay/rust-toolchain@stable
+      - run: rustup toolchain install
       - uses: Swatinem/rust-cache@v2
 
       - name: Build the deb, the rpm and the AppImage

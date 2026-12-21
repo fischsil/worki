@@ -167,7 +167,7 @@ setup = "pnpm install"
 
 ## Development
 
-You need Rust, Node 24 and pnpm, plus the Xcode command line tools on macOS or the WebKitGTK
+You need rustup, Node 24 and pnpm, plus the Xcode command line tools on macOS or the WebKitGTK
 development packages on Linux.
 
 ```bash
