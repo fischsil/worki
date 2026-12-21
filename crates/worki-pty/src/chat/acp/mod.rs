@@ -104,6 +104,9 @@ pub struct AcpProtocol {
     mode: Option<String>,
     modes: Vec<String>,
     model_names: HashMap<String, String>,
+    /// The ids of the agent's model and mode config options, when it offers `configOptions`.
+    model_config: Option<String>,
+    mode_config: Option<String>,
     replies: Vec<String>,
     events: Vec<ChatEvent>,
     /// The message of the prompt just sent, reported read with what the agent says next.
@@ -139,6 +142,8 @@ impl AcpProtocol {
             mode: None,
             modes: Vec::new(),
             model_names: HashMap::new(),
+            model_config: None,
+            mode_config: None,
             replies: Vec::new(),
             events: Vec::new(),
             sent: None,

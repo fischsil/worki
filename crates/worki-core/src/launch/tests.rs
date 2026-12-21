@@ -611,10 +611,13 @@ fn gives_opencode_terminals_the_prompt_and_workis_mcp_server() {
         .command
         .unwrap()
     };
-    assert_eq!(request(false), "exec opencode --prompt 'fix it'");
+    assert_eq!(
+        request(false),
+        "exec opencode --standalone --prompt 'fix it'"
+    );
     let home = tempfile::tempdir().unwrap();
     let (args, config) = run_opencode(&request(true), home.path());
-    assert_eq!(args, "--prompt|fix it|");
+    assert_eq!(args, "--standalone|--prompt|fix it|");
     assert_eq!(
         config["mcp"]["worki"]["command"],
         serde_json::json!(["sh", "-c", MCP_SERVER_COMMAND])
@@ -661,7 +664,7 @@ fn continues_and_deletes_opencode_conversations() {
     run(&delete_conversation_command(ChatAgent::OpenCode, "s1"));
     assert_eq!(
         std::fs::read_to_string(&log).unwrap(),
-        "--session ses_01a\nsession delete ses_01a\n"
+        "--standalone --session ses_01a\nsession delete --standalone ses_01a\n"
     );
     assert_eq!(run(&chat_history_command(ChatAgent::OpenCode, "s1")), "");
 }
@@ -1133,10 +1136,11 @@ fn delegates_get_autonomy_by_isolation_and_no_mcp_server() {
     assert!(command("agy", false).contains("agy --mode accept-edits -p 'fix it'"));
     assert!(command("agy --dangerously-skip-permissions", true)
         .contains("agy --dangerously-skip-permissions -p 'fix it'"));
-    assert!(command("opencode --model a/b", true)
-        .contains("opencode run --model a/b --dangerously-skip-permissions 'fix it'"));
+    assert!(command("opencode --model a/b", true).contains(
+        "OPENCODE_CONFIG_CONTENT='{}' opencode run --standalone --model a/b --auto 'fix it'"
+    ));
     assert!(command("opencode", false).contains(
-        "OPENCODE_PERMISSION='{\"bash\":\"ask\",\"webfetch\":\"ask\"}' opencode run 'fix it'"
+        "OPENCODE_CONFIG_CONTENT='{\"permission\":{\"bash\":\"ask\",\"webfetch\":\"ask\"}}' opencode run --standalone 'fix it'"
     ));
     for cmd in ["claude", "codex", "agy", "opencode"] {
         assert!(!command(cmd, true).contains("mcp"));

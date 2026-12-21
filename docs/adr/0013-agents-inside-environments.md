@@ -24,8 +24,11 @@ for the agent user). Agents must also start without interactive trust prompts.
 - **Image**: containers start from `worki-agent:1` ([0004](0004-container-isolation.md)); sbx uses
   the `shell` kit.
 - **YOLO** is just a flag in the profile command (`--dangerously-skip-permissions`, Codex's bypass
-  flag); the UI toggles it and shows a badge. OpenCode's terminal ignores its flag, which only
-  `opencode run` takes; its default permissions already allow most tools.
+  flag, OpenCode's `--auto`); the UI toggles it and shows a badge.
+- **OpenCode** runs with `--standalone` in terminals, continued conversations, delegates and
+  deletes. Without it OpenCode 2 hands the work to its shared background server, which ignores
+  the caller's env: worki's instructions, MCP server and permissions would be lost, and tools would
+  run outside the worktree's environment. `opencode acp` runs its own server already.
 - **Remote Control** is a global setting per agent (Claude Code, Codex chats, Antigravity
   terminals as `agy --remote-control`, left out with a Gemini API key); Claude's is off
   when signed in with a token.

@@ -50,10 +50,12 @@ alternative.
   `opencode acp` without the profile's flags, which are for its terminal UI. Its chat prompt is an
   `AGENTS.md` in a folder of the session's own, named under `instructions` in
   `OPENCODE_CONFIG_CONTENT`, which OpenCode merges into the user's config. The session id
-  (`ses_…`) is recorded in `$XDG_DATA_HOME/opencode/worki-sessions/<id>`. OpenCode also sends the
-  newer `configOptions`; worki reads its `models` and `modes`. `initialize`, `session/new`,
-  `session/load` (replay), `set_model` and `set_mode` were tried against `opencode` 1.14;
-  **a full prompt turn was not.**
+  (`ses_…`) is recorded in `$XDG_DATA_HOME/opencode/worki-sessions/<id>`. OpenCode 2 sends only
+  `configOptions`, not `models` and `modes`: worki reads the model and mode options (by
+  `category`) from it and changes them with `session/set_config_option`; agents that send only
+  `models` and `modes` still get `set_model` and `set_mode`. `initialize`, `session/new`,
+  `session/load` (replay), `set_config_option` and full prompt turns with tool calls were tried
+  against `opencode` 2.6.6. worki needs OpenCode 2 or later.
 - **Attachments** are read by worki itself (text ≤ 512 KB, images ≤ 5 MB) so they reach agents in
   any isolation. Images are kept out of replay history; events reference them by index
   (`chat_image` command).

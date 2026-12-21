@@ -209,7 +209,7 @@ pub const BUILT_IN_AGENTS: &[BuiltInAgent] = &[
         executable: "opencode",
         title: "OpenCode",
         installer: "curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path && mkdir -p \"$HOME/.local/bin\" && ln -sf \"$HOME/.opencode/bin/opencode\" \"$HOME/.local/bin/opencode\"",
-        skip_permissions: "--dangerously-skip-permissions",
+        skip_permissions: "--auto",
         dir: ".local/share/opencode",
         dir_env: DirEnv::Linked("WORKI_OPENCODE_DIR"),
         file: "auth.json",

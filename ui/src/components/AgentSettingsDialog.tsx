@@ -117,8 +117,8 @@ export function AgentSettingsDialog({
         The open-source agent CLI for any model provider. On this{" "}
         {platform.host} it uses your own providers (run{" "}
         <code>opencode auth login</code> once in a terminal); in containers a
-        secret with your provider's API key, such as ANTHROPIC_API_KEY. YOLO
-        mode applies to tasks from other agents: its terminal ignores the flag.
+        secret with your provider's API key, such as ANTHROPIC_API_KEY. Needs
+        OpenCode 2 or later.
       </>
     ),
   };

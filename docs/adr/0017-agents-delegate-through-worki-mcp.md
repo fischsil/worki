@@ -25,7 +25,8 @@ A host socket or port isn't reachable from every isolation ([0009](0009-agent-st
   print only their final answer (`claude -p`, `codex exec -o`, `agy -p`, `grok -p`,
   `opencode run`). Their autonomy follows the target's isolation, the same as Codex chats: confined
   skips permissions, None may only edit. `opencode run` turns down what would need asking, so on
-  None `OPENCODE_PERMISSION` makes bash and web fetches ask.
+  None a `permission` config in `OPENCODE_CONFIG_CONTENT` makes bash and web fetches ask; confined
+  delegates set it to `{}` so they don't inherit their caller's config.
   A `sh` wrapper kills the agent when its stdin closes, which worki does on cancel, when the
   caller's session ends and after `DELEGATE_MAX_RUN_SECS`. That is below the callers' MCP tool
   timeouts (`MCP_TOOL_TIMEOUT_SECS`).

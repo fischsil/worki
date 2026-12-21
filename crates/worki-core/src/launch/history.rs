@@ -28,7 +28,7 @@ pub fn continue_command(
             shell_quote(session_id)
         ),
         ChatAgent::OpenCode => format!(
-            "opencode --session \"$(cat {}/{})\"",
+            "opencode --standalone --session \"$(cat {}/{})\"",
             OPENCODE_SESSIONS,
             shell_quote(session_id)
         ),
@@ -150,7 +150,7 @@ pub fn delete_conversation_command(agent: ChatAgent, session_id: &str) -> String
         ),
         ChatAgent::OpenCode => pointed(
             OPENCODE_SESSIONS,
-            "opencode session delete \"$t\" >/dev/null 2>&1",
+            "opencode session delete --standalone \"$t\" >/dev/null 2>&1",
         ),
     }
 }

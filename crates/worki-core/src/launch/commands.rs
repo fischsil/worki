@@ -90,7 +90,8 @@ export OPENCODE_CONFIG_CONTENT={}\"$d\"{}; ",
 }
 
 /// OpenCode's terminal takes its first message with `--prompt`: a word after its flags names the
-/// project folder.
+/// project folder. `--standalone` keeps it off OpenCode's shared background server, which would
+/// ignore this session's env and config.
 pub(super) fn opencode_command(profile: &AgentProfile, prompt: Option<&str>, mcp: bool) -> String {
     let prompt = prompt
         .map(|p| format!(" --prompt {}", shell_quote(p)))
@@ -100,7 +101,7 @@ pub(super) fn opencode_command(profile: &AgentProfile, prompt: Option<&str>, mcp
     } else {
         String::new()
     };
-    format!("{config}exec {}{prompt}", profile.command)
+    format!("{config}exec {} --standalone{prompt}", profile.command)
 }
 
 /// agy takes instructions, and in its terminal MCP servers, only from files, so worki writes them

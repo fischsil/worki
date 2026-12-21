@@ -111,7 +111,9 @@ pub(super) fn codex_never_asks(command: &str) -> bool {
         || words.contains(&"--ask-for-approval=never")
 }
 
-const OPENCODE_EDITS_ONLY: &str = "OPENCODE_PERMISSION='{\"bash\":\"ask\",\"webfetch\":\"ask\"}' ";
+const OPENCODE_EDITS_ONLY: &str =
+    "OPENCODE_CONFIG_CONTENT='{\"permission\":{\"bash\":\"ask\",\"webfetch\":\"ask\"}}' ";
+const OPENCODE_UNCONFIGURED: &str = "OPENCODE_CONFIG_CONTENT='{}' ";
 
 pub fn takes_mcp(profile: &AgentProfile) -> bool {
     ChatAgent::of(profile).is_some()
@@ -169,17 +171,17 @@ pub fn delegate_request(
             String::new(),
         ),
         // `opencode run` turns down what would need asking, so on the Mac only bash and the web
-        // are made to ask.
+        // are made to ask. The delegate sets its own config so it doesn't inherit its caller's.
         ChatAgent::OpenCode => {
             let (executable, flags) = executable_and_flags(profile, "opencode");
             let (permission, skip) = if confined {
-                (String::new(), format!(" {mode}"))
+                (OPENCODE_UNCONFIGURED.to_owned(), format!(" {mode}"))
             } else {
                 (OPENCODE_EDITS_ONLY.to_owned(), String::new())
             };
             (
                 String::new(),
-                format!("{permission}{executable} run{flags}{skip} {task}"),
+                format!("{permission}{executable} run --standalone{flags}{skip} {task}"),
                 String::new(),
             )
         }

@@ -115,20 +115,33 @@ impl ChatProtocol for AcpProtocol {
                 Vec::new()
             });
         };
-        let (kind, method, params, value) = match setting {
+        let (kind, config, method, key, value) = match setting {
             ChatSetting::Model(model) => (
                 Asked::Model,
+                self.model_config.clone(),
                 "session/set_model",
-                json!({ "sessionId": session, "modelId": model }),
+                "modelId",
                 model,
             ),
             ChatSetting::PermissionMode(mode) if self.modes.contains(mode) => (
                 Asked::Mode,
+                self.mode_config.clone(),
                 "session/set_mode",
-                json!({ "sessionId": session, "modeId": mode }),
+                "modeId",
                 mode,
             ),
             _ => return None,
+        };
+        let (method, params) = match config {
+            Some(config) => (
+                "session/set_config_option",
+                json!({ "sessionId": session, "configId": config, "value": value }),
+            ),
+            None => {
+                let mut params = json!({ "sessionId": session });
+                params[key] = json!(value);
+                (method, params)
+            }
         };
         let line = self.request(kind, method, params);
         self.asked_settings.insert(self.next_request, value.clone());
