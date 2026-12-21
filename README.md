@@ -40,9 +40,8 @@ computer, and shows all your agents side by side.
   <img src="docs/screenshots/agents.png" alt="A Claude Code chat that handed a review to Codex and end-to-end tests to Antigravity, with Codex and Antigravity open in tabs next to it" width="900">
 </p>
 
-- **Claude Code, Codex, Antigravity, Grok and OpenCode** run in any isolation, as a chat or in
-  their terminal. All but OpenCode have accounts of their own. Any other command-line agent runs
-  in a terminal.
+- **Claude Code, Codex, Antigravity, Grok and OpenCode** (version 2 or later) run in any
+  isolation, as a chat or in their terminal. Any other command-line agent runs in a terminal.
 - **Agents hand each other tasks.** Tell Claude to "have Codex review this", and it does, through
   a `run_agent` tool from worki's own MCP server. The task runs in the target worktree's
   isolation, and another project lets agents in only if you allow it.
@@ -104,7 +103,7 @@ checkout, in its isolation. A run can continue the last run's conversation, so t
 what it learned. The Jobs page shows every run and how long it took, and a run that waits for
 you shows under **Needs you**. Jobs run while worki is open.
 
-## Several accounts, for every agent
+## Several accounts per agent
 
 <p align="center">
   <img src="docs/screenshots/accounts.png" alt="Claude Code's page under Settings › Agents: two accounts, one marked as default and shared by two projects" width="900">
@@ -113,6 +112,8 @@ you shows under **Needs you**. Jobs run while worki is open.
 Use your company's subscription for work projects and your own for side projects, at the same
 time. Each agent gets its own accounts: real subscription logins that renew themselves, one
 default per agent, and any project can pick another. Projects share a login, nothing else.
+OpenCode has no accounts: on your computer it uses the providers you signed in to, and in a
+sandbox your providers' API keys from secrets.
 
 ## Chat or terminal
 
