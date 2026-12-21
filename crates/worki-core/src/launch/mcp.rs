@@ -9,7 +9,7 @@ pub const DELEGATE_MAX_RUN_SECS: u64 = 3300;
 
 /// Tells an agent that has worki's MCP server to orchestrate the other agents.
 pub const ORCHESTRATOR_PROMPT: &str = "Other coding agents (Claude Code, Codex, Antigravity \
-`agy`, Grok) are available through the `run_agent` tool of the `worki` MCP server; it runs one on a \
+`agy`, Grok, OpenCode) are available through the `run_agent` tool of the `worki` MCP server; it runs one on a \
 task, in this worktree or another, and returns its final answer. Its sibling `list_projects` names \
 the projects and worktrees you can reach: call it whenever a question involves another project. \
 Other projects aren't in your environment, so to see or change their code, run an agent there. \
@@ -111,6 +111,8 @@ pub(super) fn codex_never_asks(command: &str) -> bool {
         || words.contains(&"--ask-for-approval=never")
 }
 
+const OPENCODE_EDITS_ONLY: &str = "OPENCODE_PERMISSION='{\"bash\":\"ask\",\"webfetch\":\"ask\"}' ";
+
 pub fn takes_mcp(profile: &AgentProfile) -> bool {
     ChatAgent::of(profile).is_some()
 }
@@ -136,6 +138,7 @@ pub fn delegate_request(
             ChatAgent::Codex => "-s workspace-write",
             ChatAgent::Antigravity => "--mode accept-edits",
             ChatAgent::Grok => "--permission-mode acceptEdits",
+            ChatAgent::OpenCode => "",
         }
     };
     let with_mode = |command: &str| {
@@ -165,6 +168,21 @@ pub fn delegate_request(
             format!("{} -p {task}", with_mode(&profile.command)),
             String::new(),
         ),
+        // `opencode run` turns down what would need asking, so on the Mac only bash and the web
+        // are made to ask.
+        ChatAgent::OpenCode => {
+            let (executable, flags) = executable_and_flags(profile, "opencode");
+            let (permission, skip) = if confined {
+                (String::new(), format!(" {mode}"))
+            } else {
+                (OPENCODE_EDITS_ONLY.to_owned(), String::new())
+            };
+            (
+                String::new(),
+                format!("{permission}{executable} run{flags}{skip} {task}"),
+                String::new(),
+            )
+        }
     };
     Some(LaunchRequest {
         cwd: cwd.into(),

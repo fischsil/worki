@@ -62,6 +62,7 @@ export interface BuiltInAgent {
   skipPermissions: string;
   /** Whose account signing in asks for, when it isn't the agent's maker's. */
   provider: string | null;
+  hasAccounts: boolean;
 }
 
 let builtIns: BuiltInAgent[] = [];

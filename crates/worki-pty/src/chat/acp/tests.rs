@@ -433,6 +433,31 @@ fn tells_how_to_sign_antigravity_in_where_it_runs() {
 }
 
 #[test]
+fn tells_how_to_sign_opencode_in_where_it_runs() {
+    let error =
+        r#"{"jsonrpc":"2.0","error":{"code":-32000,"message":"Authentication required"},"id":2}"#;
+    let notice = |mut p: AcpProtocol| {
+        p.start();
+        match parse_all(&mut p, &[error]).remove(0) {
+            ChatEvent::Notice { text } => text,
+            other => panic!("{other:?}"),
+        }
+    };
+    let on_mac = notice(AcpProtocol::new(AcpAgent::OpenCode, "/w").with_rules("Use mermaid."));
+    assert!(
+        on_mac.starts_with("OpenCode isn't signed in") && on_mac.contains("opencode auth login")
+    );
+    let in_container = notice(AcpProtocol::new(AcpAgent::OpenCode, "/w").in_container());
+    assert!(in_container.contains("API key as a secret"));
+    let start = sent(
+        &AcpProtocol::new(AcpAgent::OpenCode, "/w")
+            .with_rules("Use mermaid.")
+            .start(),
+    );
+    assert!(start[1]["params"].get("_meta").is_none());
+}
+
+#[test]
 fn sends_attachments_as_content_blocks() {
     let mut p = started();
     let lines = sent(&p.message(

@@ -87,7 +87,8 @@ worktrees, isolation and secrets.
   only Codex has a CLI to delete one session (`claude purge` takes a whole folder; Antigravity
   and Grok have none): Claude's `projects/*/<id>.jsonl` and `<id>/`, `file-history/<id>`,
   `session-env/<id>` and `todos/<id>-*`; Codex's rollout; Antigravity's `conversations/<id>.db`
-  and `brain/<id>`; Grok's `sessions/*/<id>`. Search indexes beside them (Antigravity's
+  and `brain/<id>`; Grok's `sessions/*/<id>`. OpenCode keeps its sessions in SQLite, so for it
+  worki runs `opencode session delete`. Search indexes beside them (Antigravity's
   summaries, Grok's FTS index) keep a title and preview. Copies on the providers' servers stay.
   Plain chats worki already forgot are not found. An idle close never deletes, since "Open
   session" needs the transcript.

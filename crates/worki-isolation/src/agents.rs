@@ -22,8 +22,8 @@ pub struct BuiltInAgent {
     /// login folder, rather than being told the login folder.
     pub links_login: bool,
     /// Signs in in a terminal, leaving the login file where the agent keeps it in the home
-    /// folder.
-    pub sign_in: &'static str,
+    /// folder; `None` for agents worki keeps no accounts for.
+    pub sign_in: Option<&'static str>,
     /// How it's made to keep its login in the login file rather than in the system's keyring,
     /// which on the Mac is the user's own.
     pub file_login: Option<FileLogin>,
@@ -34,8 +34,9 @@ pub struct BuiltInAgent {
     /// The variable it takes a sign-in token from, which worki can create for it
     /// (`claude setup-token`).
     pub token_secret: Option<&'static str>,
-    /// Where the agent records that it trusts a folder, so worki can answer its question.
-    pub trust: Trust,
+    /// Where the agent records that it trusts a folder, so worki can answer its question;
+    /// `None` for agents that don't ask.
+    pub trust: Option<Trust>,
 }
 
 pub enum FileLogin {
@@ -82,6 +83,8 @@ pub enum LoginEmail {
     Field(&'static str),
     /// In a field of the first entry of the login file, an object of logins by scope.
     EntryField(&'static str),
+    /// Nowhere.
+    Unknown,
 }
 
 pub struct Trust {
@@ -128,16 +131,16 @@ pub const BUILT_IN_AGENTS: &[BuiltInAgent] = &[
         file: ".credentials.json",
         env: CLAUDE_LOGIN_ENV,
         links_login: false,
-        sign_in: "claude auth login --claudeai",
+        sign_in: Some("claude auth login --claudeai"),
         file_login: None,
         provider: None,
         login_email: LoginEmail::Asked,
         token_secret: Some("CLAUDE_CODE_OAUTH_TOKEN"),
-        trust: Trust {
+        trust: Some(Trust {
             file: ".claude.json",
             in_dir: ".claude.json",
             format: TrustFormat::ClaudeJson,
-        },
+        }),
     },
     BuiltInAgent {
         executable: "codex",
@@ -149,16 +152,16 @@ pub const BUILT_IN_AGENTS: &[BuiltInAgent] = &[
         file: "auth.json",
         env: "WORKI_CODEX_LOGIN",
         links_login: true,
-        sign_in: "codex login --device-auth -c cli_auth_credentials_store=file",
+        sign_in: Some("codex login --device-auth -c cli_auth_credentials_store=file"),
         file_login: Some(FileLogin::Config("cli_auth_credentials_store = \"file\"")),
         provider: Some("ChatGPT"),
         login_email: LoginEmail::IdToken,
         token_secret: None,
-        trust: Trust {
+        trust: Some(Trust {
             file: ".codex/config.toml",
             in_dir: "config.toml",
             format: TrustFormat::CodexToml,
-        },
+        }),
     },
     BuiltInAgent {
         executable: "agy",
@@ -170,16 +173,16 @@ pub const BUILT_IN_AGENTS: &[BuiltInAgent] = &[
         file: "antigravity-oauth-token",
         env: "WORKI_AGY_LOGIN",
         links_login: true,
-        sign_in: "agy acp --login",
+        sign_in: Some("agy acp --login"),
         file_login: Some(FileLogin::Env("AGY_CLI_FORCE_FILE_TOKEN_STORAGE")),
         provider: Some("Google"),
         login_email: LoginEmail::Field("id_token_email"),
         token_secret: None,
-        trust: Trust {
+        trust: Some(Trust {
             file: ".gemini/antigravity-cli/settings.json",
             in_dir: "settings.json",
             format: TrustFormat::AntigravityJson,
-        },
+        }),
     },
     BuiltInAgent {
         executable: "grok",
@@ -191,16 +194,33 @@ pub const BUILT_IN_AGENTS: &[BuiltInAgent] = &[
         file: "auth.json",
         env: "WORKI_GROK_LOGIN",
         links_login: true,
-        sign_in: "grok login --device-auth",
+        sign_in: Some("grok login --device-auth"),
         file_login: None,
         provider: Some("xAI"),
         login_email: LoginEmail::EntryField("email"),
         token_secret: None,
-        trust: Trust {
+        trust: Some(Trust {
             file: ".grok/trusted_folders.toml",
             in_dir: "trusted_folders.toml",
             format: TrustFormat::GrokToml,
-        },
+        }),
+    },
+    BuiltInAgent {
+        executable: "opencode",
+        title: "OpenCode",
+        installer: "curl -fsSL https://opencode.ai/install | bash -s -- --no-modify-path && mkdir -p \"$HOME/.local/bin\" && ln -sf \"$HOME/.opencode/bin/opencode\" \"$HOME/.local/bin/opencode\"",
+        skip_permissions: "--dangerously-skip-permissions",
+        dir: ".local/share/opencode",
+        dir_env: DirEnv::Linked("WORKI_OPENCODE_DIR"),
+        file: "auth.json",
+        env: "WORKI_OPENCODE_LOGIN",
+        links_login: false,
+        sign_in: None,
+        file_login: None,
+        provider: None,
+        login_email: LoginEmail::Unknown,
+        token_secret: None,
+        trust: None,
     },
 ];
 

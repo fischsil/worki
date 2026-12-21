@@ -21,6 +21,9 @@ Users want a work and a personal Claude subscription at the same time, real subs
   `projects/<slug>/<agent>` (or per worktree, following the same `claude_files` setting; always
   per worktree without an account). Their login file is a host symlink into the account's login
   folder (`agents::link_login`), and trust is written into the folder on the host.
+- **OpenCode has no accounts** (`sign_in: None`, `links_login: false`): its sign-in is an
+  interactive provider picker worki can't drive. It uses the user's own login on the Mac and its
+  folder inside an environment; in containers it signs in from provider keys in secrets.
 - `AccountSignIn`:
   - `Folder` (default): shared login; `/login` and `/logout` disabled with
     `DISABLE_LOGIN_COMMAND`/`DISABLE_LOGOUT_COMMAND`, because switching in one session would switch

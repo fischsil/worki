@@ -100,6 +100,7 @@ pub struct BuiltInAgentInfo {
     can_chat: bool,
     skip_permissions: &'static str,
     provider: Option<&'static str>,
+    has_accounts: bool,
 }
 
 /// The agents worki knows, in the order it shows them.
@@ -113,6 +114,7 @@ pub fn built_in_agents() -> Vec<BuiltInAgentInfo> {
             can_chat: worki_core::launch::ChatAgent::of_executable(a.executable).is_some(),
             skip_permissions: a.skip_permissions,
             provider: a.provider,
+            has_accounts: a.sign_in.is_some(),
         })
         .collect()
 }

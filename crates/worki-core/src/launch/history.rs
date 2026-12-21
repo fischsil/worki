@@ -27,6 +27,11 @@ pub fn continue_command(
             shell_quote(session_id),
             shell_quote(session_id)
         ),
+        ChatAgent::OpenCode => format!(
+            "opencode --session \"$(cat {}/{})\"",
+            OPENCODE_SESSIONS,
+            shell_quote(session_id)
+        ),
     };
     let dir = shell_quote(&isolation.agent_path(worktree).to_string_lossy());
     let in_dir = format!("cd {dir} && {claude}");
@@ -96,7 +101,7 @@ pub fn chat_history_command(agent: ChatAgent, session_id: &str) -> String {
             CODEX_SESSIONS,
             shell_quote(session_id)
         ),
-        ChatAgent::Antigravity | ChatAgent::Grok => format!(
+        ChatAgent::Antigravity | ChatAgent::Grok | ChatAgent::OpenCode => format!(
             "cat {}/{} 2>/dev/null; true",
             acp_sessions(agent),
             shell_quote(session_id)
@@ -114,7 +119,7 @@ pub fn delete_conversation_command(agent: ChatAgent, session_id: &str) -> String
     let pointed = |sessions: &str, delete: &str| {
         format!(
             "f={sessions}/{id}; t=\"$(cat \"$f\" 2>/dev/null)\"; \
-             case \"$t\" in ''|*[!A-Za-z0-9-]*) ;; *) {delete} ;; esac; rm -f \"$f\"; true"
+             case \"$t\" in ''|*[!A-Za-z0-9_-]*) ;; *) {delete} ;; esac; rm -f \"$f\"; true"
         )
     };
     match agent {
@@ -142,6 +147,10 @@ pub fn delete_conversation_command(agent: ChatAgent, session_id: &str) -> String
         ChatAgent::Grok => pointed(
             GROK_SESSIONS,
             concat!("rm -rf ", grok_home!(), "/sessions/*/\"$t\""),
+        ),
+        ChatAgent::OpenCode => pointed(
+            OPENCODE_SESSIONS,
+            "opencode session delete \"$t\" >/dev/null 2>&1",
         ),
     }
 }
@@ -172,9 +181,13 @@ pub(super) const ANTIGRAVITY_SESSIONS: &str = concat!(antigravity_home!(), "/wor
 /// Where the Grok conversation of each worki chat is recorded, named by the worki session id.
 pub(super) const GROK_SESSIONS: &str = concat!(grok_home!(), "/worki-sessions");
 
+/// Where the OpenCode session of each worki chat is recorded, named by the worki session id.
+pub(super) const OPENCODE_SESSIONS: &str = concat!(opencode_home!(), "/worki-sessions");
+
 pub(super) fn acp_sessions(agent: ChatAgent) -> &'static str {
     match agent {
         ChatAgent::Grok => GROK_SESSIONS,
+        ChatAgent::OpenCode => OPENCODE_SESSIONS,
         ChatAgent::Antigravity | ChatAgent::Claude | ChatAgent::Codex => ANTIGRAVITY_SESSIONS,
     }
 }

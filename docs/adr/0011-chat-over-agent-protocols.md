@@ -46,6 +46,14 @@ alternative.
   as `_meta.rules`. The session id is recorded in `$GROK_HOME/worki-sessions/<id>` like agy's.
   Grok signs itself in from `auth.json` or `XAI_API_KEY` at `initialize`, so worki sends no
   `authenticate`. **Not yet tried against a real `grok`.**
+- **OpenCode (`opencode`)**: the same `AcpProtocol` (`AcpAgent::OpenCode`). Runs as
+  `opencode acp` without the profile's flags, which are for its terminal UI. Its chat prompt is an
+  `AGENTS.md` in a folder of the session's own, named under `instructions` in
+  `OPENCODE_CONFIG_CONTENT`, which OpenCode merges into the user's config. The session id
+  (`ses_…`) is recorded in `$XDG_DATA_HOME/opencode/worki-sessions/<id>`. OpenCode also sends the
+  newer `configOptions`; worki reads its `models` and `modes`. `initialize`, `session/new`,
+  `session/load` (replay), `set_model` and `set_mode` were tried against `opencode` 1.14;
+  **a full prompt turn was not.**
 - **Attachments** are read by worki itself (text ≤ 512 KB, images ≤ 5 MB) so they reach agents in
   any isolation. Images are kept out of replay history; events reference them by index
   (`chat_image` command).

@@ -26,6 +26,11 @@ macro_rules! grok_home {
         "\"${GROK_HOME:-$HOME/.grok}\""
     };
 }
+macro_rules! opencode_home {
+    () => {
+        "\"${XDG_DATA_HOME:-$HOME/.local/share}/opencode\""
+    };
+}
 
 mod commands;
 mod history;
@@ -98,6 +103,7 @@ pub enum ChatAgent {
     Codex,
     Antigravity,
     Grok,
+    OpenCode,
 }
 
 impl ChatAgent {
@@ -111,6 +117,7 @@ impl ChatAgent {
             "codex" => Some(Self::Codex),
             "agy" => Some(Self::Antigravity),
             "grok" => Some(Self::Grok),
+            "opencode" => Some(Self::OpenCode),
             _ => None,
         }
     }
@@ -174,6 +181,12 @@ pub fn chat_request(
             let (executable, flags) = executable_and_flags(profile, "grok");
             format!("exec {executable} agent{flags} stdio")
         }
+        // Flags in the profile are for OpenCode's terminal UI, which `acp` doesn't take.
+        ChatAgent::OpenCode => format!(
+            "{}exec {} acp",
+            opencode_config(&chat_prompt(mcp), false),
+            profile.executable().unwrap_or("opencode")
+        ),
     };
     Some((
         agent,

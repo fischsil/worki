@@ -1,5 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, MessageSquare, Plus, SlidersHorizontal, SquareTerminal, Trash2 } from "lucide-react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  MessageSquare,
+  Plus,
+  SlidersHorizontal,
+  SquareTerminal,
+  Trash2,
+} from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import {
@@ -42,26 +50,41 @@ import { Segmented } from "./Segmented";
 import { WritingSettings } from "./WritingSettings";
 import { platform } from "../lib/platform";
 
-/** Claude Code, Codex, Antigravity and Grok are always there; other agents are added below them. Saved as you change it. */
-export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSettings; onClose: () => void }) {
+/** Claude Code, Codex, Antigravity, Grok and OpenCode are always there; other agents are added below them. Saved as you change it. */
+export function AgentSettingsDialog({
+  settings,
+  onClose,
+}: {
+  settings: AgentSettings;
+  onClose: () => void;
+}) {
   const qc = useQueryClient();
-  const { profiles, setProfiles, defaultId, setDefaultId, error, setError } = useSavedProfiles(settings);
+  const { profiles, setProfiles, defaultId, setDefaultId, error, setError } =
+    useSavedProfiles(settings);
   const [editingClaude, setEditingClaude] = useState(false);
   const [editing, setEditing] = useState<AgentProfile | null>(null);
 
   const narrow = useNarrow();
   const [selected, setSelected] = useState<string | null>(null);
   useBackCloses(selected !== null, () => setSelected(null));
-  const builtIns = builtInAgents().flatMap(({ executable }) => profiles.filter((p) => p.id === executable));
+  const builtIns = builtInAgents().flatMap(({ executable }) =>
+    profiles.filter((p) => p.id === executable),
+  );
   const others = profiles.filter((p) => !builtIns.includes(p));
 
   const update = (agent: AgentProfile) =>
     setProfiles((ps) =>
-      ps.some((p) => p.id === agent.id) ? ps.map((p) => (p.id === agent.id ? agent : p)) : [...ps, agent],
+      ps.some((p) => p.id === agent.id)
+        ? ps.map((p) => (p.id === agent.id ? agent : p))
+        : [...ps, agent],
     );
-  const setCommand = (agent: AgentProfile) => (command: string) => update({ ...agent, command });
+  const setCommand = (agent: AgentProfile) => (command: string) =>
+    update({ ...agent, command });
   const defaultMark = (agent: AgentProfile) => (
-    <DefaultMark isDefault={agent.id === defaultId} onMakeDefault={() => setDefaultId(agent.id)} />
+    <DefaultMark
+      isDefault={agent.id === defaultId}
+      onMakeDefault={() => setDefaultId(agent.id)}
+    />
   );
 
   async function setRemoteControl(agent: RemoteControlAgent, on: boolean) {
@@ -77,14 +100,25 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
   const notes: Record<string, ReactNode> = {
     agy: (
       <>
-        Google's agent CLI. On this {platform.host} it signs in with your Google account (run <code>agy</code> once in a
-        terminal); in containers with an Antigravity account or a GEMINI_API_KEY secret.
+        Google's agent CLI. On this {platform.host} it signs in with your Google
+        account (run <code>agy</code> once in a terminal); in containers with an
+        Antigravity account or a GEMINI_API_KEY secret.
       </>
     ),
     grok: (
       <>
-        xAI's agent CLI. On this {platform.host} it uses your own login (run <code>grok login</code> once in a terminal); in
-        containers a Grok account or an XAI_API_KEY secret.
+        xAI's agent CLI. On this {platform.host} it uses your own login (run{" "}
+        <code>grok login</code> once in a terminal); in containers a Grok
+        account or an XAI_API_KEY secret.
+      </>
+    ),
+    opencode: (
+      <>
+        The open-source agent CLI for any model provider. On this{" "}
+        {platform.host} it uses your own providers (run{" "}
+        <code>opencode auth login</code> once in a terminal); in containers a
+        secret with your provider's API key, such as ANTHROPIC_API_KEY. YOLO
+        mode applies to tasks from other agents: its terminal ignores the flag.
       </>
     ),
   };
@@ -93,6 +127,7 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
     codex: "codex --model o3",
     agy: "agy --sandbox",
     grok: "grok --model grok-4.6",
+    opencode: "opencode --model anthropic/claude-sonnet-4-5",
   };
 
   const remoteHints: Record<RemoteControlAgent, string> = {
@@ -109,7 +144,10 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
     <>
       <ErrorText>{error}</ErrorText>
       {editingClaude && (
-        <ClaudeSettingsDialog settings={settings.claudeSettings} onClose={() => setEditingClaude(false)} />
+        <ClaudeSettingsDialog
+          settings={settings.claudeSettings}
+          onClose={() => setEditingClaude(false)}
+        />
       )}
       {editing && (
         <AgentDialog
@@ -126,7 +164,10 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
   );
 
   if (open) {
-    const remote = open.id in REMOTE_CONTROL_SETTING ? (open.id as RemoteControlAgent) : null;
+    const remote =
+      open.id in REMOTE_CONTROL_SETTING
+        ? (open.id as RemoteControlAgent)
+        : null;
     return (
       <Dialog title={agentTitle(open.id)} onClose={onClose} width={600}>
         <div className="-mt-2 flex items-center justify-between">
@@ -141,9 +182,17 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
         </div>
 
         <Group title="Command">
-          <CommandField agent={open} placeholder={placeholders[open.id] ?? ""} onChange={setCommand(open)} />
+          <CommandField
+            agent={open}
+            placeholder={placeholders[open.id] ?? ""}
+            onChange={setCommand(open)}
+          />
           <Yolo agent={open} onChange={setCommand(open)} />
-          {notes[open.id] && <p className="text-xs leading-relaxed text-faint">{notes[open.id]}</p>}
+          {notes[open.id] && (
+            <p className="text-xs leading-relaxed text-faint">
+              {notes[open.id]}
+            </p>
+          )}
         </Group>
 
         {remote && (
@@ -153,7 +202,9 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
               onChange={(on) => setRemoteControl(remote, on)}
               hint={remoteHints[remote]}
             >
-              <span className="text-[13px]">Remote Control for every session</span>
+              <span className="text-[13px]">
+                Remote Control for every session
+              </span>
             </Checkbox>
             {remote === "claude" && (
               <div className="flex items-center gap-3 max-md:flex-col max-md:items-start">
@@ -169,7 +220,9 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
           </Group>
         )}
 
-        <AccountList agent={open.id} />
+        {builtInAgents().some(
+          (a) => a.executable === open.id && a.hasAccounts,
+        ) && <AccountList agent={open.id} />}
         {dialogs}
       </Dialog>
     );
@@ -185,7 +238,14 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
           action={
             <Button
               small
-              onClick={() => setEditing({ id: crypto.randomUUID(), name: "", command: "", install: null })}
+              onClick={() =>
+                setEditing({
+                  id: crypto.randomUUID(),
+                  name: "",
+                  command: "",
+                  install: null,
+                })
+              }
             >
               <Plus size={12} />
               Add agent
@@ -206,7 +266,9 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
                     {!builtIn && (
                       <IconButton
                         label={`Remove ${p.name}`}
-                        onClick={() => setProfiles((ps) => ps.filter((x) => x.id !== p.id))}
+                        onClick={() =>
+                          setProfiles((ps) => ps.filter((x) => x.id !== p.id))
+                        }
                       >
                         <Trash2 size={13} />
                       </IconButton>
@@ -218,7 +280,9 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
           })}
         </ListCard>
         {others.length === 0 && (
-          <p className="-mt-2 text-xs text-faint">Add any other command-line agent, such as Aider.</p>
+          <p className="-mt-2 text-xs text-faint">
+            Add any other command-line agent, such as Aider.
+          </p>
         )}
         {dialogs}
       </Dialog>
@@ -233,14 +297,24 @@ function useSavedProfiles(settings: AgentSettings) {
   const [profiles, setProfiles] = useState(settings.profiles);
   const [chosenDefault, setDefaultId] = useState(settings.defaultProfile);
   const [error, setError] = useState<string | null>(null);
-  const defaultId = profiles.some((p) => p.id === chosenDefault) ? chosenDefault : (profiles[0]?.id ?? null);
+  const defaultId = profiles.some((p) => p.id === chosenDefault)
+    ? chosenDefault
+    : (profiles[0]?.id ?? null);
 
-  const saved = useRef(JSON.stringify({ profiles: settings.profiles, defaultProfile: settings.defaultProfile }));
+  const saved = useRef(
+    JSON.stringify({
+      profiles: settings.profiles,
+      defaultProfile: settings.defaultProfile,
+    }),
+  );
   useEffect(() => {
     const complete = profiles
       .map((p) => ({ ...p, name: p.name.trim(), command: p.command.trim() }))
       .filter((p) => p.name && p.command);
-    const snapshot = JSON.stringify({ profiles: complete, defaultProfile: defaultId });
+    const snapshot = JSON.stringify({
+      profiles: complete,
+      defaultProfile: defaultId,
+    });
     if (snapshot === saved.current) return;
     const timer = setTimeout(async () => {
       try {
@@ -270,7 +344,10 @@ function OpenAs() {
     <div className="flex items-center justify-between gap-3">
       <span className="flex items-center gap-1.5 text-[13px]">
         Open agents as
-        <InfoTip>For agents that can chat. The + menu opens this one; ⌥-click opens the other.</InfoTip>
+        <InfoTip>
+          For agents that can chat. The + menu opens this one; ⌥-click opens the
+          other.
+        </InfoTip>
       </span>
       <Segmented choices={OPEN_AS} value={agentView} onChange={setAgentView} />
     </div>
@@ -290,15 +367,24 @@ function AgentRow({
 }) {
   return (
     <div className="flex items-center gap-2 px-3 py-2 hover:bg-hover pointer-coarse:py-0">
-      <button onClick={onOpen} className="flex min-w-0 flex-1 items-center gap-2 text-left pointer-coarse:min-h-14">
+      <button
+        onClick={onOpen}
+        className="flex min-w-0 flex-1 items-center gap-2 text-left pointer-coarse:min-h-14"
+      >
         <AgentIcon command={agent.command} />
         <span className="flex min-w-0 items-center gap-2 max-md:flex-col max-md:items-start max-md:gap-0.5">
           <span className="flex max-w-full min-w-0 items-center gap-2">
-            <span className="truncate text-[13px] font-medium max-md:text-[15px]">{agent.name || agentTitle(agent.id)}</span>
+            <span className="truncate text-[13px] font-medium max-md:text-[15px]">
+              {agent.name || agentTitle(agent.id)}
+            </span>
             {isYolo(agent.command) && <YoloBadge />}
           </span>
           <span className="max-w-full truncate text-[11px] text-faint max-md:text-[12px]">
-            {accounts === null ? agent.command : accounts === 0 ? "no accounts" : plural(accounts, "account")}
+            {accounts === null
+              ? agent.command
+              : accounts === 0
+                ? "no accounts"
+                : plural(accounts, "account")}
           </span>
         </span>
       </button>
@@ -329,7 +415,13 @@ function CommandField({
   );
 }
 
-function Yolo({ agent, onChange }: { agent: AgentProfile; onChange: (command: string) => void }) {
+function Yolo({
+  agent,
+  onChange,
+}: {
+  agent: AgentProfile;
+  onChange: (command: string) => void;
+}) {
   const flag = skipPermissionsFlag(agent.command);
   if (!flag) return null;
   return (
@@ -338,7 +430,8 @@ function Yolo({ agent, onChange }: { agent: AgentProfile; onChange: (command: st
       onChange={(on) => onChange(withSkipPermissions(agent.command, on))}
       hint={
         <>
-          Adds <span className="font-mono">{flag}</span>: no permission prompts. Best with isolation.
+          Adds <span className="font-mono">{flag}</span>: no permission prompts.
+          Best with isolation.
         </>
       }
     >
@@ -364,7 +457,13 @@ function AgentDialog({
   const complete = name.trim() !== "" && command.trim() !== "";
 
   function save() {
-    if (complete) onSave({ ...agent, name: name.trim(), command: command.trim(), install: install.trim() || null });
+    if (complete)
+      onSave({
+        ...agent,
+        name: name.trim(),
+        command: command.trim(),
+        install: install.trim() || null,
+      });
   }
 
   return (
@@ -391,9 +490,17 @@ function AgentDialog({
         }}
       >
         <Field label="Name">
-          <Input autoFocus value={name} onChange={(e) => setName(e.target.value)} placeholder="Aider" />
+          <Input
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder="Aider"
+          />
         </Field>
-        <Field label="Command" hint="Runs in the worktree through your login shell.">
+        <Field
+          label="Command"
+          hint="Runs in the worktree through your login shell."
+        >
           <Input
             value={command}
             onChange={(e) => setCommand(e.target.value)}

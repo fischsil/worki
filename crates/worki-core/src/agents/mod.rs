@@ -128,7 +128,7 @@ pub fn trust_worktree(
     repo: &Path,
     worktree: &Path,
 ) -> Result<()> {
-    let Some(trust) = BuiltInAgent::of(executable).map(|a| &a.trust) else {
+    let Some(trust) = BuiltInAgent::of(executable).and_then(|a| a.trust.as_ref()) else {
         return Ok(());
     };
     let file = Path::new(trust.file);
@@ -157,7 +157,7 @@ pub fn login_email(agent: &BuiltInAgent, file: &Path) -> Option<String> {
         }
         LoginEmail::Field(field) => login[field].clone(),
         LoginEmail::EntryField(field) => login.as_object()?.values().next()?[field].clone(),
-        LoginEmail::Asked => return None,
+        LoginEmail::Asked | LoginEmail::Unknown => return None,
     };
     email.as_str().filter(|e| !e.is_empty()).map(str::to_owned)
 }
@@ -296,9 +296,12 @@ fn relink(link: &Path, target: &Path) -> Result<()> {
 /// and has it keep its login in the login file there.
 pub fn start_mac_agent_dir(agent: &BuiltInAgent, dir: &Path, home: &Path) -> Result<()> {
     std::fs::create_dir_all(dir)?;
-    let config = dir.join(agent.trust.in_dir);
+    let Some(trust) = &agent.trust else {
+        return Ok(());
+    };
+    let config = dir.join(trust.in_dir);
     if !config.exists() {
-        match std::fs::copy(home.join(agent.trust.file), &config) {
+        match std::fs::copy(home.join(trust.file), &config) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
             _ => {}
         }

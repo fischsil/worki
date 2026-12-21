@@ -1,6 +1,6 @@
-//! The Agent Client Protocol as Antigravity CLI (`agy acp`) and Grok (`grok agent stdio`) speak
-//! it: JSON-RPC 2.0, one message per line both ways. worki opens or loads a session, sends each message as a prompt and answers
-//! the agent's permission requests.
+//! The Agent Client Protocol as Antigravity CLI (`agy acp`), Grok (`grok agent stdio`) and
+//! OpenCode (`opencode acp`) speak it: JSON-RPC 2.0, one message per line both ways. worki opens
+//! or loads a session, sends each message as a prompt and answers the agent's permission requests.
 
 use std::collections::{HashMap, VecDeque};
 
@@ -34,6 +34,7 @@ enum Asked {
 pub enum AcpAgent {
     Antigravity,
     Grok,
+    OpenCode,
 }
 
 impl AcpAgent {
@@ -42,6 +43,7 @@ impl AcpAgent {
         match self {
             Self::Antigravity => "Antigravity",
             Self::Grok => "Grok",
+            Self::OpenCode => "OpenCode",
         }
     }
 
@@ -55,11 +57,15 @@ impl AcpAgent {
                 "Sign a Grok account in under Settings › Accounts, or add an XAI_API_KEY secret."
             }
             (Self::Grok, false) => "Run `grok login` once in a terminal.",
+            (Self::OpenCode, true) => {
+                "Add your model provider's API key as a secret, such as ANTHROPIC_API_KEY or OPENAI_API_KEY."
+            }
+            (Self::OpenCode, false) => "Run `opencode auth login` once in a terminal.",
         }
     }
 
-    /// Whether it takes instructions for its system prompt with a new session; agy reads them
-    /// from files.
+    /// Whether it takes instructions for its system prompt with a new session; agy and OpenCode
+    /// read them from files.
     fn takes_rules(self) -> bool {
         self == Self::Grok
     }
