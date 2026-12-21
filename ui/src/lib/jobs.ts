@@ -8,6 +8,7 @@ import {
   type JobPlace,
   type JobRun,
   type JobSchedule,
+  type JobSpec,
   type Project,
   type RunStatus,
   runNeedsUser,
@@ -41,7 +42,12 @@ export function scheduleLabel(s: JobSchedule): string {
   return `${[...s.days].sort().map((d) => SHORT_DAYS[d]).join(", ")} ${s.at}`;
 }
 
-export function placeLabel(place: JobPlace, project: Project | undefined): string {
+export function placeLabel(job: JobSpec, project: Project | undefined): string {
+  const session = job.reuseSession ? ", same session" : "";
+  return `${plainPlaceLabel(job.place, project)}${session}`;
+}
+
+function plainPlaceLabel(place: JobPlace, project: Project | undefined): string {
   if (project?.kind === "folder") return "folder";
   if (place.kind === "main") return "main checkout";
   if (place.kind === "same") return "same worktree";

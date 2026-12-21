@@ -142,7 +142,7 @@ function JobRow({
         <span className={clsx("truncate", job.enabled ? "font-medium" : "text-muted")}>{job.name}</span>
         <span className="flex min-w-0 flex-col">
           <span className="truncate">{jobProjectName(project)}</span>
-          <span className="truncate text-[11px] text-muted">{placeLabel(job.place, project)}</span>
+          <span className="truncate text-[11px] text-muted">{placeLabel(job, project)}</span>
         </span>
         <span className="flex min-w-0 flex-col">
           <span className="truncate">{agent}</span>
@@ -275,8 +275,8 @@ function Empty({ onCreate }: { onCreate: () => void }) {
       <Clock size={28} className="text-muted" />
       <p className="text-[13px] font-medium">Schedule your first job</p>
       <p className="max-w-sm text-xs leading-relaxed text-muted">
-        A job starts an agent with your prompt on a schedule, in a fresh worktree, the same worktree, the main checkout or
-        a folder project.
+        A job starts an agent with your prompt on a schedule, in the same worktree, a fresh worktree, the main checkout or
+        a folder project. Its runs can continue one conversation.
       </p>
       <Button variant="primary" onClick={onCreate}>
         New job

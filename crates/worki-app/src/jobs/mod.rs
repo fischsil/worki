@@ -42,7 +42,12 @@ struct Handled {
 
 struct Ended {
     at: Instant,
+    created_at: u64,
     turns: u32,
+}
+
+fn busy(s: &SessionInfo) -> bool {
+    s.state == SessionState::Running && s.activity != Activity::Idle
 }
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
@@ -168,6 +173,7 @@ fn refresh_runs(app: &App, state: &AppState, sessions: &[SessionInfo]) -> bool {
                     s.id.clone(),
                     Ended {
                         at: Instant::now(),
+                        created_at: s.created_at,
                         turns: s.turns_ended,
                     },
                 );
@@ -258,11 +264,10 @@ fn close_ended_chats(app: &App, state: &AppState, sessions: &[SessionInfo]) {
         let Some(s) = sessions.iter().find(|s| &s.id == id) else {
             return false;
         };
-        if s.turns_ended > ended.turns {
+        if s.created_at != ended.created_at || s.turns_ended > ended.turns {
             return false;
         }
-        let busy = s.state == SessionState::Running && s.activity != Activity::Idle;
-        if busy || ended.at.elapsed() < KEEP_CHAT {
+        if busy(s) || ended.at.elapsed() < KEEP_CHAT {
             return true;
         }
         state.sessions.close(id).ok();
@@ -340,7 +345,8 @@ fn launch(app: &App, state: &AppState, job: Job) -> CmdResult<JobRun> {
     Ok(run)
 }
 
-/// Starts the job's agent as a chat in its workspace and sends it the prompt.
+/// Starts the job's agent as a chat in its workspace, or resumes the last run's, and sends it
+/// the prompt.
 async fn run_job(state: &AppState, job: &Job) -> Result<(String, PathBuf, Vec<String>), RunError> {
     let projects = &state.projects;
     let project = projects.project(&job.project_id).map_err(err)?;
@@ -351,14 +357,17 @@ async fn run_job(state: &AppState, job: &Job) -> Result<(String, PathBuf, Vec<St
         .ok_or("The job's agent was removed; pick another one")?;
     ChatAgent::of(&profile)
         .ok_or_else(|| format!("{} can't run as a chat, so it can't run jobs", profile.name))?;
-    close_previous_chat(state, job);
+    let previous = close_previous_chat(state, job)?;
     let path = workspace(state, job, &project).await?;
+    let resume = previous
+        .filter(|run| job.spec.reuse_session && run.worktree_path.as_ref() == Some(&path))
+        .and_then(|run| run.session_id);
     let info = start_chat(
         state,
         project.id.clone(),
         path.clone(),
         profile.id.clone(),
-        None,
+        resume,
     )
     .await?;
     let warnings = apply_settings(state, &info.id, &job.spec);
@@ -374,14 +383,26 @@ async fn run_job(state: &AppState, job: &Job) -> Result<(String, PathBuf, Vec<St
 }
 
 /// One idle chat per job is enough: a new run closes the last one's, which "Open session" can
-/// resume. A chat that works or waits is the user's now, and stays.
-fn close_previous_chat(state: &AppState, job: &Job) {
-    let Ok(Some(id)) = state.projects.last_job_session(&job.id) else {
-        return;
+/// resume. A chat that works or waits is the user's now, and stays. A reused chat is closed and
+/// resumed too, so the run's status can't come from the last run's turns.
+fn close_previous_chat(state: &AppState, job: &Job) -> Result<Option<JobRun>, RunError> {
+    let Some(run) = state.projects.last_session_run(&job.id).map_err(err)? else {
+        return Ok(None);
     };
-    state.close_sessions(|s| {
-        s.id == id && (s.state != SessionState::Running || s.activity == Activity::Idle)
-    });
+    let id = run.session_id.as_deref();
+    let in_use = state
+        .sessions
+        .list()
+        .iter()
+        .any(|s| Some(s.id.as_str()) == id && busy(s));
+    if !in_use {
+        state.close_sessions(|s| Some(s.id.as_str()) == id);
+    } else if job.spec.reuse_session {
+        return Err(RunError::Skip(
+            "The last run's session is still busy".into(),
+        ));
+    }
+    Ok(Some(run))
 }
 
 fn apply_settings(state: &AppState, session: &str, spec: &JobSpec) -> Vec<String> {

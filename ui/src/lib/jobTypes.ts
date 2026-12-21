@@ -21,6 +21,8 @@ export interface JobSpec {
   isolation: ProjectIsolation;
   /** Run once at start when the run was due while worki was closed. */
   catchUp: boolean;
+  /** Each run goes on with the last run's conversation; not with a fresh worktree. */
+  reuseSession: boolean;
 }
 
 export interface Job extends JobSpec {
@@ -66,4 +68,14 @@ export function liveRun(run: JobRun, chats: LiveChat[]): JobRun {
 }
 
 export const withLiveRuns = (jobs: JobOverview[], chats: LiveChat[]): JobOverview[] =>
-  jobs.map((job) => ({ ...job, runs: job.runs.map((run) => liveRun(run, chats)) }));
+  jobs.map((job) => ({ ...job, runs: liveRuns(job.runs, chats) }));
+
+/** Runs come newest first; of runs that share a session, only the newest follows its chat. */
+export function liveRuns(runs: JobRun[], chats: LiveChat[]): JobRun[] {
+  const followed = new Set<string>();
+  return runs.map((run) => {
+    if (!run.sessionId || followed.has(run.sessionId)) return run;
+    followed.add(run.sessionId);
+    return liveRun(run, chats);
+  });
+}

@@ -11,7 +11,7 @@ import {
   isGit,
   type JobOverview,
   type JobRun,
-  liveRun,
+  liveRuns,
   type LiveChat,
   type Project,
   type ProjectEnvironment,
@@ -83,7 +83,7 @@ export function useJobs() {
 /** Every run of a job that worki keeps, once `enabled`. */
 export function useAllJobRuns(jobId: string, enabled: boolean) {
   const chats = useLiveChats();
-  const select = useCallback((runs: JobRun[]) => runs.map((run) => liveRun(run, chats)), [chats]);
+  const select = useCallback((runs: JobRun[]) => liveRuns(runs, chats), [chats]);
   return useQuery({ queryKey: keys.jobRuns(jobId), queryFn: () => api.jobRuns(jobId), enabled, select });
 }
 

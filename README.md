@@ -98,9 +98,10 @@ tailnet. To install worki as an app, the page needs HTTPS: `tailscale serve --bg
 </p>
 
 Give an agent a prompt and a schedule: update the dependencies every weekday, fix flaky tests
-every four hours. Each run gets a fresh worktree, one the job keeps, or the main checkout, in its
-isolation. The Jobs page shows every run and how long it took, and a run that waits for you
-shows under **Needs you**. Jobs run while worki is open.
+every four hours. Each run works in the worktree the job keeps, a fresh worktree, or the main
+checkout, in its isolation. A run can continue the last run's conversation, so the agent keeps
+what it learned. The Jobs page shows every run and how long it took, and a run that waits for
+you shows under **Needs you**. Jobs run while worki is open.
 
 ## Several accounts, for every agent
 

@@ -305,21 +305,25 @@ impl Store {
         Ok(self
             .conn()
             .query_row(
-                &format!("{SELECT_RUN} WHERE session_id = ?1"),
+                &format!(
+                    "{SELECT_RUN} WHERE session_id = ?1 ORDER BY started_at DESC, rowid DESC LIMIT 1"
+                ),
                 [session_id],
                 row_to_run,
             )
             .optional()?)
     }
 
-    pub fn last_job_session(&self, job_id: &str) -> Result<Option<String>> {
+    pub fn last_session_run(&self, job_id: &str) -> Result<Option<JobRun>> {
         Ok(self
             .conn()
             .query_row(
-                "SELECT session_id FROM job_runs WHERE job_id = ?1 AND session_id IS NOT NULL
-                 AND status NOT IN ('running', 'waiting') ORDER BY started_at DESC, rowid DESC LIMIT 1",
+                &format!(
+                    "{SELECT_RUN} WHERE job_id = ?1 AND session_id IS NOT NULL
+                     AND status NOT IN ('running', 'waiting') ORDER BY started_at DESC, rowid DESC LIMIT 1"
+                ),
                 [job_id],
-                |r| r.get(0),
+                row_to_run,
             )
             .optional()?)
     }

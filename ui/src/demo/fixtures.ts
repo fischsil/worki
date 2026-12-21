@@ -267,8 +267,8 @@ export const activities = [
 ];
 
 export const HOUR = 3600;
-export const jobSpec = (name: string, prompt: string, profileId: string, schedule: unknown, place: unknown, model: string | null = null, effort: string | null = null) => ({
-  name, prompt, profileId, model, effort, permissionMode: null, schedule, place, isolation: { kind: "inherit" }, catchUp: true,
+export const jobSpec = (name: string, prompt: string, profileId: string, schedule: unknown, place: unknown, model: string | null = null, effort: string | null = null, reuseSession = false) => ({
+  name, prompt, profileId, model, effort, permissionMode: null, schedule, place, isolation: { kind: "inherit" }, catchUp: true, reuseSession,
 });
 export const jobRun = (id: string, jobId: string, ago: number, status: string, message: string | null, worktreePath: string | null = null, seen = false) => ({
   id, jobId, startedAt: now - ago, finishedAt: status === "running" || status === "waiting" ? null : now - ago + 600,

@@ -32,6 +32,13 @@ worktrees, isolation and secrets.
   project (ADR 0019) has only its folder, so a job there is a "global" job. The main checkout
   refuses User Isolation when the job is saved (ADR 0003), and a run is skipped while another
   session is open there.
+- **Reusing the session**: a job can continue the last run's conversation (`reuse_session`)
+  instead of starting a new one, only where runs share a place (the same worktree, the main
+  checkout, a folder). A run closes the last run's chat and resumes it by its session id, so the
+  run's status comes only from its own turns; while that chat works or waits, the run is skipped.
+  A run starts a new conversation when the last one worked somewhere else. Runs that share a
+  session list it once when their chats are deleted, and only the newest one follows the chat
+  in the UI.
 - **Scheduler** (`crates/worki-app/src/jobs/mod.rs`): a 10 s tick in the app process (ADR 0010, no daemon).
   `take_due_jobs` moves each due job's `next_run_at` on before it starts, so a job is never due
   twice. A run due more than 5 minutes ago (worki was closed) runs once if the job catches up,

@@ -180,7 +180,7 @@ function JobScreen({ job, project }: { job: JobOverview; project: Project | unde
           </Fact>
           <Fact label="Schedule">{scheduleLabel(job.schedule)}</Fact>
           {job.enabled && job.nextRunAt && <Fact label="Next run">{whenLabel(job.nextRunAt)}</Fact>}
-          <Fact label="Works in">{placeLabel(job.place, project)}</Fact>
+          <Fact label="Works in">{placeLabel(job, project)}</Fact>
           <Fact label="Agent">{[agent, job.model, job.effort].filter(Boolean).join(" · ")}</Fact>
         </dl>
         <Button variant="primary" className="shrink-0" disabled={run.isPending} onClick={() => run.mutate()}>

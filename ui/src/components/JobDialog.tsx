@@ -74,9 +74,10 @@ export function JobDialog({
     effort: null,
     permissionMode: null,
     schedule: { kind: "days", days: WEEKDAYS, at: "09:00" },
-    place: { kind: "fresh", base: null },
+    place: { kind: "same" },
     isolation: { kind: "inherit" },
     catchUp: true,
+    reuseSession: false,
   };
   const startWhen = whenOf(start.schedule);
   const [when, setWhen] = useState(startWhen.when);
@@ -93,6 +94,7 @@ export function JobDialog({
   const [name, setName] = useState(start.name);
   const [prompt, setPrompt] = useState(start.prompt);
   const [catchUp, setCatchUp] = useState(start.catchUp);
+  const [reuseSession, setReuseSession] = useState(start.reuseSession);
   const [isolation, setIsolation] = useState<ProjectIsolation>(start.isolation);
   const [changingIsolation, setChangingIsolation] = useState<string | null>(null);
   const [more, setMore] = useState(false);
@@ -101,6 +103,8 @@ export function JobDialog({
   const chosen = projects.find((p) => p.id === project);
   const git = !!chosen && isGit(chosen);
   const keptPath = (git && place === "same" && existing?.worktreePath) || undefined;
+  const canReuse = !git || place !== "fresh";
+  const reusing = canReuse && reuseSession;
   const ownIsolation = git && !chosen.remote && place !== "main" && !keptPath;
   const profiles = agents?.profiles ?? [];
   const options = agentOptions[profileId];
@@ -126,6 +130,7 @@ export function JobDialog({
     place: place === "fresh" ? { kind: "fresh", base: base.trim() || null } : { kind: place },
     isolation: ownIsolation ? isolation : { kind: "inherit" },
     catchUp,
+    reuseSession: reusing,
   });
 
   const save = useMutation({
@@ -302,7 +307,8 @@ export function JobDialog({
       <button className="flex items-center gap-1 self-start text-xs text-muted hover:text-fg pointer-coarse:min-h-11 pointer-coarse:text-[14px]" onClick={() => setMore((m) => !m)}>
         <ChevronRight size={12} className={clsx("transition-transform", more && "rotate-90")} />
         More options
-        {!more && <span className="text-faint">· {catchUp ? "catches up once" : "skips missed runs"}</span>}
+        {!more && <span className="text-faint">· {catchUp ? "catches up once" : "skips missed runs"}
+            {reusing && " · continues its session"}</span>}
       </button>
       {more && (
         <div className="flex flex-col gap-3 rounded-lg border border-line p-3">
@@ -326,6 +332,14 @@ export function JobDialog({
           )}
           <Checkbox checked={catchUp} onChange={setCatchUp}>
             Run once at start when worki was closed at run time
+          </Checkbox>
+          <Checkbox
+            checked={reusing}
+            onChange={setReuseSession}
+            disabled={!canReuse}
+            hint={!canReuse && "A fresh worktree has no last session. Pick the same worktree or the main checkout."}
+          >
+            Continue the last run's session instead of starting a new one
           </Checkbox>
         </div>
       )}

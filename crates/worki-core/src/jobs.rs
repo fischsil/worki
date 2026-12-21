@@ -69,6 +69,9 @@ pub struct JobSpec {
     pub isolation: ProjectIsolation,
     #[serde(default = "yes")]
     pub catch_up: bool,
+    /// Each run goes on with the last run's conversation instead of starting a new one.
+    #[serde(default)]
+    pub reuse_session: bool,
 }
 
 fn yes() -> bool {
@@ -165,6 +168,13 @@ fn run_conversation(job: &Job, run: JobRun) -> Option<Conversation> {
         worktree: run.worktree_path?,
         profile_id: job.spec.profile_id.clone(),
     })
+}
+
+/// One conversation per session: runs of a job that reuses its session share one.
+fn distinct(mut conversations: Vec<Conversation>) -> Vec<Conversation> {
+    let mut seen = std::collections::HashSet::new();
+    conversations.retain(|c| seen.insert(c.session_id.clone()));
+    conversations
 }
 
 /// A run's message as it is stored: at most [`MAX_MESSAGE_CHARS`], cut at a word, with "…".
@@ -300,9 +310,9 @@ impl ProjectService {
             .collect()
     }
 
-    /// The session of the job's latest finished run.
-    pub fn last_job_session(&self, job_id: &str) -> Result<Option<String>> {
-        self.store.last_job_session(job_id)
+    /// The job's latest finished run that has a session.
+    pub fn last_session_run(&self, job_id: &str) -> Result<Option<JobRun>> {
+        self.store.last_session_run(job_id)
     }
 
     /// Creates a job when `id` is `None`, else changes it; either way it is next due from now.
@@ -315,6 +325,15 @@ impl ProjectService {
     ) -> Result<Job> {
         validate(&spec)?;
         let project = self.project(project_id)?;
+        if project.kind == ProjectKind::Git
+            && spec.reuse_session
+            && matches!(spec.place, Place::Fresh { .. })
+        {
+            return Err(Error::Job(
+                "a fresh worktree has no last session; pick the same worktree or the main checkout"
+                    .into(),
+            ));
+        }
         if project.kind == ProjectKind::Git && spec.place == Place::Main {
             let isolation = self.isolation_for_worktree(&project, &project.repo_path)?;
             if matches!(isolation, Isolation::MacUser { .. }) {
@@ -366,12 +385,13 @@ impl ProjectService {
 
     pub fn delete_job(&self, id: &str) -> Result<Vec<Conversation>> {
         let job = self.job(id)?;
-        let conversations = self
-            .store
-            .job_runs_with_sessions(id)?
-            .into_iter()
-            .filter_map(|run| run_conversation(&job, run))
-            .collect();
+        let conversations = distinct(
+            self.store
+                .job_runs_with_sessions(id)?
+                .into_iter()
+                .filter_map(|run| run_conversation(&job, run))
+                .collect(),
+        );
         self.store.delete_job(id)?;
         Ok(conversations)
     }
@@ -391,7 +411,7 @@ impl ProjectService {
             }
             conversations.extend(run_conversation(&jobs[&run.job_id], run));
         }
-        Ok(conversations)
+        Ok(distinct(conversations))
     }
 
     pub fn set_job_enabled(&self, id: &str, enabled: bool) -> Result<Job> {
@@ -513,6 +533,7 @@ mod tests {
                 place: Place::Fresh { base: None },
                 isolation: ProjectIsolation::Inherit,
                 catch_up,
+                reuse_session: false,
             },
             enabled: true,
             next_run_at: next,
@@ -645,7 +666,11 @@ mod tests {
         let ids: Vec<_> = runs.iter().map(|r| r.id.as_str()).collect();
         assert_eq!(ids, ["9", "8", "7", "6", "5", "1"]);
         assert_eq!(
-            service.last_job_session("j").unwrap().as_deref(),
+            service
+                .last_session_run("j")
+                .unwrap()
+                .and_then(|r| r.session_id)
+                .as_deref(),
             Some("s9")
         );
     }
@@ -657,6 +682,25 @@ mod tests {
         assert_eq!(service.store.due_jobs(5).unwrap().len(), 1);
         service.set_job_enabled("j", false).unwrap();
         assert!(service.store.due_jobs(5).unwrap().is_empty());
+    }
+
+    #[test]
+    fn only_jobs_whose_runs_share_a_place_reuse_the_session() {
+        let service = service_with_job();
+        let mut folder = crate::store::tests::project("f", "/folder");
+        folder.kind = ProjectKind::Folder;
+        service.store.insert_project(&folder).unwrap();
+        let spec = JobSpec {
+            reuse_session: true,
+            ..job(None, true).spec
+        };
+        assert!(service.save_job(None, "p", spec.clone(), true).is_err());
+        assert!(service.save_job(None, "f", spec.clone(), true).is_ok());
+        let same = JobSpec {
+            place: Place::Same,
+            ..spec
+        };
+        assert!(service.save_job(None, "p", same, true).is_ok());
     }
 
     #[test]
