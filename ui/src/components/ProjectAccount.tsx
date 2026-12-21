@@ -28,32 +28,17 @@ import {
 } from "../lib/queries";
 import { AccountSelect, ProjectAgentAccount, SignInDialog } from "./Accounts";
 import { AgentIcon } from "./AgentIcon";
-import {
-  Button,
-  ErrorText,
-  Field,
-  Group,
-  Input,
-  Select,
-  SharedBadge,
-} from "./ui";
+import { Button, ErrorText, Field, Group, Input, Select, SharedBadge } from "./ui";
 import { platform } from "../lib/platform";
 
 /** How the project's agents sign in, with the accounts added under Accounts in the settings. */
-export function ProjectAccounts({
-  projectId,
-  isolation,
-}: {
-  projectId: string;
-  isolation: Isolation;
-}) {
+export function ProjectAccounts({ projectId, isolation }: { projectId: string; isolation: Isolation }) {
   const place = accountPlace(isolation);
   if (!place) {
     return (
       <p className="text-[13px] leading-relaxed text-faint">
-        Agents in this project sign in the way its isolation does: accounts are
-        for containers, sandboxes and sessions that run as you on this{" "}
-        {platform.host}.
+        Agents in this project sign in the way its isolation does: accounts are for containers, sandboxes and sessions
+        that run as you on this {platform.host}.
       </p>
     );
   }
@@ -61,17 +46,9 @@ export function ProjectAccounts({
     <>
       <ProjectAccount projectId={projectId} place={place} />
       {builtInAgents()
-        .filter(
-          ({ executable, hasAccounts }) =>
-            executable !== "claude" && hasAccounts,
-        )
+        .filter(({ executable, hasAccounts }) => executable !== "claude" && hasAccounts)
         .map(({ executable: agent }) => (
-          <ProjectAgentAccount
-            key={agent}
-            projectId={projectId}
-            agent={agent}
-            place={place}
-          />
+          <ProjectAgentAccount key={agent} projectId={projectId} agent={agent} place={place} />
         ))}
       <AgentFilesScope projectId={projectId} place={place} />
     </>
@@ -79,13 +56,7 @@ export function ProjectAccounts({
 }
 
 /** How the project's Claude Code sessions sign in: with one of the accounts, or by themselves. */
-function ProjectAccount({
-  projectId,
-  place,
-}: {
-  projectId: string;
-  place: AccountPlace;
-}) {
+function ProjectAccount({ projectId, place }: { projectId: string; place: AccountPlace }) {
   const { data: settings } = useAgentSettings();
   const { busy, error, save } = useSaveAgentSettings();
   const accounts = accountsOf(settings, "claude");
@@ -97,11 +68,7 @@ function ProjectAccount({
       : signInOf(settings, projectId);
   const accountId = settings ? claudeAccountOf(settings, projectId) : null;
   const { data: projects = [] } = useProjects();
-  const others = settings
-    ? loginSharers(settings, projects, accountId).filter(
-        (p) => p.id !== projectId,
-      )
-    : [];
+  const others = settings ? loginSharers(settings, projects, accountId).filter((p) => p.id !== projectId) : [];
 
   const hints: Record<AccountSignIn, string> = {
     folder:
@@ -133,22 +100,14 @@ function ProjectAccount({
           note={
             signIn === "token"
               ? "Downside: the token only runs the model, so Remote Control and Claude in Chrome don't work, and it has to be renewed after a year."
-              : !accounts.length &&
-                "Add accounts under Settings › Agents to sign in with one."
+              : !accounts.length && "Add accounts under Settings › Agents to sign in with one."
           }
         >
           <Select
             className="h-8 text-[13px]"
             value={signIn}
             disabled={busy}
-            onChange={(e) =>
-              save(() =>
-                api.setProjectSignIn(
-                  projectId,
-                  e.target.value as AccountSignIn,
-                ),
-              )
-            }
+            onChange={(e) => save(() => api.setProjectSignIn(projectId, e.target.value as AccountSignIn))}
           >
             {onMac ? (
               <option value="session">This {platform.host}'s own login</option>
@@ -160,11 +119,7 @@ function ProjectAccount({
             <option value="token" disabled={!accounts.length}>
               An account's sign-in token (token shared with its other projects)
             </option>
-            {!onMac && (
-              <option value="session">
-                Sign in inside each worktree (nothing shared)
-              </option>
-            )}
+            {!onMac && <option value="session">Sign in inside each worktree (nothing shared)</option>}
           </Select>
         </Field>
         {signIn !== "session" && (
@@ -176,19 +131,11 @@ function ProjectAccount({
                 : "A worktree's container switches over at its next session start while no agent runs in it."
             }
           >
-            <AccountSelect
-              projectId={projectId}
-              agent="claude"
-              disabled={busy}
-              onChange={save}
-            />
+            <AccountSelect projectId={projectId} agent="claude" disabled={busy} onChange={save} />
           </Field>
         )}
         {signIn === "token" && accountId && (
-          <AccountToken
-            accountId={accountId}
-            email={accounts.find((a) => a.id === accountId)?.email ?? null}
-          />
+          <AccountToken accountId={accountId} email={accounts.find((a) => a.id === accountId)?.email ?? null} />
         )}
         <ErrorText>{error}</ErrorText>
       </Group>
@@ -196,13 +143,7 @@ function ProjectAccount({
   );
 }
 
-function AccountToken({
-  accountId,
-  email,
-}: {
-  accountId: string;
-  email: string | null;
-}) {
+function AccountToken({ accountId, email }: { accountId: string; email: string | null }) {
   const qc = useQueryClient();
   const { data: stored } = useQuery({
     queryKey: keys.accountToken(accountId),
@@ -211,8 +152,7 @@ function AccountToken({
   const [value, setValue] = useState("");
   const [getting, setGetting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const refresh = () =>
-    qc.invalidateQueries({ queryKey: keys.accountToken(accountId) });
+  const refresh = () => qc.invalidateQueries({ queryKey: keys.accountToken(accountId) });
 
   async function save(token: string | null) {
     setError(null);
@@ -232,13 +172,8 @@ function AccountToken({
       hint={`Every project on ${email ?? "this account"} that signs in with a token uses it. worki keeps it in the ${platform.vault}.`}
     >
       <div className="flex items-center gap-2">
-        {stored && (
-          <span className="flex-1 text-[13px] text-muted">Stored.</span>
-        )}
-        <Button
-          variant={stored ? "secondary" : "primary"}
-          onClick={() => setGetting(true)}
-        >
+        {stored && <span className="flex-1 text-[13px] text-muted">Stored.</span>}
+        <Button variant={stored ? "secondary" : "primary"} onClick={() => setGetting(true)}>
           <KeyRound size={12} />
           {stored ? "Get a new token" : "Get a token"}
         </Button>
@@ -280,13 +215,7 @@ function AccountToken({
 }
 
 /** Where the project's agents keep their files in containers and sandboxes. */
-function AgentFilesScope({
-  projectId,
-  place,
-}: {
-  projectId: string;
-  place: AccountPlace;
-}) {
+function AgentFilesScope({ projectId, place }: { projectId: string; place: AccountPlace }) {
   const { data: environment } = useProjectEnvironment(projectId);
   const update = useUpdateProjectEnvironment(projectId);
   if (!environment) return null;
@@ -298,9 +227,7 @@ function AgentFilesScope({
         label={
           <>
             Settings, history and memory of each agent
-            {shared && (
-              <SharedBadge>Shared by all worktrees in this project</SharedBadge>
-            )}
+            {shared && <SharedBadge>Shared by all worktrees in this project</SharedBadge>}
           </>
         }
         hint={
@@ -314,17 +241,14 @@ function AgentFilesScope({
               <button
                 type="button"
                 className="text-accent hover:underline"
-                onClick={() =>
-                  api.projectAgentDir(projectId, "claude").then(revealItemInDir)
-                }
+                onClick={() => api.projectAgentDir(projectId, "claude").then(revealItemInDir)}
               >
                 kept by worki
               </button>
             ) : (
               "kept by worki"
             )}
-            . No other project sees them. They link to the login of the account
-            the project uses;{" "}
+            . No other project sees them. They link to the login of the account the project uses;{" "}
             {place === "mac"
               ? `on this ${platform.host} that's for Codex, Antigravity and Grok with an account, which start from your own settings. Without one, they use your own files and login.`
               : "an agent without one keeps its files and login to each worktree."}
@@ -334,13 +258,9 @@ function AgentFilesScope({
         <Select
           className="h-8 text-[13px]"
           value={environment.claudeFiles}
-          onChange={(e) =>
-            update.mutate({ claudeFiles: e.target.value as FilesScope })
-          }
+          onChange={(e) => update.mutate({ claudeFiles: e.target.value as FilesScope })}
         >
-          <option value="project">
-            Shared by all worktrees in this project
-          </option>
+          <option value="project">Shared by all worktrees in this project</option>
           <option value="worktree">Separate for each worktree</option>
         </Select>
         <ErrorText>{update.error && errorMessage(update.error)}</ErrorText>

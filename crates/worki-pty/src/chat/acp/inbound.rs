@@ -166,9 +166,8 @@ impl AcpProtocol {
     fn config_option_update(&mut self, update: &Value) -> Vec<ChatEvent> {
         let options = update["configOptions"]
             .as_array()
-            .cloned()
-            .unwrap_or_default();
-        let models = self.config_options(&options);
+            .map_or(&[][..], Vec::as_slice);
+        let models = self.config_options(options);
         self.update_state();
         vec![
             ChatEvent::Options {

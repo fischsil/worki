@@ -174,14 +174,17 @@ pub fn delegate_request(
         // are made to ask. The delegate sets its own config so it doesn't inherit its caller's.
         ChatAgent::OpenCode => {
             let (executable, flags) = executable_and_flags(profile, "opencode");
-            let (permission, skip) = if confined {
-                (OPENCODE_UNCONFIGURED.to_owned(), format!(" {mode}"))
+            let permission = if confined {
+                OPENCODE_UNCONFIGURED
             } else {
-                (OPENCODE_EDITS_ONLY.to_owned(), String::new())
+                OPENCODE_EDITS_ONLY
             };
             (
                 String::new(),
-                format!("{permission}{executable} run --standalone{flags}{skip} {task}"),
+                format!(
+                    "{permission}{executable} run --standalone{} {task}",
+                    with_mode(&flags)
+                ),
                 String::new(),
             )
         }

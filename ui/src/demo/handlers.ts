@@ -43,56 +43,31 @@ export function handleFixture(cmd: string, args: Record<string, any>): unknown {
     }
     case "create_project": {
       const folder = slug(args.name);
-      const created = {
-        ...project(folder, `${WORKI}/${folder}`),
-        name: args.name.trim(),
-      };
-      if (projects.some((p) => p.id === created.id))
-        throw `path already exists: ${created.repoPath}`;
+      const created = { ...project(folder, `${WORKI}/${folder}`), name: args.name.trim() };
+      if (projects.some((p) => p.id === created.id)) throw `path already exists: ${created.repoPath}`;
       projects.push(created);
-      worktrees[created.id] = [
-        { ...worktrees["acme-web"][0], path: created.repoPath, branch: "main" },
-      ];
+      worktrees[created.id] = [{ ...worktrees["acme-web"][0], path: created.repoPath, branch: "main" }];
       return created;
     }
     case "project_files": {
       const folder = projects.find((p) => p.id === args.id)?.repoPath;
       if (!folder?.startsWith(WORKI)) return null;
-      return {
-        folder,
-        worktrees: worktrees[args.id]
-          .filter((w) => !w.isMain)
-          .map((w) => w.path),
-      };
+      return { folder, worktrees: worktrees[args.id].filter((w) => !w.isMain).map((w) => w.path) };
     }
     case "remove_project":
-      projects.splice(
-        projects.findIndex((p) => p.id === args.id),
-        1,
-      );
+      projects.splice(projects.findIndex((p) => p.id === args.id), 1);
       return null;
     case "list_worktrees":
       return worktrees[args.projectId] ?? [];
     case "create_worktree": {
       const { name, base } = args.req;
-      const worktree = {
-        ...worktrees[args.projectId][0],
-        path: `${WORKI}/worktrees/${args.projectId}/${slug(name)}`,
-        branch: name,
-        base,
-        isMain: false,
-      };
+      const worktree = { ...worktrees[args.projectId][0], path: `${WORKI}/worktrees/${args.projectId}/${slug(name)}`, branch: name, base, isMain: false };
       worktrees[args.projectId] = [...worktrees[args.projectId], worktree];
-      return new Promise((resolve) =>
-        setTimeout(() => resolve({ worktree, setupError: null }), 800),
-      );
+      return new Promise((resolve) => setTimeout(() => resolve({ worktree, setupError: null }), 800));
     }
     case "remove_worktree":
-      worktrees[args.projectId] = worktrees[args.projectId].filter(
-        (w) => w.path !== args.req.path,
-      );
-      for (let i = sessions.length - 1; i >= 0; i--)
-        if (sessions[i].worktreePath === args.req.path) sessions.splice(i, 1);
+      worktrees[args.projectId] = worktrees[args.projectId].filter((w) => w.path !== args.req.path);
+      for (let i = sessions.length - 1; i >= 0; i--) if (sessions[i].worktreePath === args.req.path) sessions.splice(i, 1);
       return null;
     case "worktree_status":
       return status[args.path] ?? clean;
@@ -102,57 +77,16 @@ export function handleFixture(cmd: string, args: Record<string, any>): unknown {
       return null;
     case "built_in_agents":
       return [
-        {
-          executable: "claude",
-          title: "Claude Code",
-          canChat: true,
-          skipPermissions: "--dangerously-skip-permissions",
-          provider: null,
-          hasAccounts: true,
-        },
-        {
-          executable: "codex",
-          title: "Codex",
-          canChat: true,
-          skipPermissions: "--dangerously-bypass-approvals-and-sandbox",
-          provider: "ChatGPT",
-          hasAccounts: true,
-        },
-        {
-          executable: "agy",
-          title: "Antigravity",
-          canChat: true,
-          skipPermissions: "--dangerously-skip-permissions",
-          provider: "Google",
-          hasAccounts: true,
-        },
-        {
-          executable: "grok",
-          title: "Grok",
-          canChat: true,
-          skipPermissions: "--always-approve",
-          provider: "xAI",
-          hasAccounts: true,
-        },
-        {
-          executable: "opencode",
-          title: "OpenCode",
-          canChat: true,
-          skipPermissions: "--dangerously-skip-permissions",
-          provider: null,
-          hasAccounts: false,
-        },
+        { executable: "claude", title: "Claude Code", canChat: true, skipPermissions: "--dangerously-skip-permissions", provider: null, hasAccounts: true },
+        { executable: "codex", title: "Codex", canChat: true, skipPermissions: "--dangerously-bypass-approvals-and-sandbox", provider: "ChatGPT", hasAccounts: true },
+        { executable: "agy", title: "Antigravity", canChat: true, skipPermissions: "--dangerously-skip-permissions", provider: "Google", hasAccounts: true },
+        { executable: "grok", title: "Grok", canChat: true, skipPermissions: "--always-approve", provider: "xAI", hasAccounts: true },
+        { executable: "opencode", title: "OpenCode", canChat: true, skipPermissions: "--auto", provider: null, hasAccounts: false },
       ];
     case "project_agent_dir":
       return `/Users/dev/Library/Application Support/worki/projects/${args.projectId}/${args.agent}`;
     case "project_environment":
-      return (
-        projectEnvironments[args.projectId] ?? {
-          sharedFolder: false,
-          claudeFiles: "project",
-          delegation: { kind: "none" },
-        }
-      );
+      return projectEnvironments[args.projectId] ?? { sharedFolder: false, claudeFiles: "project", delegation: { kind: "none" } };
     case "set_project_environment":
       projectEnvironments[args.projectId] = args.environment;
       return null;
@@ -192,9 +126,7 @@ export function handleFixture(cmd: string, args: Record<string, any>): unknown {
       return args.base;
     case "retarget_branch":
       for (const [id, list] of Object.entries(worktrees))
-        worktrees[id] = list.map((w) =>
-          w.path === args.worktreePath ? { ...w, base: args.base } : w,
-        );
+        worktrees[id] = list.map((w) => (w.path === args.worktreePath ? { ...w, base: args.base } : w));
       return null;
     case "branch_changes":
       return {
@@ -211,34 +143,12 @@ export function handleFixture(cmd: string, args: Record<string, any>): unknown {
         behind: 2,
       };
     case "branch_log":
-      return args.worktreePath === checkout
-        ? commits
-        : args.worktreePath === login
-          ? commits.slice(-1)
-          : [];
+      return args.worktreePath === checkout ? commits : args.worktreePath === login ? commits.slice(-1) : [];
     case "snapshots":
       return [
-        {
-          engine: "dockerSandbox",
-          name: "worki-acme-web:20261104-1012",
-          created: 1793783520,
-          size: 4_020_000_000,
-          usedBy: ["acme-web"],
-        },
-        {
-          engine: "dockerSandbox",
-          name: "worki-acme-web:20261020-0931",
-          created: 1792488660,
-          size: 3_610_000_000,
-          usedBy: [],
-        },
-        {
-          engine: "docker",
-          name: "worki-payments-api:20261101-1630",
-          created: 1793547000,
-          size: 1_240_000_000,
-          usedBy: ["payments-api › feat-refund-webhooks"],
-        },
+        { engine: "dockerSandbox", name: "worki-acme-web:20261104-1012", created: 1793783520, size: 4_020_000_000, usedBy: ["acme-web"] },
+        { engine: "dockerSandbox", name: "worki-acme-web:20261020-0931", created: 1792488660, size: 3_610_000_000, usedBy: [] },
+        { engine: "docker", name: "worki-payments-api:20261101-1630", created: 1793547000, size: 1_240_000_000, usedBy: ["payments-api › feat-refund-webhooks"] },
       ];
     case "delete_snapshot":
       return null;
@@ -251,21 +161,10 @@ export function handleFixture(cmd: string, args: Record<string, any>): unknown {
             resolve(
               split
                 ? [
-                    {
-                      message: "Serialize session refreshes behind the login",
-                      files: files.slice(0, -1),
-                    },
-                    {
-                      message: "Fix a typo in the checkout summary",
-                      files: files.slice(-1),
-                    },
+                    { message: "Serialize session refreshes behind the login", files: files.slice(0, -1) },
+                    { message: "Fix a typo in the checkout summary", files: files.slice(-1) },
                   ]
-                : [
-                    {
-                      message: "Serialize session refreshes behind the login",
-                      files,
-                    },
-                  ],
+                : [{ message: "Serialize session refreshes behind the login", files }],
             ),
           900,
         ),
@@ -296,46 +195,10 @@ export function handleFixture(cmd: string, args: Record<string, any>): unknown {
     case "open_pull_requests":
       return args.projectId === "acme-web"
         ? [
-            {
-              number: 47,
-              title: "Add dark mode to the settings page",
-              url: "https://github.com/acme/web/pull/47",
-              author: "ana",
-              branch: "settings-dark-mode",
-              base: "main",
-              approved: true,
-              authored: false,
-            },
-            {
-              number: 46,
-              title: "Cache product images",
-              url: "https://github.com/acme/web/pull/46",
-              author: "you",
-              branch: "image-cache",
-              base: "main",
-              approved: false,
-              authored: true,
-            },
-            {
-              number: 44,
-              title: "Upgrade to React 19",
-              url: "https://github.com/acme/web/pull/44",
-              author: "ana",
-              branch: "chore/react-19",
-              base: "main",
-              approved: true,
-              authored: false,
-            },
-            {
-              number: 42,
-              title: "Redesign the checkout summary",
-              url: "https://github.com/acme/web/pull/42",
-              author: "you",
-              branch: "feat/checkout-redesign",
-              base: "main",
-              approved: true,
-              authored: true,
-            },
+            { number: 47, title: "Add dark mode to the settings page", url: "https://github.com/acme/web/pull/47", author: "ana", branch: "settings-dark-mode", base: "main", approved: true, authored: false },
+            { number: 46, title: "Cache product images", url: "https://github.com/acme/web/pull/46", author: "you", branch: "image-cache", base: "main", approved: false, authored: true },
+            { number: 44, title: "Upgrade to React 19", url: "https://github.com/acme/web/pull/44", author: "ana", branch: "chore/react-19", base: "main", approved: true, authored: false },
+            { number: 42, title: "Redesign the checkout summary", url: "https://github.com/acme/web/pull/42", author: "you", branch: "feat/checkout-redesign", base: "main", approved: true, authored: true },
           ]
         : [];
     case "file_diff":
@@ -350,24 +213,8 @@ export function handleFixture(cmd: string, args: Record<string, any>): unknown {
       ];
     case "agent_statuses":
       return [
-        {
-          profileId: "claude",
-          name: "Claude Code",
-          executable: "claude",
-          envPath: "/usr/local/bin/claude",
-          hostPath: "/opt/homebrew/bin/claude",
-          canShare: false,
-          auth: { secret: "CLAUDE_CODE_OAUTH_TOKEN", set: true },
-        },
-        {
-          profileId: "codex",
-          name: "Codex",
-          executable: "codex",
-          envPath: null,
-          hostPath: "/opt/homebrew/bin/codex",
-          canShare: false,
-          auth: null,
-        },
+        { profileId: "claude", name: "Claude Code", executable: "claude", envPath: "/usr/local/bin/claude", hostPath: "/opt/homebrew/bin/claude", canShare: false, auth: { secret: "CLAUDE_CODE_OAUTH_TOKEN", set: true } },
+        { profileId: "codex", name: "Codex", executable: "codex", envPath: null, hostPath: "/opt/homebrew/bin/codex", canShare: false, auth: null },
       ];
     case "secret_status":
       return (args.names as string[]).map((n) => [n, true]);
@@ -412,18 +259,9 @@ export function handleFixture(cmd: string, args: Record<string, any>): unknown {
         const output = [
           { stream: "stdout", line: "> acme-web@1.0.0 test /workspace" },
           { stream: "stdout", line: "> vitest run src/checkout" },
-          {
-            stream: "stdout",
-            line: " ✓ src/checkout/Summary.test.tsx (6 tests) 41ms",
-          },
-          {
-            stream: "stdout",
-            line: " ✓ src/checkout/Cart.test.tsx (12 tests) 88ms",
-          },
-          {
-            stream: "stderr",
-            line: "(node:42) Warning: --experimental-vm-modules is an experimental feature",
-          },
+          { stream: "stdout", line: " ✓ src/checkout/Summary.test.tsx (6 tests) 41ms" },
+          { stream: "stdout", line: " ✓ src/checkout/Cart.test.tsx (12 tests) 88ms" },
+          { stream: "stderr", line: "(node:42) Warning: --experimental-vm-modules is an experimental feature" },
           { stream: "stdout", line: " Test Files  2 passed (2)" },
           { stream: "stdout", line: "      Tests  18 passed (18)" },
         ];

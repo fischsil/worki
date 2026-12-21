@@ -541,17 +541,6 @@ fn runs_grok_as_an_acp_server_and_continues_its_conversations() {
     assert_eq!(run(&resume("s1")), "--resume|019a|");
 }
 
-fn opencode(command: &str) -> AgentProfile {
-    AgentProfile {
-        id: "opencode".into(),
-        name: "OpenCode".into(),
-        command: command.into(),
-        install: None,
-    }
-}
-
-/// Runs `command` with `opencode` replaced by a script printing its arguments and config, and
-/// returns what it printed.
 fn run_opencode(command: &str, home: &Path) -> (String, serde_json::Value) {
     let out = sh_c(&command.replace(
         "exec opencode",
@@ -571,7 +560,7 @@ fn run_opencode(command: &str, home: &Path) -> (String, serde_json::Value) {
 #[test]
 fn runs_opencode_as_an_acp_server_with_the_chat_prompt_in_its_config() {
     let (agent, req) = chat_request(
-        &opencode("opencode --model a/b"),
+        &profile("opencode --model a/b"),
         Path::new("/w"),
         vec![],
         "s1",
@@ -600,7 +589,7 @@ fn runs_opencode_as_an_acp_server_with_the_chat_prompt_in_its_config() {
 fn gives_opencode_terminals_the_prompt_and_workis_mcp_server() {
     let request = |mcp| {
         session_request(
-            Some(&opencode("opencode")),
+            Some(&profile("opencode")),
             Path::new("/w"),
             vec![],
             None,
