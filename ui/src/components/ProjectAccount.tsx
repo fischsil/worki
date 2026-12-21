@@ -46,7 +46,7 @@ export function ProjectAccounts({ projectId, isolation }: { projectId: string; i
     <>
       <ProjectAccount projectId={projectId} place={place} />
       {builtInAgents()
-        .filter(({ executable }) => executable !== "claude")
+        .filter(({ executable, hasAccounts }) => executable !== "claude" && hasAccounts)
         .map(({ executable: agent }) => (
           <ProjectAgentAccount key={agent} projectId={projectId} agent={agent} place={place} />
         ))}

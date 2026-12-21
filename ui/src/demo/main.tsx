@@ -37,6 +37,7 @@ let agentSettings = {
     { id: "codex", name: "Codex", command: "codex", install: null },
     { id: "agy", name: "Antigravity", command: "agy", install: null },
     { id: "grok", name: "Grok", command: "grok", install: null },
+    { id: "opencode", name: "OpenCode", command: "opencode", install: null },
   ],
   defaultProfile: "claude",
   secrets: { global: ["GH_TOKEN"], "project:acme-web": ["STRIPE_TEST_KEY"] } as Record<string, string[]>,

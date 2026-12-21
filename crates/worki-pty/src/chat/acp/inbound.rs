@@ -82,34 +82,10 @@ impl AcpProtocol {
             self.session = Some(id.to_owned());
             self.changed = true;
         }
-        self.mode = result["modes"]["currentModeId"].as_str().map(str::to_owned);
-        self.modes = result["modes"]["availableModes"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|m| m["id"].as_str().map(str::to_owned))
-            .collect();
-        self.model = result["models"]["currentModelId"]
-            .as_str()
-            .map(str::to_owned);
-        let models: Vec<ModelChoice> = result["models"]["availableModels"]
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|m| {
-                let value = m["modelId"].as_str()?.to_owned();
-                Some(ModelChoice {
-                    label: non_empty(&m["name"]).unwrap_or(value.clone()),
-                    model: Some(value.clone()),
-                    value,
-                    description: non_empty(&m["description"]),
-                    effort_levels: Vec::new(),
-                })
-            })
-            .collect();
-        for m in &models {
-            self.model_names.insert(m.value.clone(), m.label.clone());
-        }
+        let models = match result["configOptions"].as_array() {
+            Some(options) => self.config_options(options),
+            None => self.legacy_options(result),
+        };
         self.update_state();
         let mut events = Vec::new();
         if std::mem::take(&mut self.loading) {
@@ -134,6 +110,78 @@ impl AcpProtocol {
         }
         self.next_waiting();
         events
+    }
+
+    fn legacy_options(&mut self, result: &Value) -> Vec<ModelChoice> {
+        self.mode = result["modes"]["currentModeId"].as_str().map(str::to_owned);
+        self.modes = result["modes"]["availableModes"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|m| m["id"].as_str().map(str::to_owned))
+            .collect();
+        self.model = result["models"]["currentModelId"]
+            .as_str()
+            .map(str::to_owned);
+        let models: Vec<ModelChoice> = result["models"]["availableModels"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|m| model_choice(m["modelId"].as_str()?, m))
+            .collect();
+        self.name_models(&models);
+        models
+    }
+
+    fn config_options(&mut self, options: &[Value]) -> Vec<ModelChoice> {
+        let mut models = Vec::new();
+        for option in options {
+            let (Some(id), current) = (option["id"].as_str(), option["currentValue"].as_str())
+            else {
+                continue;
+            };
+            let values = option["options"].as_array().into_iter().flatten();
+            match option["category"].as_str() {
+                Some("model") => {
+                    self.model_config = Some(id.to_owned());
+                    self.model = current.map(str::to_owned);
+                    models = values
+                        .filter_map(|m| model_choice(m["value"].as_str()?, m))
+                        .collect();
+                }
+                Some("mode") => {
+                    self.mode_config = Some(id.to_owned());
+                    self.mode = current.map(str::to_owned);
+                    self.modes = values
+                        .filter_map(|m| m["value"].as_str().map(str::to_owned))
+                        .collect();
+                }
+                _ => {}
+            }
+        }
+        self.name_models(&models);
+        models
+    }
+
+    fn config_option_update(&mut self, update: &Value) -> Vec<ChatEvent> {
+        let options = update["configOptions"]
+            .as_array()
+            .map_or(&[][..], Vec::as_slice);
+        let models = self.config_options(options);
+        self.update_state();
+        vec![
+            ChatEvent::Options {
+                models,
+                permission_modes: self.modes.clone(),
+            },
+            self.session_event(),
+        ]
+    }
+
+    fn name_models(&mut self, models: &[ModelChoice]) {
+        for m in models {
+            self.model_names.insert(m.value.clone(), m.label.clone());
+        }
     }
 
     pub(super) fn prompt_usage(&mut self, usage: &Value) {
@@ -235,6 +283,7 @@ impl AcpProtocol {
                 self.update_state();
                 vec![self.session_event()]
             }
+            Some("config_option_update") => self.config_option_update(update),
             Some("usage_update") => {
                 if let (Some(used), Some(size)) = (
                     update["used"].as_u64(),
@@ -294,4 +343,14 @@ impl AcpProtocol {
         });
         events
     }
+}
+
+fn model_choice(value: &str, m: &Value) -> Option<ModelChoice> {
+    Some(ModelChoice {
+        label: non_empty(&m["name"]).unwrap_or(value.to_owned()),
+        model: Some(value.to_owned()),
+        value: value.to_owned(),
+        description: non_empty(&m["description"]),
+        effort_levels: Vec::new(),
+    })
 }

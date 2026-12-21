@@ -22,8 +22,11 @@ A host socket or port isn't reachable from every isolation ([0009](0009-agent-st
 - **worki speaks MCP on its end** (`worki-pty/src/mcp.rs`). `initialize` is answered at any time,
   so an agent that restarts its server reconnects. Each call runs on its own thread.
 - **Delegates** (`crates/worki-app/src/delegate.rs`) go through `prepare` and `delegate_request`. They
-  print only their final answer (`claude -p`, `codex exec -o`, `agy -p`, `grok -p`). Their autonomy follows
-  the target's isolation, the same as Codex chats: confined skips permissions, None may only edit.
+  print only their final answer (`claude -p`, `codex exec -o`, `agy -p`, `grok -p`,
+  `opencode run`). Their autonomy follows the target's isolation, the same as Codex chats: confined
+  skips permissions, None may only edit. `opencode run` turns down what would need asking, so on
+  None a `permission` config in `OPENCODE_CONFIG_CONTENT` makes bash and web fetches ask; confined
+  delegates set it to `{}` so they don't inherit their caller's config.
   A `sh` wrapper kills the agent when its stdin closes, which worki does on cancel, when the
   caller's session ends and after `DELEGATE_MAX_RUN_SECS`. That is below the callers' MCP tool
   timeouts (`MCP_TOOL_TIMEOUT_SECS`).
@@ -50,6 +53,10 @@ A host socket or port isn't reachable from every isolation ([0009](0009-agent-st
     - terminal: `AGENTS.md` and `mcp_config.json`.
   - Grok, chat only: ACP `mcpServers` and the prompt in `_meta.rules`. Its terminal takes MCP
     servers only from config files, so it runs without worki's server.
+  - OpenCode: `OPENCODE_CONFIG_CONTENT` names an `AGENTS.md` in
+    `$HOME/.worki/mcp/<session id>/opencode/` and sets `experimental.mcp_timeout`.
+    - chat: `AGENTS.md` holds the chat prompt; the server comes through ACP `mcpServers`.
+    - terminal: `AGENTS.md` holds `ORCHESTRATOR_PROMPT`; the config adds the server under `mcp`.
   - Every caller gets `ORCHESTRATOR_PROMPT`.
 - **Approval follows the caller's permission mode.**
   - Codex refuses MCP tools that need approval when it runs without approvals. So a confined Codex

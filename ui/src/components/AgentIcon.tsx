@@ -42,6 +42,13 @@ export function AgentIcon({ command, size = 16, className }: { command: string; 
           <path d="M3 13 13 3M7 3h6v6" stroke="currentColor" strokeWidth="1.8" fill="none" strokeLinecap="round" strokeLinejoin="round" />
         </svg>
       );
+    case "opencode":
+      return (
+        <svg {...props}>
+          <rect x="3" y="2" width="10" height="12" rx="1" stroke="currentColor" strokeWidth="1.8" fill="none" />
+          <rect x="5.5" y="7.5" width="5" height="4" fill="currentColor" />
+        </svg>
+      );
     default:
       return <Bot size={size} className={clsx("shrink-0", className)} />;
   }

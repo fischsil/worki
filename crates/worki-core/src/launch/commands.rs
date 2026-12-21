@@ -48,8 +48,8 @@ pub(super) fn agent_command(
     prompt: Option<&str>,
     mcp: bool,
 ) -> String {
-    let prompt = prompt
-        .filter(|p| !p.trim().is_empty())
+    let prompt_text = prompt.filter(|p| !p.trim().is_empty());
+    let prompt = prompt_text
         .map(|p| format!(" {}", shell_quote(p)))
         .unwrap_or_default();
     match profile.executable() {
@@ -57,8 +57,51 @@ pub(super) fn agent_command(
         Some("codex") => codex_command(profile, session_id, &prompt, mcp),
         Some("agy") => agy_command(profile, claude.remote_control, &prompt, mcp),
         Some("grok") => grok_command(profile, session_id, &prompt),
+        Some("opencode") => opencode_command(profile, prompt_text, mcp),
         _ => format!("exec {}{prompt}", profile.command),
     }
+}
+
+/// OpenCode takes instructions only from files its config names, so worki writes them into a
+/// folder of the session's own and passes the config in `OPENCODE_CONFIG_CONTENT`, which OpenCode
+/// merges into the user's own. With `mcp_server` the config also names worki's MCP server.
+pub(super) fn opencode_config(instructions: &str, mcp_server: bool) -> String {
+    const DIR: &str = "@WORKI_DIR@";
+    let mut config = serde_json::json!({
+        "instructions": [format!("{DIR}/AGENTS.md")],
+        "experimental": { "mcp_timeout": MCP_TOOL_TIMEOUT_SECS * 1000 },
+    });
+    if mcp_server {
+        config["mcp"] = serde_json::json!({ "worki": {
+            "type": "local",
+            "command": ["sh", "-c", MCP_SERVER_COMMAND],
+            "timeout": MCP_TOOL_TIMEOUT_SECS * 1000,
+        }});
+    }
+    let config = config.to_string();
+    let (before, after) = config.split_once(DIR).expect("the instructions path");
+    format!(
+        "d={MCP_DIR}/opencode; mkdir -p \"$d\" && printf '%s\\n' {} > \"$d/AGENTS.md\" && \
+export OPENCODE_CONFIG_CONTENT={}\"$d\"{}; ",
+        shell_quote(instructions),
+        shell_quote(before),
+        shell_quote(after)
+    )
+}
+
+/// OpenCode's terminal takes its first message with `--prompt`: a word after its flags names the
+/// project folder. `--standalone` keeps it off OpenCode's shared background server, which would
+/// ignore this session's env and config.
+pub(super) fn opencode_command(profile: &AgentProfile, prompt: Option<&str>, mcp: bool) -> String {
+    let prompt = prompt
+        .map(|p| format!(" --prompt {}", shell_quote(p)))
+        .unwrap_or_default();
+    let config = if mcp {
+        opencode_config(ORCHESTRATOR_PROMPT, true)
+    } else {
+        String::new()
+    };
+    format!("{config}exec {} --standalone{prompt}", profile.command)
 }
 
 /// agy takes instructions, and in its terminal MCP servers, only from files, so worki writes them

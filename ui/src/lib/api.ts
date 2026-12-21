@@ -62,6 +62,7 @@ export interface BuiltInAgent {
   skipPermissions: string;
   /** Whose account signing in asks for, when it isn't the agent's maker's. */
   provider: string | null;
+  hasAccounts: boolean;
 }
 
 let builtIns: BuiltInAgent[] = [];
@@ -88,6 +89,8 @@ export function canChat(profile: AgentProfile): boolean {
 
 export const defaultProfileOf = (agents: AgentSettings | undefined): AgentProfile | undefined =>
   agents?.profiles.find((p) => p.id === agents.defaultProfile) ?? agents?.profiles[0];
+
+export const hasAccounts = (executable: string) => builtInOf(executable)?.hasAccounts ?? false;
 
 /** The flag an agent takes to run without permission prompts, for agents that have one. */
 export function skipPermissionsFlag(command: string): string | null {

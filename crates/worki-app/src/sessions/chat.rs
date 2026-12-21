@@ -231,6 +231,7 @@ pub(crate) fn acp_agent(agent: ChatAgent) -> Option<AcpAgent> {
     match agent {
         ChatAgent::Antigravity => Some(AcpAgent::Antigravity),
         ChatAgent::Grok => Some(AcpAgent::Grok),
+        ChatAgent::OpenCode => Some(AcpAgent::OpenCode),
         ChatAgent::Claude | ChatAgent::Codex => None,
     }
 }

@@ -142,8 +142,8 @@ async fn log_in_claude_account(
     let scratch = throwaway_config("sign-in")?;
     let staged = throwaway_config("login")?;
     let command = BuiltInAgent::of(CLAUDE)
-        .ok_or("Claude Code has no sign-in.")?
-        .sign_in;
+        .and_then(|a| a.sign_in)
+        .ok_or("Claude Code has no sign-in.")?;
     let (config, login) = (scratch.path().to_owned(), staged.path().to_owned());
     let start = move || account_launch(&config, Some(&login), command, true);
     run_sign_in(logins, id, command, start, on_event, |_| false).await?;
@@ -295,7 +295,9 @@ async fn log_in_linked_account(
     account: Account,
     on_event: Stream<LoginEvent>,
 ) -> CmdResult<Account> {
-    let login = BuiltInAgent::of(&account.agent).ok_or("worki has no accounts for this agent.")?;
+    let (login, sign_in) = BuiltInAgent::of(&account.agent)
+        .and_then(|a| Some((a, a.sign_in?)))
+        .ok_or("worki has no accounts for this agent.")?;
     let install = state
         .projects
         .agent_settings()
@@ -309,12 +311,9 @@ async fn log_in_linked_account(
         })?;
     let staged = throwaway_config("agent-sign-in")?;
     let home = staged.path().to_owned();
-    let start = move || agent_login_launch(login, &home, &install, login.sign_in);
+    let start = move || agent_login_launch(login, &home, &install, sign_in);
     let id = account.id;
-    run_sign_in(logins, id.clone(), login.sign_in, start, on_event, |_| {
-        false
-    })
-    .await?;
+    run_sign_in(logins, id.clone(), sign_in, start, on_event, |_| false).await?;
     state
         .projects
         .accept_agent_sign_in(&id, staged.path())

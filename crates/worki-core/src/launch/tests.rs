@@ -541,6 +541,123 @@ fn runs_grok_as_an_acp_server_and_continues_its_conversations() {
     assert_eq!(run(&resume("s1")), "--resume|019a|");
 }
 
+fn run_opencode(command: &str, home: &Path) -> (String, serde_json::Value) {
+    let out = sh_c(&command.replace(
+        "exec opencode",
+        "printf '%s\\n' \"$OPENCODE_CONFIG_CONTENT\"; printf '%s|'",
+    ))
+    .env("HOME", home)
+    .env("WORKI_SESSION_ID", "s1")
+    .env_remove("XDG_DATA_HOME")
+    .env_remove("OPENCODE_CONFIG_CONTENT")
+    .output()
+    .unwrap();
+    let out = String::from_utf8(out.stdout).unwrap();
+    let (config, args) = out.split_once('\n').unwrap();
+    (args.to_owned(), serde_json::from_str(config).unwrap())
+}
+
+#[test]
+fn runs_opencode_as_an_acp_server_with_the_chat_prompt_in_its_config() {
+    let (agent, req) = chat_request(
+        &profile("opencode --model a/b"),
+        Path::new("/w"),
+        vec![],
+        "s1",
+        &ClaudeOptions::default(),
+        true,
+        false,
+    )
+    .unwrap();
+    assert_eq!(agent, ChatAgent::OpenCode);
+    let home = tempfile::tempdir().unwrap();
+    let (args, config) = run_opencode(&req.command.unwrap(), home.path());
+    assert_eq!(args, "acp|");
+    let instructions = config["instructions"][0].as_str().unwrap();
+    assert_eq!(
+        std::fs::read_to_string(instructions).unwrap(),
+        format!("{}\n", chat_prompt(true))
+    );
+    assert!(config.get("mcp").is_none());
+    assert_eq!(
+        config["experimental"]["mcp_timeout"],
+        MCP_TOOL_TIMEOUT_SECS * 1000
+    );
+}
+
+#[test]
+fn gives_opencode_terminals_the_prompt_and_workis_mcp_server() {
+    let request = |mcp| {
+        session_request(
+            Some(&profile("opencode")),
+            Path::new("/w"),
+            vec![],
+            None,
+            &ClaudeOptions::default(),
+            Some("fix it"),
+            mcp,
+        )
+        .command
+        .unwrap()
+    };
+    assert_eq!(
+        request(false),
+        "exec opencode --standalone --prompt 'fix it'"
+    );
+    let home = tempfile::tempdir().unwrap();
+    let (args, config) = run_opencode(&request(true), home.path());
+    assert_eq!(args, "--standalone|--prompt|fix it|");
+    assert_eq!(
+        config["mcp"]["worki"]["command"],
+        serde_json::json!(["sh", "-c", MCP_SERVER_COMMAND])
+    );
+    let instructions = config["instructions"][0].as_str().unwrap();
+    assert!(std::fs::read_to_string(instructions)
+        .unwrap()
+        .starts_with(ORCHESTRATOR_PROMPT));
+}
+
+#[test]
+fn continues_and_deletes_opencode_conversations() {
+    let home = tempfile::tempdir().unwrap();
+    let bin = tempfile::tempdir().unwrap();
+    let log = home.path().join("log");
+    let fake = bin.path().join("opencode");
+    std::fs::write(
+        &fake,
+        format!("#!/bin/sh\necho \"$*\" >> '{}'\n", log.display()),
+    )
+    .unwrap();
+    worki_isolation::os::set_mode(&fake, worki_isolation::os::Mode::Executable).unwrap();
+    let run = |command: &str| {
+        let out = sh_c(command)
+            .env("HOME", home.path())
+            .env("PATH", path_with(bin.path()))
+            .env_remove("XDG_DATA_HOME")
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap()
+    };
+    run(&record_acp_session_command(
+        ChatAgent::OpenCode,
+        "s1",
+        "ses_01a",
+    ));
+    assert_eq!(
+        run(&chat_history_command(ChatAgent::OpenCode, "s1")),
+        "ses_01a"
+    );
+    let resume = continue_command(&Isolation::None, Path::new("/w"), ChatAgent::OpenCode, "s1")
+        .replace("cd '/w' && ", "");
+    run(&resume);
+    run(&delete_conversation_command(ChatAgent::OpenCode, "s1"));
+    assert_eq!(
+        std::fs::read_to_string(&log).unwrap(),
+        "--standalone --session ses_01a\nsession delete --standalone ses_01a\n"
+    );
+    assert_eq!(run(&chat_history_command(ChatAgent::OpenCode, "s1")), "");
+}
+
 #[test]
 fn names_grok_terminal_conversations_after_the_session() {
     let home = tempfile::tempdir().unwrap();
@@ -1008,7 +1125,13 @@ fn delegates_get_autonomy_by_isolation_and_no_mcp_server() {
     assert!(command("agy", false).contains("agy --mode accept-edits -p 'fix it'"));
     assert!(command("agy --dangerously-skip-permissions", true)
         .contains("agy --dangerously-skip-permissions -p 'fix it'"));
-    for cmd in ["claude", "codex", "agy"] {
+    assert!(command("opencode --model a/b", true).contains(
+        "OPENCODE_CONFIG_CONTENT='{}' opencode run --standalone --model a/b --auto 'fix it'"
+    ));
+    assert!(command("opencode", false).contains(
+        "OPENCODE_CONFIG_CONTENT='{\"permission\":{\"bash\":\"ask\",\"webfetch\":\"ask\"}}' opencode run --standalone 'fix it'"
+    ));
+    for cmd in ["claude", "codex", "agy", "opencode"] {
         assert!(!command(cmd, true).contains("mcp"));
     }
     assert!(delegate_request(&profile("aider"), true, Path::new("/w"), vec![], "x").is_none());

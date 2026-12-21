@@ -299,6 +299,52 @@ fn changes_mode_and_model_once_the_agent_accepts() {
 }
 
 #[test]
+fn reads_models_and_modes_from_config_options_and_sets_them_there() {
+    let mut p = AcpProtocol::new(AcpAgent::OpenCode, "/w");
+    p.start();
+    let events = parse_all(
+        &mut p,
+        &[
+            r#"{"jsonrpc":"2.0","id":1,"result":{"protocolVersion":1,"agentInfo":{"name":"OpenCode","version":"2.6.6"}}}"#,
+            r#"{"jsonrpc":"2.0","id":2,"result":{"sessionId":"ses_1","configOptions":[{"id":"model","category":"model","type":"select","currentValue":"opencode/big-pickle","options":[{"value":"opencode/big-pickle","name":"OpenCode / Big Pickle"},{"value":"anthropic/claude-sonnet-5-5","name":"Anthropic / Claude Sonnet 5.5"}]},{"id":"effort","category":"thought_level","type":"select","currentValue":"default","options":[{"value":"low","name":"Low"}]},{"id":"mode","category":"mode","type":"select","currentValue":"build","options":[{"value":"build","name":"Build"},{"value":"plan","name":"Plan"}]}]}}"#,
+        ],
+    );
+    let Some(ChatEvent::Options {
+        models,
+        permission_modes,
+    }) = events.first()
+    else {
+        panic!("{events:?}")
+    };
+    assert_eq!(models[1].value, "anthropic/claude-sonnet-5-5");
+    assert_eq!(permission_modes, &["build", "plan"]);
+    assert_eq!(
+        p.take_state().unwrap().agent.unwrap().model.as_deref(),
+        Some("OpenCode / Big Pickle")
+    );
+
+    let line = sent(&p.set(&ChatSetting::PermissionMode("plan".into())).unwrap());
+    assert_eq!(line[0]["method"], "session/set_config_option");
+    assert_eq!(
+        line[0]["params"],
+        json!({ "sessionId": "ses_1", "configId": "mode", "value": "plan" })
+    );
+    let line = sent(
+        &p.set(&ChatSetting::Model("anthropic/claude-sonnet-5-5".into()))
+            .unwrap(),
+    );
+    assert_eq!(line[0]["params"]["configId"], "model");
+    let id = line[0]["id"].as_u64().unwrap();
+    p.parse(&format!(
+        r#"{{"jsonrpc":"2.0","id":{id},"result":{{"configOptions":[]}}}}"#
+    ));
+    assert_eq!(
+        p.take_state().unwrap().agent.unwrap().model.as_deref(),
+        Some("Anthropic / Claude Sonnet 5.5")
+    );
+}
+
+#[test]
 fn loads_the_recorded_session_with_its_conversation() {
     let mut p = AcpProtocol::new(AcpAgent::Antigravity, "/w");
     assert!(p.history(&format!("{SESSION}\n")).is_empty());
@@ -415,21 +461,39 @@ fn gives_grok_the_chat_rules_and_its_own_sign_in_hint() {
     assert!(plain[1]["params"].get("_meta").is_none());
 }
 
-#[test]
-fn tells_how_to_sign_antigravity_in_where_it_runs() {
+fn sign_in_notice(mut p: AcpProtocol) -> String {
     let error =
         r#"{"jsonrpc":"2.0","error":{"code":-32000,"message":"Authentication required"},"id":2}"#;
-    let notice = |mut p: AcpProtocol| {
-        p.start();
-        match parse_all(&mut p, &[error]).remove(0) {
-            ChatEvent::Notice { text } => text,
-            other => panic!("{other:?}"),
-        }
-    };
-    let on_mac = notice(AcpProtocol::new(AcpAgent::Antigravity, "/w"));
+    p.start();
+    match parse_all(&mut p, &[error]).remove(0) {
+        ChatEvent::Notice { text } => text,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn tells_how_to_sign_antigravity_in_where_it_runs() {
+    let on_mac = sign_in_notice(AcpProtocol::new(AcpAgent::Antigravity, "/w"));
     assert!(on_mac.starts_with("Antigravity isn't signed in") && on_mac.contains("Run `agy`"));
-    let in_container = notice(AcpProtocol::new(AcpAgent::Antigravity, "/w").in_container());
+    let in_container = sign_in_notice(AcpProtocol::new(AcpAgent::Antigravity, "/w").in_container());
     assert!(in_container.contains("Antigravity account") && !in_container.contains("Run `agy`"));
+}
+
+#[test]
+fn tells_how_to_sign_opencode_in_where_it_runs() {
+    let on_mac =
+        sign_in_notice(AcpProtocol::new(AcpAgent::OpenCode, "/w").with_rules("Use mermaid."));
+    assert!(
+        on_mac.starts_with("OpenCode isn't signed in") && on_mac.contains("opencode auth login")
+    );
+    let in_container = sign_in_notice(AcpProtocol::new(AcpAgent::OpenCode, "/w").in_container());
+    assert!(in_container.contains("API key as a secret"));
+    let start = sent(
+        &AcpProtocol::new(AcpAgent::OpenCode, "/w")
+            .with_rules("Use mermaid.")
+            .start(),
+    );
+    assert!(start[1]["params"].get("_meta").is_none());
 }
 
 #[test]

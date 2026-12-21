@@ -77,10 +77,11 @@ export function handleFixture(cmd: string, args: Record<string, any>): unknown {
       return null;
     case "built_in_agents":
       return [
-        { executable: "claude", title: "Claude Code", canChat: true, skipPermissions: "--dangerously-skip-permissions", provider: null },
-        { executable: "codex", title: "Codex", canChat: true, skipPermissions: "--dangerously-bypass-approvals-and-sandbox", provider: "ChatGPT" },
-        { executable: "agy", title: "Antigravity", canChat: true, skipPermissions: "--dangerously-skip-permissions", provider: "Google" },
-        { executable: "grok", title: "Grok", canChat: true, skipPermissions: "--always-approve", provider: "xAI" },
+        { executable: "claude", title: "Claude Code", canChat: true, skipPermissions: "--dangerously-skip-permissions", provider: null, hasAccounts: true },
+        { executable: "codex", title: "Codex", canChat: true, skipPermissions: "--dangerously-bypass-approvals-and-sandbox", provider: "ChatGPT", hasAccounts: true },
+        { executable: "agy", title: "Antigravity", canChat: true, skipPermissions: "--dangerously-skip-permissions", provider: "Google", hasAccounts: true },
+        { executable: "grok", title: "Grok", canChat: true, skipPermissions: "--always-approve", provider: "xAI", hasAccounts: true },
+        { executable: "opencode", title: "OpenCode", canChat: true, skipPermissions: "--auto", provider: null, hasAccounts: false },
       ];
     case "project_agent_dir":
       return `/Users/dev/Library/Application Support/worki/projects/${args.projectId}/${args.agent}`;

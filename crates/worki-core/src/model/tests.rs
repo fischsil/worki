@@ -103,6 +103,7 @@ fn adds_missing_built_in_agents_next_to_the_others() {
             ("codex".into(), "codex --yolo".into()),
             ("agy".into(), "agy".into()),
             ("grok".into(), "grok".into()),
+            ("opencode".into(), "opencode".into()),
             ("a".into(), "aider".into())
         ]
     );

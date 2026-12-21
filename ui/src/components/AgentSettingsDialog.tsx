@@ -10,6 +10,7 @@ import {
   errorMessage,
   agentTitle,
   builtInAgents,
+  hasAccounts,
   skipPermissionsFlag,
   withSkipPermissions,
   isYolo,
@@ -42,7 +43,7 @@ import { Segmented } from "./Segmented";
 import { WritingSettings } from "./WritingSettings";
 import { platform } from "../lib/platform";
 
-/** Claude Code, Codex, Antigravity and Grok are always there; other agents are added below them. Saved as you change it. */
+/** Claude Code, Codex, Antigravity, Grok and OpenCode are always there; other agents are added below them. Saved as you change it. */
 export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSettings; onClose: () => void }) {
   const qc = useQueryClient();
   const { profiles, setProfiles, defaultId, setDefaultId, error, setError } = useSavedProfiles(settings);
@@ -87,12 +88,20 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
         containers a Grok account or an XAI_API_KEY secret.
       </>
     ),
+    opencode: (
+      <>
+        The open-source agent CLI for any model provider. On this {platform.host} it uses your own providers (run{" "}
+        <code>opencode auth login</code> once in a terminal); in containers a secret with your provider's API key, such
+        as ANTHROPIC_API_KEY. Needs OpenCode 2 or later.
+      </>
+    ),
   };
   const placeholders: Record<string, string> = {
     claude: "claude --model opus",
     codex: "codex --model o3",
     agy: "agy --sandbox",
     grok: "grok --model grok-4.6",
+    opencode: "opencode --model anthropic/claude-sonnet-4-5",
   };
 
   const remoteHints: Record<RemoteControlAgent, string> = {
@@ -169,7 +178,7 @@ export function AgentSettingsDialog({ settings, onClose }: { settings: AgentSett
           </Group>
         )}
 
-        <AccountList agent={open.id} />
+        {hasAccounts(open.id) && <AccountList agent={open.id} />}
         {dialogs}
       </Dialog>
     );

@@ -8,7 +8,7 @@ pub fn trust_in_agent_dir(
     repo: &Path,
     worktree: &Path,
 ) -> Result<()> {
-    let Some(trust) = BuiltInAgent::of(executable).map(|a| &a.trust) else {
+    let Some(trust) = BuiltInAgent::of(executable).and_then(|a| a.trust.as_ref()) else {
         return Ok(());
     };
     let file = dir.join(trust.in_dir);
