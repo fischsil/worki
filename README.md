@@ -167,17 +167,17 @@ setup = "pnpm install"
 
 ## Development
 
-You need Rust, Node 20+ and pnpm, plus the Xcode command line tools on macOS or the WebKitGTK
+You need Rust, Node 24 and pnpm, plus the Xcode command line tools on macOS or the WebKitGTK
 development packages on Linux.
 
 ```bash
 ./start_dev.sh            # build and start with hot reload
-cargo test --workspace
-pnpm typecheck
+pnpm check                # fmt, typecheck, lint, clippy and tests, as CI runs them
 scripts/screenshots.sh    # README screenshots from demo data
 ```
 
-Architecture decisions are in [docs/adr](docs/adr/README.md).
+Read [CONTRIBUTING.md](CONTRIBUTING.md) before you send a pull request. Architecture decisions are
+in [docs/adr](docs/adr/README.md).
 
 ## License
 

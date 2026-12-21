@@ -1,0 +1,61 @@
+name: Bug report
+description: Something does not work as expected.
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Add a repository
+        2. Start a Claude agent with Docker isolation
+        3. ...
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: worki version
+      placeholder: "0.11.8"
+    validations:
+      required: true
+  - type: input
+    id: os
+    attributes:
+      label: OS and version
+      placeholder: macOS 15.2 / Ubuntu 24.04
+    validations:
+      required: true
+  - type: dropdown
+    id: isolation
+    attributes:
+      label: Isolation
+      options:
+        - Not isolated
+        - User Isolation
+        - Docker (sbx)
+        - Docker
+        - Podman
+        - Apple containers
+        - Remote project (SSH host)
+        - Not sure
+    validations:
+      required: true
+  - type: input
+    id: agent
+    attributes:
+      label: Agent and version
+      placeholder: Claude Code 2.1.0
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant lines from the worki log. Remove secrets and private paths first.
+      render: text
