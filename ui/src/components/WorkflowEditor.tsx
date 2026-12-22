@@ -17,20 +17,15 @@ import { ViewHeader } from "./ViewHeader";
 
 type Mode = "visual" | "yaml" | "both";
 
-interface Frame {
-  list: ReactNode;
-  expand: ReactNode;
-}
-
-export function WorkflowEditor(frame: Frame) {
+export function WorkflowEditor({ list }: { list: ReactNode }) {
   const id = useUi((s) => s.editingWorkflow);
   const { data: workflows, isFetched } = useWorkflows();
   const existing = workflows?.find((w) => w.id === id);
   if (id && !isFetched) return null;
-  return <Editor key={id ?? "new"} id={existing?.id ?? null} start={existing ?? { name: "", steps: [] }} {...frame} />;
+  return <Editor key={id ?? "new"} id={existing?.id ?? null} start={existing ?? { name: "", steps: [] }} list={list} />;
 }
 
-function Editor({ id, start, list, expand }: { id: string | null; start: WorkflowSpec } & Frame) {
+function Editor({ id, start, list }: { id: string | null; start: WorkflowSpec } & { list: ReactNode }) {
   const qc = useQueryClient();
   const openPage = useUi((s) => s.openPage);
   const editWorkflow = useUi((s) => s.editWorkflow);
@@ -132,7 +127,6 @@ function Editor({ id, start, list, expand }: { id: string | null; start: Workflo
   return (
     <div className="main-view flex h-full flex-col">
       <ViewHeader className="gap-2">
-        {expand}
         <Input
           aria-label="Workflow name"
           className="h-8 max-w-[300px] font-semibold"

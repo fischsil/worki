@@ -23,14 +23,12 @@ export function LibraryList({
   writePlaceholder,
   onWrite,
   onNew,
-  actions,
   children,
 }: {
   noun: string;
   writePlaceholder: string;
   onWrite: (request: string) => Promise<void>;
   onNew: () => void;
-  actions?: ReactNode;
   children: ReactNode;
 }) {
   return (
@@ -40,8 +38,6 @@ export function LibraryList({
         <IconButton label={`New ${noun}`} onClick={onNew}>
           <Plus size={14} />
         </IconButton>
-        <span className="flex-1" />
-        {actions}
       </div>
       <div role="list" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1.5 text-[13px]">
         {children}

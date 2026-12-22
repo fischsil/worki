@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Activity, Copy, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Trash2, Workflow as WorkflowIcon } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { Activity, Copy, MoreHorizontal, Trash2, Workflow as WorkflowIcon } from "lucide-react";
+import type { ReactNode } from "react";
 
 import { api, errorMessage, type Workflow } from "../lib/api";
 import { keys, useWorkflowRuns, useWorkflows } from "../lib/queries";
@@ -18,22 +18,16 @@ import { WorkflowRuns } from "./WorkflowRuns";
 /** Workflows on one screen: the list on the left, then the runs or the open workflow. */
 export function WorkflowsView() {
   const editing = useUi((s) => s.editingWorkflow);
-  const [listOpen, setListOpen] = useState(true);
-  const list = listOpen && <WorkflowList onCollapse={() => setListOpen(false)} />;
-  const expand = !listOpen && (
-    <IconButton label="Show the workflows" onClick={() => setListOpen(true)}>
-      <PanelLeftOpen size={14} />
-    </IconButton>
-  );
-  if (editing !== null) return <WorkflowEditor list={list} expand={expand} />;
-  return <RunsPage list={list} expand={expand} />;
+  const list = <WorkflowList />;
+  if (editing !== null) return <WorkflowEditor list={list} />;
+  return <RunsPage list={list} />;
 }
 
-function RunsPage({ list, expand }: { list: ReactNode; expand: ReactNode }) {
+function RunsPage({ list }: { list: ReactNode }) {
   const { data: runs = [] } = useWorkflowRuns();
   return (
     <div className="main-view flex h-full flex-col">
-      <ViewHeader icon={expand || <WorkflowIcon size={15} className="text-muted" />} title="Workflow runs" count={plural(runs.length, "run")} />
+      <ViewHeader icon={<WorkflowIcon size={15} className="text-muted" />} title="Workflow runs" count={plural(runs.length, "run")} />
       <div className="main-view-panes flex min-h-0 flex-1 text-[13px]">
         {list}
         <div className="pane flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
@@ -49,7 +43,7 @@ function RunsPage({ list, expand }: { list: ReactNode; expand: ReactNode }) {
 
 const ITEM = "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left";
 
-function WorkflowList({ onCollapse }: { onCollapse: () => void }) {
+function WorkflowList() {
   const { data: workflows = [] } = useWorkflows();
   const editing = useUi((s) => s.editingWorkflow);
   const edit = useUi((s) => s.editWorkflow);
@@ -68,11 +62,6 @@ function WorkflowList({ onCollapse }: { onCollapse: () => void }) {
         edit(created.id);
       }}
       onNew={() => edit(null)}
-      actions={
-        <IconButton label="Hide the workflows" onClick={onCollapse}>
-          <PanelLeftClose size={14} />
-        </IconButton>
-      }
     >
         <button role="listitem" aria-current={editing === null} onClick={() => openPage("workflows")} className={item(editing === null)}>
           <Activity size={13} className="text-muted" /> Runs
