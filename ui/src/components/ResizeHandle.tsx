@@ -68,7 +68,7 @@ export function ResizablePane({
   const width = useUi((s) => s.panelWidths[panel]);
   return (
     <div
-      className={clsx("pane relative flex shrink-0 border-line", edge === "left" ? "border-l" : "border-r", className)}
+      className={clsx("pane relative flex border-line", edge === "left" ? "border-l" : "border-r", className)}
       style={{ width, minWidth: PANEL_LIMITS[panel].min }}
     >
       <ResizeHandle panel={panel} edge={edge} />
