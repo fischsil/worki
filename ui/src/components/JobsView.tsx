@@ -12,19 +12,25 @@ import { JobPanel } from "./JobPanel";
 import { ResizablePane } from "./ResizeHandle";
 import { Menu } from "./Menu";
 import { Button, IconButton, Input, Select } from "./ui";
-import { ListBar, ViewHeader } from "./ViewHeader";
+import { JobDialog } from "./JobDialog";
+import { ListBar, useHeaderActions, ViewHeader } from "./ViewHeader";
 
 type StatusFilter = "all" | "needsYou" | "active" | "paused";
 
 export function JobsView() {
   const { data: jobs = [], isFetched } = useJobs();
   const { data: projects = [] } = useProjects();
-  const openDialog = useUi((s) => s.openDialog);
   const open = useUi((s) => s.focusedJob);
   const setOpen = useUi((s) => s.focusJob);
   const [query, setQuery] = useState("");
   const [project, setProject] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
+  const [editing, setEditing] = useState<{ jobId: string | null } | null>(null);
+  const header = useHeaderActions();
+  const select = (groupId: string | null) => {
+    setEditing(null);
+    setOpen(groupId);
+  };
 
   const needsYou = runsNeedingUser(jobs);
   const groups = groupJobs(jobs);
@@ -44,10 +50,12 @@ export function JobsView() {
 
   return (
     <div className="main-view flex h-full flex-col">
-      <ViewHeader icon={<Clock size={15} className="text-muted" />} title="Jobs" count={<>{plural(jobs.length, "job")} · {plural(projectCount, "project")}</>} />
+      <ViewHeader icon={<Clock size={15} className="text-muted" />} title="Jobs" count={<>{plural(jobs.length, "job")} · {plural(projectCount, "project")}</>}>
+        {header.slot}
+      </ViewHeader>
       <div className="main-view-panes flex min-h-0 flex-1">
         <ResizablePane panel="jobList" edge="right" className="flex-col text-[13px]">
-          <ListBar noun="job" onNew={() => openDialog({ kind: "job", jobId: null, projectId: project || null })}>
+          <ListBar noun="job" onNew={() => setEditing({ jobId: null })}>
             <div className="relative ml-1 min-w-0 flex-1">
               <Search size={13} className="absolute top-2 left-2 text-faint" />
               <Input className="h-7 pl-7" placeholder="Search jobs" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -77,7 +85,7 @@ export function JobsView() {
             </Select>
           </div>
           {isFetched && jobs.length === 0 ? (
-            <Empty onCreate={() => openDialog({ kind: "job", jobId: null, projectId: null })} />
+            <Empty onCreate={() => setEditing({ jobId: null })} />
           ) : (
             <div role="table" className="flex flex-col divide-y divide-line rounded-lg border border-line">
               <div role="row" className={clsx(ROW, "rounded-t-lg bg-panel/60 text-[11px] font-medium text-faint")}>
@@ -97,7 +105,8 @@ export function JobsView() {
                   }
                   place={placeLabel(group, projects.find((p) => p.id === group.projectId))}
                   open={selected?.groupId === group.groupId}
-                  onToggle={() => setOpen(selected?.groupId === group.groupId ? null : group.groupId)}
+                  onToggle={() => select(selected?.groupId === group.groupId && !editing ? null : group.groupId)}
+                  onEdit={() => setEditing({ jobId: group.id })}
                 />
               ))}
               {shown.length === 0 && <p className="py-6 text-center text-xs text-muted">No job matches these filters.</p>}
@@ -106,8 +115,16 @@ export function JobsView() {
           <p className="mt-auto pt-2 text-[11px] text-faint">Jobs run only while worki is open.</p>
           </div>
         </ResizablePane>
-        {selected ? (
-          <JobPanel key={selected.groupId} group={selected} onClose={() => setOpen(null)} />
+        {editing ? (
+          <JobDialog
+            key={editing.jobId ?? "new"}
+            jobId={editing.jobId}
+            projectId={project || null}
+            onClose={() => setEditing(null)}
+            inline={header.portal}
+          />
+        ) : selected ? (
+          <JobPanel key={selected.groupId} group={selected} onClose={() => setOpen(null)} onEdit={() => setEditing({ jobId: selected.id })} />
         ) : (
           <div className="pane flex min-w-0 flex-1 items-center justify-center p-6 text-center text-[13px] text-muted">
             Select a job to see its runs.
@@ -126,14 +143,15 @@ function JobRow({
   place,
   open,
   onToggle,
+  onEdit,
 }: {
   job: JobGroup;
+  onEdit: () => void;
   projectName: string;
   place: string;
   open: boolean;
   onToggle: () => void;
 }) {
-  const openDialog = useUi((s) => s.openDialog);
   const target = useJobTarget(job);
   const last = lastRunOf(job);
   const { toggle, run, remove } = useJobActions(job);
@@ -164,7 +182,7 @@ function JobRow({
               {
                 label: "Edit job…",
                 icon: <Pencil size={13} />,
-                onSelect: () => openDialog({ kind: "job", jobId: job.id, projectId: job.projectId }),
+                onSelect: onEdit,
               },
               {
                 label: job.enabled ? "Pause" : "Turn on",

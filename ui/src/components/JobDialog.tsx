@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { ChevronRight, Clock } from "lucide-react";
-import { type ChangeEvent, type ComponentProps, useState } from "react";
+import { type ChangeEvent, type ComponentProps, type ReactNode, useState } from "react";
 
 import {
   api,
@@ -57,10 +57,13 @@ export function JobDialog({
   jobId,
   projectId,
   onClose,
+  inline,
 }: {
   jobId: string | null;
   projectId: string | null;
   onClose: () => void;
+  /** Shows the form as the Jobs screen's detail box, with its buttons put in the screen's header. */
+  inline?: (actions: ReactNode) => ReactNode;
 }) {
   const qc = useQueryClient();
   const narrow = useNarrow();
@@ -253,11 +256,10 @@ export function JobDialog({
   );
 
   return (
-    <Dialog
-      fullOnPhone
+    <JobFrame
+      inline={inline}
       title={existing ? "Edit job" : "Schedule a job"}
       onClose={onClose}
-      width={540}
       footer={
         <>
           {!narrow && <Button onClick={onClose}>Cancel</Button>}
@@ -382,7 +384,37 @@ export function JobDialog({
         </div>
       )}
       {error && <ErrorText>{error}</ErrorText>}
-    </Dialog>
+    </JobFrame>
+  );
+}
+
+function JobFrame({
+  inline,
+  title,
+  onClose,
+  footer,
+  children,
+}: {
+  inline?: (actions: ReactNode) => ReactNode;
+  title: string;
+  onClose: () => void;
+  footer: ReactNode;
+  children: ReactNode;
+}) {
+  if (!inline)
+    return (
+      <Dialog fullOnPhone title={title} onClose={onClose} width={540} footer={footer}>
+        {children}
+      </Dialog>
+    );
+  return (
+    <div className="pane flex min-w-0 flex-1 flex-col text-[13px]">
+      <header className="flex h-11 shrink-0 items-center border-b border-line px-4">
+        <h2 className="font-semibold">{title}</h2>
+      </header>
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">{children}</div>
+      {inline(footer)}
+    </div>
   );
 }
 

@@ -1,7 +1,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { Copy, MoreHorizontal, Trash2, UserRound } from "lucide-react";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 
 import { api, errorMessage, type Expert, type ExpertSpec } from "../lib/api";
 import { keys, useAgentNameOf, useExperts } from "../lib/queries";
@@ -10,7 +10,7 @@ import { toast } from "../lib/toast";
 import { ExpertRunsWith } from "./AgentChips";
 import { ChangeWithPrompt, useDraft } from "./ChangeWithPrompt";
 import { ExpertDialog } from "./ExpertDialog";
-import { LibraryList, ViewHeader } from "./ViewHeader";
+import { LibraryList, useHeaderActions, ViewHeader } from "./ViewHeader";
 import { Menu } from "./Menu";
 import { Button, IconButton, Input, Textarea } from "./ui";
 
@@ -43,6 +43,7 @@ export function ExpertsView() {
   const qc = useQueryClient();
   const draft = useDraft();
   const expert = experts.find((e) => e.id === selected) ?? experts[0];
+  const header = useHeaderActions();
   const act = async (action: () => Promise<unknown>) => {
     try {
       await action();
@@ -58,6 +59,7 @@ export function ExpertsView() {
   return (
     <div className="main-view flex h-full flex-col">
       <ViewHeader icon={<UserRound size={15} className="text-muted" />} title="Experts" count={plural(experts.length, "expert")}>
+        {header.slot}
       </ViewHeader>
       <div className="main-view-panes flex min-h-0 flex-1 text-[13px]">
         <LibraryList
@@ -102,7 +104,7 @@ export function ExpertsView() {
             call it with <code>/expert</code>.
           </p>
           {expert ? (
-            <ExpertDetail key={expert.id} expert={expert} />
+            <ExpertDetail key={expert.id} expert={expert} headerActions={header.portal} />
           ) : (
             isFetched && <p className="py-10 text-center text-muted">Create an expert, then use it in a workflow.</p>
           )}
@@ -113,7 +115,7 @@ export function ExpertsView() {
   );
 }
 
-function ExpertDetail({ expert }: { expert: Expert }) {
+function ExpertDetail({ expert, headerActions }: { expert: Expert; headerActions: (actions: ReactNode) => ReactNode }) {
   const { id, source: _source, hash: _hash, ...spec } = expert;
   const drafts = useDraft();
   const saveExpert = useSaveExpert();
@@ -165,12 +167,12 @@ function ExpertDetail({ expert }: { expert: Expert }) {
         value={draft ?? text ?? ""}
         onChange={(e) => setDraft(e.target.value)}
       />
-      <div className="flex items-center gap-3">
-        <span className="text-xs text-muted">Changes apply to every workflow that uses {expert.name}.</span>
-        <Button variant="primary" className="ml-auto" disabled={draft === null} onClick={saveText}>
+      <span className="text-xs text-muted">Changes apply to every workflow that uses {expert.name}.</span>
+      {headerActions(
+        <Button variant="primary" disabled={draft === null} onClick={saveText}>
           Save
-        </Button>
-      </div>
+        </Button>,
+      )}
     </section>
   );
 }

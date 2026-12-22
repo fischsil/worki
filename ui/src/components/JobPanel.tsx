@@ -5,14 +5,12 @@ import { useState } from "react";
 import { type JobOverview, type JobRun, runNeedsUser } from "../lib/api";
 import { type JobGroup, jobProjectName, placeLabel, scheduleLabel, useDismissRun, useOpenRun, whenLabel } from "../lib/jobs";
 import { useJobTarget, useJobWorkflowRun, useProjects } from "../lib/queries";
-import { useUi } from "../lib/store";
 import { RunDuration, StatusPill, useJobActions, useRuns } from "./jobParts";
 import { RunSteps } from "./WorkflowRuns";
 import { Button, IconButton, Select } from "./ui";
 
 /** The selected job beside the table: what it does, its runs in all its projects, and one run. */
-export function JobPanel({ group, onClose }: { group: JobGroup; onClose: () => void }) {
-  const openDialog = useUi((s) => s.openDialog);
+export function JobPanel({ group, onClose, onEdit }: { group: JobGroup; onClose: () => void; onEdit: () => void }) {
   const { data: projects = [] } = useProjects();
   const target = useJobTarget(group);
   const { toggle, run } = useJobActions(group);
@@ -54,7 +52,7 @@ export function JobPanel({ group, onClose }: { group: JobGroup; onClose: () => v
             <Button small onClick={() => run.mutate()}>
               <Play size={12} /> Run now
             </Button>
-            <Button small onClick={() => openDialog({ kind: "job", jobId: group.id, projectId: group.projectId })}>
+            <Button small onClick={onEdit}>
               <Pencil size={12} /> Edit
             </Button>
             <Button small variant="ghost" onClick={() => toggle.mutate()}>

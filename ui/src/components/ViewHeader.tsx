@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { Plus } from "lucide-react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
+import { createPortal } from "react-dom";
 
 import { ChangeWithPrompt } from "./ChangeWithPrompt";
 import { ResizablePane } from "./ResizeHandle";
@@ -15,6 +16,15 @@ export function ViewHeader({ icon, title, count, className, children }: { icon?:
       {children}
     </header>
   );
+}
+
+/** Where a screen's detail box puts its Save actions: the right of the screen's header. */
+export function useHeaderActions() {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  return {
+    slot: <div ref={setSlot} className="ml-auto flex items-center gap-2" />,
+    portal: (actions: ReactNode) => slot && createPortal(actions, slot),
+  };
 }
 
 /** The actions on top of the list box of the Jobs, Workflows and Experts screens. */
