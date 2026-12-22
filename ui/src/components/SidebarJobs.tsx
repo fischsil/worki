@@ -55,7 +55,7 @@ export function LibraryEntries() {
 }
 
 function PageEntry({ page, icon, label, count }: { page: Page; icon: ReactNode; label: string; count: number }) {
-  const on = useUi((s) => s.page === page || (page === "workflows" && s.page === "editor"));
+  const on = useUi((s) => s.page === page);
   const openPage = useUi((s) => s.openPage);
   return (
     <button

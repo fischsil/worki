@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { ArrowLeft, Check, X } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Check, X } from "lucide-react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { api, errorMessage, promptStep, type TaskStep, type WorkflowSpec, type WorkflowStep } from "../lib/api";
 import { keys, useAgentSettings, useExperts, useWorkflows } from "../lib/queries";
@@ -17,17 +17,23 @@ import { ViewHeader } from "./ViewHeader";
 
 type Mode = "visual" | "yaml" | "both";
 
-export function WorkflowEditor() {
+interface Frame {
+  list: ReactNode;
+  expand: ReactNode;
+}
+
+export function WorkflowEditor(frame: Frame) {
   const id = useUi((s) => s.editingWorkflow);
   const { data: workflows, isFetched } = useWorkflows();
   const existing = workflows?.find((w) => w.id === id);
   if (id && !isFetched) return null;
-  return <Editor key={id ?? "new"} id={existing?.id ?? null} start={existing ?? { name: "", steps: [] }} />;
+  return <Editor key={id ?? "new"} id={existing?.id ?? null} start={existing ?? { name: "", steps: [] }} {...frame} />;
 }
 
-function Editor({ id, start }: { id: string | null; start: WorkflowSpec }) {
+function Editor({ id, start, list, expand }: { id: string | null; start: WorkflowSpec } & Frame) {
   const qc = useQueryClient();
   const openPage = useUi((s) => s.openPage);
+  const editWorkflow = useUi((s) => s.editWorkflow);
   const { data: experts = [] } = useExperts();
   const draft = useDraft();
   const { data: agents } = useAgentSettings();
@@ -95,7 +101,7 @@ function Editor({ id, start }: { id: string | null; start: WorkflowSpec }) {
       const saved = await api.saveWorkflow(id, spec);
       await qc.invalidateQueries({ queryKey: keys.workflows });
       toast(`Saved ${saved.name}`);
-      openPage("workflows");
+      editWorkflow(saved.id);
     } catch (e) {
       toast(errorMessage(e), "error");
     }
@@ -126,9 +132,7 @@ function Editor({ id, start }: { id: string | null; start: WorkflowSpec }) {
   return (
     <div className="main-view flex h-full flex-col">
       <ViewHeader className="gap-2">
-        <Button variant="ghost" small onClick={() => openPage("workflows")}>
-          <ArrowLeft size={13} /> Workflows
-        </Button>
+        {expand}
         <Input
           aria-label="Workflow name"
           className="h-8 max-w-[300px] font-semibold"
@@ -159,6 +163,7 @@ function Editor({ id, start }: { id: string | null; start: WorkflowSpec }) {
         </Button>
       </ViewHeader>
       <div className="main-view-panes flex min-h-0 flex-1 text-[13px]">
+        {list}
         {mode !== "yaml" && (
           <div className="pane min-w-[260px] flex-1 overflow-auto">{graph}</div>
         )}

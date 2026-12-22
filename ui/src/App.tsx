@@ -9,7 +9,6 @@ import { JobDialog } from "./components/JobDialog";
 import { JobsView } from "./components/JobsView";
 import { ExpertsView } from "./components/ExpertsView";
 import { RunWorkflowDialog } from "./components/RunWorkflowDialog";
-import { WorkflowEditor } from "./components/WorkflowEditor";
 import { WorkflowsView } from "./components/WorkflowsView";
 import { MobileNewDialog } from "./components/MobileNewDialog";
 import { MobileShell } from "./components/MobileShell";
@@ -158,8 +157,6 @@ export function App() {
               <WorkflowsView />
             ) : page === "experts" ? (
               <ExpertsView />
-            ) : page === "editor" ? (
-              <WorkflowEditor />
             ) : project && worktree ? (
               <WorktreeView key={worktree.path} project={project} worktree={worktree} />
             ) : isFetched && projects.length === 0 ? (

@@ -33,7 +33,10 @@ export interface AgentOptions {
 
 export type ChangesScope = "uncommitted" | "branch";
 
-export type Page = "workflows" | "experts" | "editor";
+export type Page = "workflows" | "experts";
+
+/** `editingWorkflow` while a new workflow is written; no id is empty. */
+export const NEW_WORKFLOW = "";
 
 export type MobileTab = "inbox" | "projects" | "jobs" | "settings";
 
@@ -214,8 +217,8 @@ export const useUi = create<UiState>()(
       closeMobileWorktree: () => set({ mobileWorktreeOpen: false }),
       agentOptions: {},
       openJobs: (jobId = null) => set({ showJobs: true, page: null, focusedJob: jobId }),
-      openPage: (page) => set({ page, showJobs: false }),
-      editWorkflow: (editingWorkflow) => set({ page: "editor", showJobs: false, editingWorkflow }),
+      openPage: (page) => set({ page, showJobs: false, editingWorkflow: null }),
+      editWorkflow: (id) => set({ page: "workflows", showJobs: false, editingWorkflow: id ?? NEW_WORKFLOW }),
       focusJob: (focusedJob) => set({ focusedJob }),
       rememberAgentOptions: (profileId, options) =>
         set((s) => ({ agentOptions: { ...s.agentOptions, [profileId]: options } })),
