@@ -1,7 +1,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Check, ChevronRight, MessageSquare, Square, X } from "lucide-react";
-import { useState } from "react";
+import { BellRing, Check, ChevronRight, MessageSquare, Square, X } from "lucide-react";
+import { type ReactNode, useState } from "react";
 
 import { api, errorMessage, type StepRun, stepNumber, stepOf, type WorkflowRun } from "../lib/api";
 import { jobProjectName, useOpenChat, whenLabel } from "../lib/jobs";
@@ -24,13 +24,26 @@ function useOpenStep() {
 
 export function WorkflowRuns() {
   const { data: runs = [] } = useWorkflowRuns();
-  if (runs.length === 0) return null;
-  const sorted = [...runs].sort((a, b) => Number(runNeedsYou(b)) - Number(runNeedsYou(a)) || b.startedAt - a.startedAt);
+  const needsYou = runs.filter(runNeedsYou);
+  const recent = runs.filter((r) => !runNeedsYou(r));
+  return (
+    <>
+      {needsYou.length > 0 && (
+        <RunGroup title="Needs you" className="bg-warn/8 text-warn" icon={<BellRing size={11} />} runs={needsYou} />
+      )}
+      {recent.length > 0 && <RunGroup title="Recent runs" className="text-muted" runs={recent} />}
+    </>
+  );
+}
+
+function RunGroup({ title, icon, className, runs }: { title: string; icon?: ReactNode; className: string; runs: WorkflowRun[] }) {
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="text-[12px] font-semibold text-muted">Runs</h2>
+      <h2 className={clsx("flex items-center gap-1.5 self-start rounded px-1 text-[11px] font-semibold tracking-wide uppercase", className)}>
+        {icon} {title}
+      </h2>
       <div className="flex flex-col divide-y divide-line rounded-lg border border-line">
-        {sorted.map((run) => (
+        {runs.map((run) => (
           <RunRow key={run.id} run={run} />
         ))}
       </div>
