@@ -180,10 +180,10 @@ pub(super) async fn prepare_steps(
     tokio::try_join!(verify, ready)?;
     let executable = profile.as_ref().and_then(AgentProfile::executable);
     let is_claude = executable == Some("claude");
-    let mac_token = if is_claude && home.is_none() {
-        projects
-            .mac_claude_token(&project, &isolation)
-            .map_err(err)?
+    let mac_sign_in =
+        is_claude && home.is_none() && worki_core::ProjectService::on_mac(&project, &isolation);
+    let mac_token = if mac_sign_in {
+        projects.mac_claude_token(&project).map_err(err)?
     } else {
         None
     };
@@ -215,12 +215,13 @@ pub(super) async fn prepare_steps(
             }),
         None => None,
     };
-    if let Some(home) = &home {
-        if let Some(secret) = worki_core::agents::claude_sign_in_secret() {
-            match home.sign_in {
-                AccountSignIn::Session => {}
+    if let Some(secret) = worki_core::agents::claude_sign_in_secret() {
+        // The token the project's sign-in gives the session, replacing any other; `None` where
+        // the session signs in itself.
+        let token = match &home {
+            Some(home) => match home.sign_in {
+                AccountSignIn::Session => None,
                 AccountSignIn::Folder => {
-                    env.retain(|(name, _)| name != secret);
                     // The login is the account's, shared with its other projects: switching it
                     // from one session would switch them all. Sign in again under Settings ›
                     // Accounts instead.
@@ -228,22 +229,23 @@ pub(super) async fn prepare_steps(
                         ["DISABLE_LOGIN_COMMAND", "DISABLE_LOGOUT_COMMAND"]
                             .map(|var| (var.to_owned(), "1".to_owned())),
                     );
+                    Some(None)
                 }
-                AccountSignIn::Token => {
-                    env.retain(|(name, _)| name != secret);
-                    let token = home
-                        .account
+                AccountSignIn::Token => Some(Some(
+                    home.account
                         .as_deref()
                         .and_then(|a| secrets::account_token(a, secret))
-                        .ok_or("This project signs in with its account's token, but none is stored. Add it in the project's settings.")?;
-                    env.push((secret.to_owned(), token));
-                }
-            }
+                        .ok_or("This project signs in with its account's token, but none is stored. Add it in the project's settings.")?,
+                )),
+            },
+            // On the Mac a token in the environment would override the Keychain login.
+            None if mac_sign_in => Some(mac_token),
+            None => None,
+        };
+        if let Some(token) = token {
+            env.retain(|(name, _)| name != secret);
+            env.extend(token.map(|token| (secret.to_owned(), token)));
         }
-    }
-    if let (Some(token), Some(secret)) = (mac_token, worki_core::agents::claude_sign_in_secret()) {
-        env.retain(|(name, _)| name != secret);
-        env.push((secret.to_owned(), token));
     }
     let login_dir = home.and_then(|h| h.login_dir);
     let confined = isolation.is_confined();

@@ -241,20 +241,13 @@ impl ProjectService {
     }
 
     /// Whether `project`'s sessions with `isolation` run on this Mac as you.
-    pub(super) fn on_mac(project: &Project, isolation: &Isolation) -> bool {
+    pub fn on_mac(project: &Project, isolation: &Isolation) -> bool {
         *isolation == Isolation::None && project.remote.is_none()
     }
 
-    /// The token `project`'s Claude sessions on the Mac sign in with, when they use their
-    /// account's; fails when that account has none stored.
-    pub fn mac_claude_token(
-        &self,
-        project: &Project,
-        isolation: &Isolation,
-    ) -> Result<Option<String>> {
-        if *isolation != Isolation::None || project.remote.is_some() {
-            return Ok(None);
-        }
+    /// The token `project`'s Claude sessions on the Mac ([`Self::on_mac`]) sign in with, when
+    /// they use their account's; fails when that account has none stored.
+    pub fn mac_claude_token(&self, project: &Project) -> Result<Option<String>> {
         let settings = self.agent_settings()?;
         let (AccountSignIn::Token, Some(account), Some(secret)) = (
             settings.mac_sign_in_of(&project.id),
