@@ -1,13 +1,13 @@
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { BellRing, Check, ChevronRight, MessageSquare, Square, X } from "lucide-react";
-import { type ReactNode, useState } from "react";
+import { Check, ChevronRight, MessageSquare, Square, X } from "lucide-react";
+import { useState } from "react";
 
 import { api, errorMessage, type StepRun, stepNumber, stepOf, type WorkflowRun } from "../lib/api";
 import { jobProjectName, useOpenChat, whenLabel } from "../lib/jobs";
 import { keys, useAgentNameOf, useExperts, useProjects, useWorkflowRuns } from "../lib/queries";
 import { toast } from "../lib/toast";
-import { StatusPill } from "./jobParts";
+import { NeedsYouBox, NeedsYouRow, StatusPill } from "./jobParts";
 import { stepTitle } from "./WorkflowGraph";
 import { Button, IconButton } from "./ui";
 
@@ -25,29 +25,28 @@ function useOpenStep() {
 export function WorkflowRuns() {
   const { data: runs = [] } = useWorkflowRuns();
   const needsYou = runs.filter(runNeedsYou);
-  const recent = runs.filter((r) => !runNeedsYou(r));
   return (
     <>
       {needsYou.length > 0 && (
-        <RunGroup title="Needs you" className="bg-warn/8 text-warn" icon={<BellRing size={11} />} runs={needsYou} />
+        <NeedsYouBox>
+          {needsYou.map((run) => (
+            <NeedsYouRow key={run.id} name={run.plan.name} run={run}>
+              <RunActions run={run} />
+            </NeedsYouRow>
+          ))}
+        </NeedsYouBox>
       )}
-      {recent.length > 0 && <RunGroup title="Recent runs" className="text-muted" runs={recent} />}
+      {runs.length > 0 && (
+        <section className="flex flex-col gap-2">
+          <h2 className="text-[12px] font-semibold text-muted">Runs</h2>
+          <div className="flex flex-col divide-y divide-line rounded-lg border border-line">
+            {runs.map((run) => (
+              <RunRow key={run.id} run={run} />
+            ))}
+          </div>
+        </section>
+      )}
     </>
-  );
-}
-
-function RunGroup({ title, icon, className, runs }: { title: string; icon?: ReactNode; className: string; runs: WorkflowRun[] }) {
-  return (
-    <section className="flex flex-col gap-2">
-      <h2 className={clsx("flex items-center gap-1.5 self-start rounded px-1 text-[11px] font-semibold tracking-wide uppercase", className)}>
-        {icon} {title}
-      </h2>
-      <div className="flex flex-col divide-y divide-line rounded-lg border border-line">
-        {runs.map((run) => (
-          <RunRow key={run.id} run={run} />
-        ))}
-      </div>
-    </section>
   );
 }
 
@@ -82,22 +81,9 @@ function RunRow({ run }: { run: WorkflowRun }) {
 
 /** A workflow run's steps, with its chats and the OK, stop and dismiss actions. */
 export function RunSteps({ run, className }: { run: WorkflowRun; className?: string }) {
-  const qc = useQueryClient();
   const { data: experts = [] } = useExperts();
   const agentName = useAgentNameOf();
   const openStep = useOpenStep();
-  const current = run.steps.at(-1);
-  const waitsForOk = run.status === "waiting" && current && stepOf(run.plan.steps, current)?.kind === "waitForMe";
-  const act = async (action: () => Promise<unknown>) => {
-    try {
-      await action();
-      await qc.invalidateQueries({ queryKey: keys.workflowRuns });
-      await qc.invalidateQueries({ queryKey: keys.jobs });
-    } catch (e) {
-      toast(errorMessage(e), "error");
-    }
-  };
-
   return (
     <div className={clsx("flex flex-col gap-1", className)}>
       {run.steps.map((s, i) => {
@@ -123,22 +109,43 @@ export function RunSteps({ run, className }: { run: WorkflowRun; className?: str
         );
       })}
       <div className="mt-1 flex gap-2">
-        {waitsForOk && (
-          <Button small variant="primary" onClick={() => act(() => api.approveWorkflowRun(run.id))}>
-            <Check size={12} /> OK, continue
-          </Button>
-        )}
-        {(run.status === "running" || run.status === "waiting") && (
-          <Button small onClick={() => act(() => api.stopWorkflowRun(run.id))}>
-            <Square size={11} /> Stop
-          </Button>
-        )}
-        {run.status === "failed" && !run.seen && (
-          <Button small variant="ghost" onClick={() => act(() => api.dismissWorkflowRun(run.id))}>
-            <X size={12} /> Dismiss
-          </Button>
-        )}
+        <RunActions run={run} />
       </div>
     </div>
+  );
+}
+
+/** OK, stop and dismiss, for the run's state. */
+function RunActions({ run }: { run: WorkflowRun }) {
+  const qc = useQueryClient();
+  const current = run.steps.at(-1);
+  const waitsForOk = run.status === "waiting" && current && stepOf(run.plan.steps, current)?.kind === "waitForMe";
+  const act = async (action: () => Promise<unknown>) => {
+    try {
+      await action();
+      await qc.invalidateQueries({ queryKey: keys.workflowRuns });
+      await qc.invalidateQueries({ queryKey: keys.jobs });
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  };
+  return (
+    <>
+      {waitsForOk && (
+        <Button small variant="primary" onClick={() => act(() => api.approveWorkflowRun(run.id))}>
+          <Check size={12} /> OK, continue
+        </Button>
+      )}
+      {(run.status === "running" || run.status === "waiting") && (
+        <Button small onClick={() => act(() => api.stopWorkflowRun(run.id))}>
+          <Square size={11} /> Stop
+        </Button>
+      )}
+      {run.status === "failed" && !run.seen && (
+        <Button small variant="ghost" onClick={() => act(() => api.dismissWorkflowRun(run.id))}>
+          <X size={12} /> Dismiss
+        </Button>
+      )}
+    </>
   );
 }

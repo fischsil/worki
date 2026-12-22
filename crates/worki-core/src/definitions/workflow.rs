@@ -373,6 +373,19 @@ steps:
     }
 
     #[test]
+    fn a_prompt_step_keeps_continue_from_the_ui_to_the_file() {
+        let spec: WorkflowSpec = serde_json::from_value(serde_json::json!({
+            "name": "n",
+            "steps": [{"kind": "prompt", "prompt": "p", "agent": "claude", "model": "m", "effort": "low",
+                       "onFailure": {"kind": "continue"}}],
+        }))
+        .unwrap();
+        let text = render(&spec).unwrap();
+        assert!(text.contains("on_failure: continue"), "{text}");
+        assert_eq!(parse(&text).unwrap(), spec);
+    }
+
+    #[test]
     fn steps_run_in_parallel() {
         let text = "\
 version: 1

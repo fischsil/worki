@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { BellRing, Clock, MoreHorizontal, Pause, Pencil, Play, Search, Trash2 } from "lucide-react";
+import { Clock, MoreHorizontal, Pause, Pencil, Play, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { type JobOverview, type JobRun, runNeedsUser } from "../lib/api";
@@ -7,7 +7,7 @@ import { byNextRun, groupJobs, type JobGroup, jobProjectName, placeLabel, runsNe
 import { useJobs, useJobTarget, useProjects } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { plural } from "../lib/text";
-import { JobSwitch, lastRunOf, RunDuration, StatusPill, useJobActions } from "./jobParts";
+import { JobSwitch, lastRunOf, NeedsYouBox, NeedsYouRow, RunDuration, StatusPill, useJobActions } from "./jobParts";
 import { JobPanel } from "./JobPanel";
 import { ResizablePane } from "./ResizeHandle";
 import { Menu } from "./Menu";
@@ -183,26 +183,17 @@ function JobRow({
 function NeedsYou({ items }: { items: { job: JobOverview; run: JobRun }[] }) {
   const openRun = useOpenRun();
   return (
-    <div className="rounded-lg bg-warn/8 p-2">
-      <div className="flex items-center gap-1.5 px-1 pb-1 text-[11px] font-semibold tracking-wide text-warn uppercase">
-        <BellRing size={11} /> Needs you
-      </div>
+    <NeedsYouBox>
       {items.map(({ job, run }) => (
-        <div key={run.id} className="flex items-center gap-3 rounded-md px-1 py-1 text-xs hover:bg-hover">
-          <span className="w-40 truncate font-medium">{job.name}</span>
-          <StatusPill run={run} />
-          <span className="min-w-0 flex-1 truncate text-muted">
-            {whenLabel(run.startedAt)}
-            {run.message ? ` · ${run.message}` : ""}
-          </span>
+        <NeedsYouRow key={run.id} name={job.name} run={run}>
           {run.worktreePath && (
             <Button small onClick={() => openRun(job, run)}>
               Open
             </Button>
           )}
-        </div>
+        </NeedsYouRow>
       ))}
-    </div>
+    </NeedsYouBox>
   );
 }
 
