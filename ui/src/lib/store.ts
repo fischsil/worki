@@ -14,6 +14,7 @@ export type DialogState =
   | { kind: "newProject" }
   | { kind: "job"; jobId: string | null; projectId: string | null }
   | { kind: "settings"; tab: SettingsTab }
+  | { kind: "update" }
   | null;
 
 export type SettingsTab = "general" | "appearance" | "openIn" | "agents" | "isolation" | "snapshots" | "sshHosts" | "variables";
@@ -89,6 +90,8 @@ interface UiState {
   agentView: SessionKind;
   /** Look for new worki releases on start and every few hours. */
   autoUpdate: boolean;
+  /** The release the user chose to skip: automatic checks don't offer it again. */
+  skippedUpdate: string | null;
   /** Groups each project's worktrees by open pull request: the user's and the ones they review. */
   showPullRequests: boolean;
   /** Reviewing lists only pull requests whose review is requested from the user themself. */
@@ -185,6 +188,7 @@ export const useUi = create<UiState>()(
       reopenSessions: true,
       agentView: "terminal",
       autoUpdate: true,
+      skippedUpdate: null,
       showPullRequests: false,
       onlyRequestedReviews: false,
       accountFilter: null,
@@ -285,6 +289,7 @@ export const useUi = create<UiState>()(
         reopenSessions,
         agentView,
         autoUpdate,
+        skippedUpdate,
         showPullRequests,
         onlyRequestedReviews,
         accountFilter,
@@ -319,6 +324,7 @@ export const useUi = create<UiState>()(
         reopenSessions,
         agentView,
         autoUpdate,
+        skippedUpdate,
         showPullRequests,
         onlyRequestedReviews,
         accountFilter,

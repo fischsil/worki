@@ -30,7 +30,7 @@ import { ErrorText, Hint, IconButton } from "./ui";
 import { Menu } from "./Menu";
 import { kbd, platform } from "../lib/platform";
 import { FolderActivity, JobsEntry, JobsSection } from "./SidebarJobs";
-import { KeepAwakeButton, UpdateButton } from "./StatusButtons";
+import { KeepAwakeButton } from "./StatusButtons";
 import { NeedsYou, projectActions, PullRequestSections, useShownPullRequests, WorktreeRow } from "./SidebarRows";
 import { AccountFilterMenu, AddProjectMenu, ProjectCard, useAccountFilter, useProjectAccounts, useProjectReorder } from "./sidebarProjects";
 
@@ -129,17 +129,7 @@ export function StatusBar({ fullWidth = false }: { fullWidth?: boolean }) {
         Settings
       </button>
       <KeepAwakeButton />
-      {fullWidth ? (
-        <div className="ml-auto flex min-w-0 items-center gap-1">
-          <UpdateButton />
-          <ActivityButton fromRight />
-        </div>
-      ) : (
-        <>
-          <ActivityButton />
-          <UpdateButton />
-        </>
-      )}
+      <ActivityButton fromRight={fullWidth} />
     </div>
   );
 }

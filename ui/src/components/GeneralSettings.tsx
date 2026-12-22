@@ -13,6 +13,7 @@ import { platform } from "../lib/platform";
 import { offers } from "../lib/transport";
 import { BrowserAccess } from "./BrowserAccess";
 import { InstallButton, installHelp } from "./InstallApp";
+import { InstallUpdateButton } from "./UpdateDialog";
 
 export function GeneralSettings() {
   const autoUpdate = useUi((s) => s.autoUpdate);
@@ -52,7 +53,7 @@ export function GeneralSettings() {
           <Checkbox
             checked={autoUpdate}
             onChange={setAutoUpdate}
-            hint="Looks for a new worki release on GitHub when worki starts and every few hours. A new release shows an Update button at the bottom of the sidebar."
+            hint="Looks for a new worki release on GitHub when worki starts and every few hours. A new release opens a dialog to update now or skip that version."
           >
             <span className="text-[13px]">Check for updates automatically</span>
           </Checkbox>
@@ -61,11 +62,12 @@ export function GeneralSettings() {
               {updates.status === "checking" ? <LoaderCircle size={12} className="animate-spin" /> : <RefreshCw size={12} />}
               Check now
             </Button>
+            {!narrow && <InstallUpdateButton />}
             <span className="text-[13px] text-faint">
               {updates.error
-                ? <span className="text-removed">Couldn't check: {updates.error}</span>
+                ? <span className="text-removed">{updates.available ? "The update failed" : "Couldn't check"}: {updates.error}</span>
                 : updates.available
-                  ? `worki ${updates.available.version} is available. ${narrow ? `Update it on the ${platform.host}` : "Use Update at the bottom of the sidebar"}.`
+                  ? `worki ${updates.available.version} is available.${narrow ? ` Update it on the ${platform.host}.` : ""}`
                   : updates.checkedAt
                     ? "worki is up to date."
                     : null}

@@ -30,6 +30,7 @@ import { useOpenFromNotification, useSyncPush } from "./lib/push";
 import { useUi } from "./lib/store";
 import { useApplyTheme } from "./lib/theme";
 import { useAutoUpdates } from "./lib/updates";
+import { UpdateDialog } from "./components/UpdateDialog";
 import { useTauriEvent } from "./lib/events";
 import { useFollowSignIns } from "./lib/signIns";
 import { toast } from "./lib/toast";
@@ -184,6 +185,7 @@ export function App() {
         <JobDialog jobId={dialog.jobId} projectId={dialog.projectId} onClose={closeDialog} />
       )}
       {palette && <CommandPalette onClose={() => setPalette(false)} />}
+      {dialog?.kind === "update" && <UpdateDialog onClose={closeDialog} />}
       <Toaster />
       <Tooltips />
       {dialog?.kind === "saveEnvironment" && dialogProject && (

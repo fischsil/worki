@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { create } from "zustand";
 
 import { api, errorMessage } from "./api";
+import { isNarrow } from "./narrow";
 import { useUi } from "./store";
 import { offers } from "./transport";
 
@@ -30,17 +31,19 @@ export const useUpdates = create<UpdateState>()(() => ({
   checkedAt: null,
 }));
 
-/** Looks for a newer release. Returns whether one was found. */
-export async function checkForUpdates(): Promise<boolean> {
-  if (useUpdates.getState().status !== "idle") return !!useUpdates.getState().available;
+/** Looks for a newer release. An automatic check offers it in the update dialog, unless the user
+ * skipped that release or another dialog is open. */
+export async function checkForUpdates({ automatic = false } = {}) {
+  if (useUpdates.getState().status !== "idle") return;
   useUpdates.setState({ status: "checking", error: null });
   try {
     const update = await api.checkUpdate();
     useUpdates.setState({ available: update, status: "idle", checkedAt: Date.now() });
-    return !!update;
+    const ui = useUi.getState();
+    if (automatic && update && update.version !== ui.skippedUpdate && !ui.dialog && !isNarrow())
+      ui.openDialog({ kind: "update" });
   } catch (e) {
     useUpdates.setState({ status: "idle", error: errorMessage(e), checkedAt: Date.now() });
-    return false;
   }
 }
 
@@ -62,8 +65,9 @@ export function useAutoUpdates() {
   const enabled = useUi((s) => s.autoUpdate);
   useEffect(() => {
     if (!enabled || !offers("check_update")) return;
-    const first = setTimeout(checkForUpdates, FIRST_CHECK);
-    const every = setInterval(checkForUpdates, CHECK_EVERY);
+    const check = () => checkForUpdates({ automatic: true });
+    const first = setTimeout(check, FIRST_CHECK);
+    const every = setInterval(check, CHECK_EVERY);
     return () => {
       clearTimeout(first);
       clearInterval(every);
