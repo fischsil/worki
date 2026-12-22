@@ -9,7 +9,7 @@ import { keys, useAgentNameOf, useExperts, useProjects, useWorkflowRuns } from "
 import { toast } from "../lib/toast";
 import { StatusPill } from "./jobParts";
 import { stepTitle } from "./WorkflowGraph";
-import { Button } from "./ui";
+import { Button, IconButton } from "./ui";
 
 export const runNeedsYou = (r: WorkflowRun) => r.status === "waiting" || (r.status === "failed" && !r.seen);
 
@@ -42,23 +42,27 @@ function RunRow({ run }: { run: WorkflowRun }) {
   const [toggled, setOpen] = useState<boolean | null>(null);
   const open = toggled ?? runNeedsYou(run);
   const { data: projects = [] } = useProjects();
-  const project = projects.find((p) => p.id === run.projectId);
+  const projectName = jobProjectName(projects.find((p) => p.id === run.projectId));
+  const worktree = run.worktreePath.split("/").pop();
+  const where = worktree && worktree !== projectName ? `${projectName} · ${worktree}` : projectName;
 
   return (
     <div className="flex flex-col">
-      <button className="grid grid-cols-[14px_104px_minmax(0,1fr)_minmax(0,1fr)_110px] items-center gap-3 px-3 py-2 text-left hover:bg-hover" onClick={() => setOpen(!open)}>
-        <ChevronRight size={13} className={clsx("text-faint transition-transform", open && "rotate-90")} />
-        <StatusPill run={run} />
-        <span className="min-w-0">
-          <span className="block truncate font-semibold">{run.plan.name}</span>
-          <span className="block truncate text-[11px] text-muted">{run.message ?? ""}</span>
+      <button className="flex items-start gap-2.5 px-3 py-2.5 text-left hover:bg-hover" onClick={() => setOpen(!open)}>
+        <ChevronRight size={13} className={clsx("mt-1 shrink-0 text-faint transition-transform", open && "rotate-90")} />
+        <span className="flex min-w-0 flex-1 flex-col gap-0.5">
+          <span className="flex min-w-0 items-center gap-2">
+            <span className="truncate font-semibold">{run.plan.name}</span>
+            <StatusPill run={run} />
+          </span>
+          {run.message && <span className="truncate text-[12px] text-muted">{run.message}</span>}
         </span>
-        <span className="min-w-0 truncate text-[12px] text-muted">
-          {jobProjectName(project)} · {run.worktreePath.split("/").pop()}
+        <span className="flex max-w-[40%] shrink-0 flex-col items-end gap-0.5 text-[11px] text-muted">
+          <span>{whenLabel(run.startedAt)}</span>
+          <span className="max-w-full truncate">{where}</span>
         </span>
-        <span className="text-[12px] text-muted">{whenLabel(run.startedAt)}</span>
       </button>
-      {open && <RunSteps run={run} className="bg-panel/40 px-3 pt-1 pb-3 pl-10" />}
+      {open && <RunSteps run={run} className="px-3 pb-3 pl-[34px]" />}
     </div>
   );
 }
@@ -86,21 +90,21 @@ export function RunSteps({ run, className }: { run: WorkflowRun; className?: str
       {run.steps.map((s, i) => {
         const plan = stepOf(run.plan.steps, s);
         return (
-          <div key={i} className="grid grid-cols-[104px_minmax(0,1fr)_auto] items-center gap-3 text-[12px]">
-            <StatusPill run={s} />
-            <span className="min-w-0 truncate">
+          <div key={i} className="flex min-h-7 items-center gap-2 text-[12px]">
+            <span className="min-w-0 flex-1 truncate">
               <span className="font-medium">
                 {stepNumber(s.step, run.plan.steps[s.step]?.kind === "parallel" ? s.branch : null)}. {plan ? stepTitle(plan, experts, agentName) : "Removed step"}
               </span>
               {s.attempt > 1 && <span className="text-faint"> · try {s.attempt}</span>}
               {s.message && <span className="text-muted"> · {s.message}</span>}
             </span>
+            <StatusPill run={s} />
             {s.sessionId ? (
-              <Button small variant="ghost" onClick={() => openStep(run, s)}>
-                <MessageSquare size={12} /> Open chat
-              </Button>
+              <IconButton label="Open the step's chat" onClick={() => openStep(run, s)}>
+                <MessageSquare size={13} />
+              </IconButton>
             ) : (
-              <span />
+              <span className="w-5 shrink-0" />
             )}
           </div>
         );
