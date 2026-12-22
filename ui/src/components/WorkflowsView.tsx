@@ -25,9 +25,10 @@ export function WorkflowsView() {
 
 function RunsPage({ list }: { list: ReactNode }) {
   const { data: runs = [] } = useWorkflowRuns();
+  const { data: workflows = [] } = useWorkflows();
   return (
     <div className="main-view flex h-full flex-col">
-      <ViewHeader icon={<WorkflowIcon size={15} className="text-muted" />} title="Workflow runs" count={plural(runs.length, "run")} />
+      <ViewHeader icon={<WorkflowIcon size={15} className="text-muted" />} title="Workflows" count={`${plural(workflows.length, "workflow")} · ${plural(runs.length, "run")}`} />
       <div className="main-view-panes flex min-h-0 flex-1 text-[13px]">
         {list}
         <div className="pane flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">

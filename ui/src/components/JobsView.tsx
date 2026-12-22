@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { BellRing, Clock, MoreHorizontal, Pause, Pencil, Play, Plus, Search, Trash2 } from "lucide-react";
+import { BellRing, Clock, MoreHorizontal, Pause, Pencil, Play, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { type JobOverview, type JobRun, runNeedsUser } from "../lib/api";
@@ -12,7 +12,7 @@ import { JobPanel } from "./JobPanel";
 import { ResizablePane } from "./ResizeHandle";
 import { Menu } from "./Menu";
 import { Button, IconButton, Input, Select } from "./ui";
-import { ViewHeader } from "./ViewHeader";
+import { ListBar, ViewHeader } from "./ViewHeader";
 
 type StatusFilter = "all" | "needsYou" | "active" | "paused";
 
@@ -44,19 +44,18 @@ export function JobsView() {
 
   return (
     <div className="main-view flex h-full flex-col">
-      <ViewHeader icon={<Clock size={15} className="text-muted" />} title="Jobs" count={<>{plural(jobs.length, "job")} · {plural(projectCount, "project")}</>}>
-        <Button className="ml-auto" onClick={() => openDialog({ kind: "job", jobId: null, projectId: project || null })}>
-          <Plus size={13} /> New job
-        </Button>
-      </ViewHeader>
+      <ViewHeader icon={<Clock size={15} className="text-muted" />} title="Jobs" count={<>{plural(jobs.length, "job")} · {plural(projectCount, "project")}</>} />
       <div className="main-view-panes flex min-h-0 flex-1">
-        <div className="pane flex min-h-0 min-w-[320px] flex-1 flex-col gap-3 overflow-y-auto px-5 py-4 text-[13px]">
+        <ResizablePane panel="jobList" edge="right" className="flex-col text-[13px]">
+          <ListBar noun="job" onNew={() => openDialog({ kind: "job", jobId: null, projectId: project || null })}>
+            <div className="relative ml-1 min-w-0 flex-1">
+              <Search size={13} className="absolute top-2 left-2 text-faint" />
+              <Input className="h-7 pl-7" placeholder="Search jobs" value={query} onChange={(e) => setQuery(e.target.value)} />
+            </div>
+          </ListBar>
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
           {needsYou.length > 0 && <NeedsYou items={needsYou} />}
           <div className="flex flex-wrap items-center gap-2">
-            <div className="relative w-56">
-              <Search size={13} className="absolute top-2 left-2 text-faint" />
-              <Input className="pl-7" placeholder="Search jobs" value={query} onChange={(e) => setQuery(e.target.value)} />
-            </div>
             <Select className="h-8 text-[13px]" value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project">
               <option value="">All projects</option>
               {projects.map((p) => (
@@ -105,13 +104,14 @@ export function JobsView() {
             </div>
           )}
           <p className="mt-auto pt-2 text-[11px] text-faint">Jobs run only while worki is open.</p>
-        </div>
+          </div>
+        </ResizablePane>
         {selected ? (
           <JobPanel key={selected.groupId} group={selected} onClose={() => setOpen(null)} />
         ) : (
-          <ResizablePane panel="jobPanel" className="items-center justify-center p-6 text-center text-[13px] text-muted">
+          <div className="pane flex min-w-0 flex-1 items-center justify-center p-6 text-center text-[13px] text-muted">
             Select a job to see its runs.
-          </ResizablePane>
+          </div>
         )}
       </div>
     </div>
@@ -139,7 +139,7 @@ function JobRow({
   const { toggle, run, remove } = useJobActions(job);
 
   return (
-    <div className={clsx("group/job last:rounded-b-lg", open && "bg-accent/10")}>
+    <div className={clsx("group/job last:rounded-b-lg", open && "bg-selected")}>
       <div role="row" className={clsx(ROW, "cursor-pointer hover:bg-hover group-last/job:rounded-b-lg")} onClick={onToggle}>
         <span className="flex min-w-0 flex-col">
           <span className={clsx("truncate", job.enabled ? "font-medium" : "text-muted")}>{job.name}</span>
@@ -155,7 +155,7 @@ function JobRow({
         <span onClick={(e) => e.stopPropagation()}>
           <Menu
             trigger={(t) => (
-              <IconButton label="Job actions" onClick={t}>
+              <IconButton label="Job actions" onClick={t} className="opacity-0 group-hover/job:opacity-100 focus-visible:opacity-100">
                 <MoreHorizontal size={14} />
               </IconButton>
             )}

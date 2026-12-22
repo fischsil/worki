@@ -17,7 +17,30 @@ export function ViewHeader({ icon, title, count, className, children }: { icon?:
   );
 }
 
-/** The list box of the Workflows and Experts screens, with the same actions on top. */
+/** The actions on top of the list box of the Jobs, Workflows and Experts screens. */
+export function ListBar({
+  noun,
+  onNew,
+  write,
+  children,
+}: {
+  noun: string;
+  onNew: () => void;
+  write?: { placeholder: string; onWrite: (request: string) => Promise<void> };
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex shrink-0 items-center gap-1 border-b border-line px-2 py-1.5">
+      {write && <ChangeWithPrompt label="Create with agent" placeholder={write.placeholder} onChange={write.onWrite} />}
+      <IconButton label={`New ${noun}`} onClick={onNew}>
+        <Plus size={14} />
+      </IconButton>
+      {children}
+    </div>
+  );
+}
+
+/** The list box of the Workflows and Experts screens. */
 export function LibraryList({
   noun,
   writePlaceholder,
@@ -33,12 +56,7 @@ export function LibraryList({
 }) {
   return (
     <ResizablePane panel="libraryList" edge="right" className="flex-col">
-      <div className="flex items-center gap-1 border-b border-line px-2 py-1.5">
-        <ChangeWithPrompt label="Create with agent" placeholder={writePlaceholder} onChange={onWrite} />
-        <IconButton label={`New ${noun}`} onClick={onNew}>
-          <Plus size={14} />
-        </IconButton>
-      </div>
+      <ListBar noun={noun} onNew={onNew} write={{ placeholder: writePlaceholder, onWrite }} />
       <div role="list" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1.5 text-[13px]">
         {children}
       </div>

@@ -46,7 +46,7 @@ export type Theme = "system" | "light" | "dark";
 
 export const FONT_SIZES = [11, 12, 13, 14, 15, 16, 18];
 
-export type Panel = "sidebar" | "diff" | "changes" | "terminal" | "workflowYaml" | "stepInspector" | "jobPanel" | "libraryList";
+export type Panel = "sidebar" | "diff" | "changes" | "terminal" | "workflowYaml" | "stepInspector" | "jobList" | "libraryList";
 
 export const PANEL_LIMITS: Record<Panel, { min: number; max: number; initial: number }> = {
   sidebar: { min: 180, max: 480, initial: 256 },
@@ -55,7 +55,7 @@ export const PANEL_LIMITS: Record<Panel, { min: number; max: number; initial: nu
   terminal: { min: 80, max: 1000, initial: 240 },
   workflowYaml: { min: 240, max: 1200, initial: 420 },
   stepInspector: { min: 240, max: 640, initial: 320 },
-  jobPanel: { min: 280, max: 900, initial: 380 },
+  jobList: { min: 320, max: 900, initial: 460 },
   libraryList: { min: 200, max: 520, initial: 288 },
 };
 

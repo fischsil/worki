@@ -7,7 +7,6 @@ import { type JobGroup, jobProjectName, placeLabel, scheduleLabel, useDismissRun
 import { useJobTarget, useJobWorkflowRun, useProjects } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { RunDuration, StatusPill, useJobActions, useRuns } from "./jobParts";
-import { ResizablePane } from "./ResizeHandle";
 import { RunSteps } from "./WorkflowRuns";
 import { Button, IconButton, Select } from "./ui";
 
@@ -26,7 +25,7 @@ export function JobPanel({ group, onClose }: { group: JobGroup; onClose: () => v
   const projectName = (job: JobOverview) => jobProjectName(projects.find((p) => p.id === job.projectId));
 
   return (
-    <ResizablePane panel="jobPanel" className="flex-col bg-panel/40 text-[13px]">
+    <div className="pane flex min-w-0 flex-1 flex-col text-[13px]">
       <header className="flex h-11 shrink-0 items-center gap-2 border-b border-line px-3">
         {opened ? (
           <IconButton label="Back to the runs" onClick={() => setOpenRun(null)}>
@@ -101,7 +100,7 @@ export function JobPanel({ group, onClose }: { group: JobGroup; onClose: () => v
           )}
         </div>
       )}
-    </ResizablePane>
+    </div>
   );
 }
 
