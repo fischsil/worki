@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Trash2, UserRound } from "lucide-react";
+import { MoreHorizontal, Trash2, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { api, errorMessage, type Expert, type ExpertSpec } from "../lib/api";
@@ -11,7 +11,8 @@ import { ExpertRunsWith } from "./AgentChips";
 import { ChangeWithPrompt, useDraft } from "./ChangeWithPrompt";
 import { ExpertDialog } from "./ExpertDialog";
 import { LibraryList, ViewHeader } from "./ViewHeader";
-import { Button, Input, Textarea } from "./ui";
+import { Menu } from "./Menu";
+import { Button, IconButton, Input, Textarea } from "./ui";
 
 export function useExpertLine() {
   const agentName = useAgentNameOf();
@@ -42,6 +43,15 @@ export function ExpertsView() {
   const qc = useQueryClient();
   const draft = useDraft();
   const expert = experts.find((e) => e.id === selected) ?? experts[0];
+  const remove = async (id: string) => {
+    try {
+      await api.deleteExpert(id);
+      await qc.invalidateQueries({ queryKey: keys.experts });
+      if (id === selected) setSelected(null);
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  };
 
   return (
     <div className="main-view flex h-full flex-col">
@@ -59,16 +69,25 @@ export function ExpertsView() {
           onNew={() => setCreating(true)}
         >
           {experts.map((e) => (
-            <button
+            <div
               key={e.id}
               role="listitem"
               aria-current={e.id === expert?.id}
-              onClick={() => setSelected(e.id)}
-              className={clsx("flex flex-col rounded-md px-2.5 py-1.5 text-left", e.id === expert?.id ? "bg-selected" : "hover:bg-hover")}
+              className={clsx("group flex items-center gap-2 rounded-md px-2.5 py-1.5", e.id === expert?.id ? "bg-selected" : "hover:bg-hover")}
             >
-              <span className="font-semibold">{e.name}</span>
-              <span className="truncate text-[11px] text-muted">{line(e)}</span>
-            </button>
+              <button onClick={() => setSelected(e.id)} className="flex min-w-0 flex-1 flex-col text-left">
+                <span className="truncate font-semibold">{e.name}</span>
+                <span className="truncate text-[11px] text-muted">{line(e)}</span>
+              </button>
+              <Menu
+                trigger={(t) => (
+                  <IconButton label="Expert actions" onClick={t} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
+                    <MoreHorizontal size={14} />
+                  </IconButton>
+                )}
+                items={[{ label: "Delete", icon: <Trash2 size={13} />, danger: true, onSelect: () => remove(e.id) }]}
+              />
+            </div>
           ))}
           {isFetched && experts.length === 0 && <p className="px-2.5 py-3 text-xs text-muted">No experts yet.</p>}
         </LibraryList>
@@ -78,7 +97,7 @@ export function ExpertsView() {
             call it with <code>/expert</code>.
           </p>
           {expert ? (
-            <ExpertDetail key={expert.id} expert={expert} onDeleted={() => setSelected(null)} />
+            <ExpertDetail key={expert.id} expert={expert} />
           ) : (
             isFetched && <p className="py-10 text-center text-muted">Create an expert, then use it in a workflow.</p>
           )}
@@ -89,8 +108,7 @@ export function ExpertsView() {
   );
 }
 
-function ExpertDetail({ expert, onDeleted }: { expert: Expert; onDeleted: () => void }) {
-  const qc = useQueryClient();
+function ExpertDetail({ expert }: { expert: Expert }) {
   const { id, source: _source, hash: _hash, ...spec } = expert;
   const drafts = useDraft();
   const saveExpert = useSaveExpert();
@@ -103,15 +121,6 @@ function ExpertDetail({ expert, onDeleted }: { expert: Expert; onDeleted: () => 
   const save = (change: Partial<ExpertSpec>) => saveExpert(id, () => api.saveExpert(id, { ...spec, ...change }));
   const saveText = async () => {
     if (draft !== null && (await saveExpert(id, () => api.saveExpertText(id, draft)))) toast(`Saved ${expert.name}`);
-  };
-  const remove = async () => {
-    try {
-      await api.deleteExpert(id);
-      await qc.invalidateQueries({ queryKey: keys.experts });
-      onDeleted();
-    } catch (e) {
-      toast(errorMessage(e), "error");
-    }
   };
 
   return (
@@ -143,9 +152,6 @@ function ExpertDetail({ expert, onDeleted }: { expert: Expert; onDeleted: () => 
             if (await saveExpert(id, () => api.saveExpertText(id, changed))) toast(`Changed ${expert.name}`, "info");
           }}
         />
-        <Button variant="ghost" className="text-removed" onClick={remove}>
-          <Trash2 size={13} /> Delete
-        </Button>
       </div>
       <Textarea
         className="min-h-[320px] font-mono text-[12px]"
