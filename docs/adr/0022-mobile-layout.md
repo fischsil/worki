@@ -91,8 +91,8 @@ A static sketch of the screens was made during the decision; it is not in the re
 - `ui/src/lib/narrow.ts`: `useNarrow()`, a `max-width: 767px` media query. `App` renders
   `MobileShell` instead of the sidebar and main area when it matches.
 - `ui/src/components/MobileShell.tsx`: tabs Inbox, Projects (`MobileProjects`, step 5), Jobs
-  (`MobileJobs`, step 6), Workflows (`MobileWorkflows`: each workflow with Run, and its runs with
-  OK, Stop and Dismiss; workflows and experts are written on a bigger screen), New (`MobileNewDialog`, step 4) and Settings (`MobileSettings`, step 6). The tab bar takes no touch gestures (`touch-action: none`), the page
+  (`MobileJobs`, step 6), Workflows (`MobileWorkflows`: past and current runs with OK, Stop and
+  Dismiss; workflows are written and started on a bigger screen), New (`MobileNewDialog`, step 4) and Settings (`MobileSettings`, step 6). The tab bar takes no touch gestures (`touch-action: none`), the page
   doesn't bounce, and `maximum-scale=1` stops iOS from zooming in on a focused field. Images, diagrams and HTML
   visuals zoom instead in their full view (`ZoomViewer`: pinch, drag, wheel, buttons). Every layer on top (a tab
   other than Inbox, the open worktree, a dialog, a Settings page, a zoom view) pushes a history

@@ -1,8 +1,6 @@
-import { api, isGit, runNeedsYou, type WorkflowRun } from "../lib/api";
+import { api, runNeedsYou, type WorkflowRun } from "../lib/api";
 import { jobProjectName, useDismissWorkflowRun, whenLabel } from "../lib/jobs";
-import { keys, useProjects, useWorkflowRuns, useWorkflows } from "../lib/queries";
-import { useUi } from "../lib/store";
-import { plural } from "../lib/text";
+import { keys, useProjects, useWorkflowRuns } from "../lib/queries";
 import { useAct } from "../lib/useAct";
 import { StatusPill } from "./jobParts";
 import { MobileCard, MobilePage, MobileSection } from "./MobileCards";
@@ -15,37 +13,20 @@ export function useWorkflowRunsNeedingYou() {
   return runs.filter((r) => r.jobRunId === null && runNeedsYou(r));
 }
 
-/** Runs and starts workflows; they are written on a bigger screen. */
+/** Past and current workflow runs; workflows are written and started on a bigger screen. */
 export function MobileWorkflows() {
-  const { data: workflows = [], isFetched } = useWorkflows();
-  const { data: runs = [] } = useWorkflowRuns();
-  const { data: projects = [] } = useProjects();
-  const openDialog = useUi((s) => s.openDialog);
-  const project = projects.find(isGit);
+  const { data: runs = [], isFetched } = useWorkflowRuns();
   return (
     <MobilePage title="Workflows" className="gap-4">
-      <MobileSection title="Workflows">
-        {workflows.map((w) => (
-          <MobileCard key={w.id} onOpen={() => project && openDialog({ kind: "runWorkflow", projectId: project.id, path: "", workflowId: w.id })}>
-            <div className="flex min-w-0 items-center gap-2">
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-[15px] font-semibold">{w.name}</span>
-                <span className="text-[12px] text-muted">{plural(w.steps.length, "step")}</span>
-              </span>
-              {project && <Button variant="primary">Run</Button>}
-            </div>
-          </MobileCard>
-        ))}
-        {isFetched && workflows.length === 0 && (
-          <p className="px-1 py-4 text-[13px] text-faint">No workflows yet. Write one in worki on a computer.</p>
-        )}
-      </MobileSection>
       {runs.length > 0 && (
         <MobileSection title="Runs">
           {runs.map((run) => (
             <WorkflowRunCard key={run.id} run={run} />
           ))}
         </MobileSection>
+      )}
+      {isFetched && runs.length === 0 && (
+        <p className="px-1 py-8 text-center text-[13px] text-faint">No workflow runs yet. Start one in worki on a computer.</p>
       )}
     </MobilePage>
   );

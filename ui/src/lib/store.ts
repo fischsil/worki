@@ -13,8 +13,7 @@ export type DialogState =
   | { kind: "addRemoteProject" }
   | { kind: "newProject" }
   | { kind: "job"; jobId: string | null; projectId: string | null }
-  /** An empty `path` lets the user pick the project, and the run goes in its main checkout. */
-  | { kind: "runWorkflow"; projectId: string; path: string; workflowId?: string }
+  | { kind: "runWorkflow"; projectId: string; path: string }
   | { kind: "settings"; tab: SettingsTab }
   | { kind: "update" }
   | null;
