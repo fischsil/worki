@@ -7,6 +7,7 @@ import { keys, useWorkflows } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { plural } from "../lib/text";
 import { toast } from "../lib/toast";
+import { ChangeWithPrompt, useDraftWorkflow } from "./ChangeWithPrompt";
 import { Menu } from "./Menu";
 import { WorkflowRuns } from "./WorkflowRuns";
 import { Button, IconButton } from "./ui";
@@ -16,6 +17,8 @@ const ROW = "grid grid-cols-[minmax(0,2fr)_80px_minmax(0,1fr)_28px] items-center
 export function WorkflowsView() {
   const { data: workflows = [], isFetched } = useWorkflows();
   const edit = useUi((s) => s.editWorkflow);
+  const qc = useQueryClient();
+  const draftWorkflow = useDraftWorkflow();
 
   return (
     <div className="main-view flex h-full flex-col">
@@ -23,7 +26,17 @@ export function WorkflowsView() {
         <WorkflowIcon size={15} className="text-muted" />
         <h1 className="text-[14px] font-semibold">Workflows</h1>
         <span className="text-xs text-muted">{plural(workflows.length, "workflow")} · for every project</span>
-        <Button variant="primary" className="ml-auto" onClick={() => edit(null)}>
+        <span className="ml-auto" />
+        <ChangeWithPrompt
+          label="Write with a prompt"
+          placeholder="Plan the ticket, implement it, review it and go back to the implementer when the review fails."
+          onChange={async (request, worktreePath) => {
+            const created = await api.saveWorkflow(null, await draftWorkflow(request, null, worktreePath));
+            await qc.invalidateQueries({ queryKey: keys.workflows });
+            edit(created.id);
+          }}
+        />
+        <Button variant="primary" onClick={() => edit(null)}>
           <Plus size={13} /> New workflow
         </Button>
       </header>

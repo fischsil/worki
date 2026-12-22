@@ -1,8 +1,9 @@
 import { Sparkles } from "lucide-react";
 import { useState } from "react";
 
-import { DEFAULT_WRITER_COMMAND, errorMessage, type Writer } from "../lib/api";
-import { useAgentSettings, useProjects } from "../lib/queries";
+import { api, DEFAULT_WRITER_COMMAND, errorMessage, type WorkflowSpec, type Writer } from "../lib/api";
+import { askPrompt } from "../lib/askPrompts";
+import { useAgentSettings, useExperts, useProjects } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { Dialog } from "./Dialog";
 import { Button, ErrorText, Textarea } from "./ui";
@@ -17,6 +18,21 @@ export function useWriter() {
   const writer: Writer = { command: writerCommand.trim() || DEFAULT_WRITER_COMMAND, fork: null };
   const agentList = (agents?.profiles ?? []).map((p) => `- ${p.id}: ${p.name}`).join("\n");
   return { worktreePath: selected ?? projects[0]?.repoPath ?? null, writer, agentList };
+}
+
+/** Has the writer agent write a workflow: a change of `current`, or a new one without it. */
+export function useDraftWorkflow() {
+  const { writer, agentList } = useWriter();
+  const { data: experts = [] } = useExperts();
+  return async (request: string, current: WorkflowSpec | null, worktreePath: string) => {
+    const prompt = askPrompt("workflow", {
+      request,
+      current: current ? await api.workflowYaml(current) : "(empty: write a new workflow)",
+      experts: experts.map((e) => `- ${e.id}: ${e.name} (${e.description})`).join("\n"),
+      agents: agentList,
+    });
+    return api.draftWorkflow(worktreePath, prompt, writer);
+  };
 }
 
 /** The same "Change with a prompt" action for experts and workflows: asks what to change, then

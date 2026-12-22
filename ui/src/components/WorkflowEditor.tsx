@@ -7,8 +7,7 @@ import { api, errorMessage, promptStep, type WorkflowSpec, type WorkflowStep } f
 import { keys, useAgentSettings, useExperts, useWorkflows } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { toast } from "../lib/toast";
-import { askPrompt } from "../lib/askPrompts";
-import { ChangeWithPrompt, useWriter } from "./ChangeWithPrompt";
+import { ChangeWithPrompt, useDraftWorkflow } from "./ChangeWithPrompt";
 import { Segmented } from "./Segmented";
 import { StepInspector } from "./StepInspector";
 import { type NewStep, WorkflowGraph } from "./WorkflowGraph";
@@ -28,7 +27,7 @@ function Editor({ id, start }: { id: string | null; start: WorkflowSpec }) {
   const qc = useQueryClient();
   const openPage = useUi((s) => s.openPage);
   const { data: experts = [] } = useExperts();
-  const { writer, agentList } = useWriter();
+  const draftWorkflow = useDraftWorkflow();
   const { data: agents } = useAgentSettings();
   const [spec, setSpec] = useState<WorkflowSpec>({ name: start.name, steps: start.steps });
   const [selected, setSelected] = useState(-1);
@@ -127,10 +126,7 @@ function Editor({ id, start }: { id: string | null; start: WorkflowSpec }) {
         <ChangeWithPrompt
           placeholder="Add a reviewer after the implementer; on failure go back to it, at most twice."
           onChange={async (request, worktreePath) => {
-            const current = await api.workflowYaml(spec);
-            const expertList = experts.map((e) => `- ${e.id}: ${e.name} (${e.description})`).join("\n");
-            const prompt = askPrompt("workflow", { request, current, experts: expertList, agents: agentList });
-            setSpec(await api.draftWorkflow(worktreePath, prompt, writer));
+            setSpec(await draftWorkflow(request, spec, worktreePath));
             toast("Check the change, then save it", "info");
           }}
         />
