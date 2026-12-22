@@ -10,7 +10,7 @@ import { toast } from "../lib/toast";
 import { ExpertRunsWith } from "./AgentChips";
 import { ChangeWithPrompt, useDraft } from "./ChangeWithPrompt";
 import { ExpertDialog } from "./ExpertDialog";
-import { LibraryView } from "./ViewHeader";
+import { ViewHeader } from "./ViewHeader";
 import { Button, Input, Textarea } from "./ui";
 
 export function useExpertLine() {
@@ -44,52 +44,53 @@ export function ExpertsView() {
   const expert = experts.find((e) => e.id === selected) ?? experts[0];
 
   return (
-    <LibraryView
-      icon={<UserRound size={15} className="text-muted" />}
-      title="Experts"
-      count={`${plural(experts.length, "expert")} · for every project`}
-      intro="An expert is one skill with its own agent, model and permissions. A workflow step runs it in a new session."
-      actions={
-        <>
-          <ChangeWithPrompt
-            label="Write with a prompt"
-            placeholder="An expert that reviews a change for security problems and only reports them."
-            onChange={async (request) => {
-              const text = await draft.expert(request, "");
-              const created = await api.saveExpertText(null, text);
-              await qc.invalidateQueries({ queryKey: keys.experts });
-              setSelected(created.id);
-            }}
-          />
-          <Button variant="primary" onClick={() => setCreating(true)}>
-            <Plus size={13} /> New expert
-          </Button>
-        </>
-      }
-    >
-        {isFetched && experts.length === 0 ? (
-          <p className="py-10 text-center text-muted">No experts yet. Create one, then use it in a workflow.</p>
-        ) : (
-          <div className="grid min-h-0 grid-cols-[minmax(200px,280px)_minmax(0,1fr)] items-start gap-4">
-            <div role="list" className="flex flex-col gap-0.5 rounded-lg border border-line p-1.5">
-              {experts.map((e) => (
-                <button
-                  key={e.id}
-                  role="listitem"
-                  aria-current={e.id === expert?.id}
-                  onClick={() => setSelected(e.id)}
-                  className={clsx("flex flex-col rounded-md px-2.5 py-1.5 text-left", e.id === expert?.id ? "bg-selected" : "hover:bg-hover")}
-                >
-                  <span className="font-semibold">{e.name}</span>
-                  <span className="truncate text-[11px] text-muted">{line(e)}</span>
-                </button>
-              ))}
-            </div>
-            {expert && <ExpertDetail key={expert.id} expert={expert} onDeleted={() => setSelected(null)} />}
-          </div>
-        )}
+    <div className="main-view flex h-full flex-col">
+      <ViewHeader icon={<UserRound size={15} className="text-muted" />} title="Experts" count={`${plural(experts.length, "expert")} · for every project`}>
+        <span className="ml-auto" />
+        <ChangeWithPrompt
+          label="Write with a prompt"
+          placeholder="An expert that reviews a change for security problems and only reports them."
+          onChange={async (request) => {
+            const text = await draft.expert(request, "");
+            const created = await api.saveExpertText(null, text);
+            await qc.invalidateQueries({ queryKey: keys.experts });
+            setSelected(created.id);
+          }}
+        />
+        <Button variant="primary" onClick={() => setCreating(true)}>
+          <Plus size={13} /> New expert
+        </Button>
+      </ViewHeader>
+      <div className="main-view-panes flex min-h-0 flex-1 text-[13px]">
+        <div role="list" className="pane flex w-72 shrink-0 flex-col gap-0.5 overflow-y-auto p-1.5">
+          {experts.map((e) => (
+            <button
+              key={e.id}
+              role="listitem"
+              aria-current={e.id === expert?.id}
+              onClick={() => setSelected(e.id)}
+              className={clsx("flex flex-col rounded-md px-2.5 py-1.5 text-left", e.id === expert?.id ? "bg-selected" : "hover:bg-hover")}
+            >
+              <span className="font-semibold">{e.name}</span>
+              <span className="truncate text-[11px] text-muted">{line(e)}</span>
+            </button>
+          ))}
+          {isFetched && experts.length === 0 && <p className="px-2.5 py-3 text-xs text-muted">No experts yet.</p>}
+        </div>
+        <div className="pane flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
+          <p className="max-w-[720px] text-xs text-muted">
+            An expert is one skill with its own agent, model and permissions. A workflow step runs it in a new session, and any agent can
+            call it with <code>/expert</code>.
+          </p>
+          {expert ? (
+            <ExpertDetail key={expert.id} expert={expert} onDeleted={() => setSelected(null)} />
+          ) : (
+            isFetched && <p className="py-10 text-center text-muted">Create an expert, then use it in a workflow.</p>
+          )}
+        </div>
+      </div>
       {creating && <ExpertDialog onClose={() => setCreating(false)} onCreated={(e) => setSelected(e.id)} />}
-    </LibraryView>
+    </div>
   );
 }
 
@@ -119,7 +120,7 @@ function ExpertDetail({ expert, onDeleted }: { expert: Expert; onDeleted: () => 
   };
 
   return (
-    <section className="flex min-w-0 flex-col gap-3 rounded-lg border border-line p-4">
+    <section className="flex min-w-0 flex-col gap-3">
       <div className="flex flex-wrap items-center gap-3">
         <Input
           className="h-8 max-w-[280px] text-[15px] font-semibold"
