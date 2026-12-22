@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { MoreHorizontal, Trash2, UserRound } from "lucide-react";
+import { Copy, MoreHorizontal, Trash2, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { api, errorMessage, type Expert, type ExpertSpec } from "../lib/api";
@@ -43,15 +43,17 @@ export function ExpertsView() {
   const qc = useQueryClient();
   const draft = useDraft();
   const expert = experts.find((e) => e.id === selected) ?? experts[0];
-  const remove = async (id: string) => {
+  const act = async (action: () => Promise<unknown>) => {
     try {
-      await api.deleteExpert(id);
+      await action();
       await qc.invalidateQueries({ queryKey: keys.experts });
-      if (id === selected) setSelected(null);
     } catch (e) {
       toast(errorMessage(e), "error");
     }
   };
+  const duplicate = ({ id: _id, source: _source, hash: _hash, ...spec }: Expert) =>
+    act(async () => setSelected((await api.saveExpert(null, { ...spec, name: `${spec.name} copy` })).id));
+  const remove = (id: string) => act(() => api.deleteExpert(id));
 
   return (
     <div className="main-view flex h-full flex-col">
@@ -85,7 +87,10 @@ export function ExpertsView() {
                     <MoreHorizontal size={14} />
                   </IconButton>
                 )}
-                items={[{ label: "Delete", icon: <Trash2 size={13} />, danger: true, onSelect: () => remove(e.id) }]}
+                items={[
+                  { label: "Duplicate", icon: <Copy size={13} />, onSelect: () => duplicate(e) },
+                  { label: "Delete", icon: <Trash2 size={13} />, danger: true, onSelect: () => remove(e.id) },
+                ]}
               />
             </div>
           ))}
