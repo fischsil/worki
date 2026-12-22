@@ -11,11 +11,11 @@ export function WritingSettings() {
   const customized = useUi((s) => Object.values(s.askPrompts).filter((p) => p != null).length);
 
   return (
-    <SettingsSection title="Commit messages and pull requests">
+    <SettingsSection title="Writing with an agent">
       <div className="flex flex-col gap-4">
         <Field
           label="Command for writing"
-          hint="Writes commit messages and pull request descriptions in the background. For pull request descriptions, {fork} copies the conversation of the worktree's Claude agent when there is one; commit messages are written from the changes alone. {prompt} is the task. For Codex: codex exec {prompt}"
+          hint="Writes commit messages, pull request descriptions, experts and workflows in the background. For pull request descriptions, {fork} copies the conversation of the worktree's Claude agent when there is one; commit messages are written from the changes alone. {prompt} is the task. For Codex: codex exec {prompt}"
         >
           <Input
             value={writerCommand || DEFAULT_WRITER_COMMAND}

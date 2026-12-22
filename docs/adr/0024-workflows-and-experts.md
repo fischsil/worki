@@ -128,13 +128,17 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
 
 ### Creating
 
-- Experts and workflows are written by two internal skills, `worki:create-expert` and
-  `worki:create-workflow`, from a description the user types. They run with the creator agent
-  and model from the global settings (a settings key, like the git prompts). The user can edit
-  the file after.
-- **Change with a prompt** is the same action for both: one dialog asks what should change, and
-  the same skill rewrites the file. An expert's SKILL.md is saved at once; a workflow's change
-  lands in the editor, and the user checks it before saving.
+- Experts and workflows are written the way commit messages and pull request descriptions are:
+  the writing command from the settings, which gets its prompt in `WORKI_PROMPT`, runs once
+  through `write_once`, in the isolation of the open worktree, or of the first project's checkout
+  when none is open. Its prompts, "Experts" and "Workflows", are editable next to the git
+  prompts; they take the user's request, the current file, and the agents (and experts) to pick
+  from. worki checks the answer: a SKILL.md must parse and name a known agent, a workflow must
+  parse. The user can edit the file after.
+- **Change with a prompt** is the same action for both, with the same button: one dialog asks
+  what should change. An expert's SKILL.md is saved at once; a workflow's change lands in the
+  editor, and the user checks it before saving. "Write with a prompt" on the Experts screen makes
+  a new expert the same way; a new workflow uses the editor's button on its empty workflow.
 - The workflow editor shows the steps as a graph and as YAML, side by side or alone; both edit
   the same file.
 

@@ -8,6 +8,8 @@ import { keys, useAgentNameOf, useExperts } from "../lib/queries";
 import { plural } from "../lib/text";
 import { toast } from "../lib/toast";
 import { AgentChips, Pick } from "./AgentChips";
+import { askPrompt } from "../lib/askPrompts";
+import { ChangeWithPrompt, useWriter } from "./ChangeWithPrompt";
 import { ExpertDialog } from "./ExpertDialog";
 import { Button, Input, Textarea } from "./ui";
 
@@ -42,6 +44,8 @@ export function ExpertsView() {
   const [selected, setSelected] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const line = useExpertLine();
+  const qc = useQueryClient();
+  const draft = useDraftExpert();
   const expert = experts.find((e) => e.id === selected) ?? experts[0];
 
   return (
@@ -50,7 +54,18 @@ export function ExpertsView() {
         <UserRound size={15} className="text-muted" />
         <h1 className="text-[14px] font-semibold">Experts</h1>
         <span className="text-xs text-muted">{plural(experts.length, "expert")} · for every project</span>
-        <Button variant="primary" className="ml-auto" onClick={() => setCreating(true)}>
+        <span className="ml-auto" />
+        <ChangeWithPrompt
+          label="Write with a prompt"
+          placeholder="An expert that reviews a change for security problems and only reports them."
+          onChange={async (request, worktreePath) => {
+            const text = await draft(request, "", worktreePath);
+            const created = await api.saveExpertText(null, text);
+            await qc.invalidateQueries({ queryKey: keys.experts });
+            setSelected(created.id);
+          }}
+        />
+        <Button variant="primary" onClick={() => setCreating(true)}>
           <Plus size={13} /> New expert
         </Button>
       </header>
@@ -85,8 +100,16 @@ export function ExpertsView() {
   );
 }
 
+/** Has the writer agent write an expert's SKILL.md: a new one when `current` is empty. */
+function useDraftExpert() {
+  const { writer, agentList } = useWriter();
+  return (request: string, current: string, worktreePath: string) =>
+    api.draftExpert(worktreePath, askPrompt("expert", { request, current: current || "(empty)", agents: agentList }), writer);
+}
+
 function ExpertDetail({ expert, onDeleted }: { expert: Expert; onDeleted: () => void }) {
   const qc = useQueryClient();
+  const draftExpert = useDraftExpert();
   const saveExpert = useSaveExpert();
   const [name, setName] = useState(expert.name);
   const [description, setDescription] = useState(expert.description);
@@ -146,9 +169,17 @@ function ExpertDetail({ expert, onDeleted }: { expert: Expert; onDeleted: () => 
         </Pick>
         .
       </div>
-      <div className="flex items-center">
+      <div className="flex items-center gap-2">
         <span className="text-[12px] font-medium">SKILL.md</span>
-        <Button variant="ghost" className="ml-auto text-removed" onClick={remove}>
+        <span className="ml-auto" />
+        <ChangeWithPrompt
+          placeholder="Also check that the tests cover the change."
+          onChange={async (request, worktreePath) => {
+            const changed = await draftExpert(request, draft ?? text ?? "", worktreePath);
+            if (await saveExpert(expert.id, () => api.saveExpertText(expert.id, changed))) toast(`Changed ${expert.name}`, "info");
+          }}
+        />
+        <Button variant="ghost" className="text-removed" onClick={remove}>
           <Trash2 size={13} /> Delete
         </Button>
       </div>

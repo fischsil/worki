@@ -101,6 +101,12 @@ let runs: any[] = [
 
 export function handleWorkflows(cmd: string, args: Record<string, any>): unknown {
   switch (cmd) {
+    case "draft_expert":
+      return skill({ name: "Security reviewer", description: "Reviews a change for security problems and reports them.", agent: "claude", model: "opus", effort: "high", permission: "read only", instructions: "Read the diff against the base branch. Report each security problem with its file and line. Change nothing." });
+    case "draft_workflow": {
+      const steps = workflows[0].steps;
+      return { name: workflows[0].name, steps: [...steps.slice(0, 3), { kind: "expert", expert: "test-writer", input: "", onFailure: { kind: "continue" } }, ...steps.slice(3)] };
+    }
     case "list_workflow_runs":
       return runs;
     case "job_workflow_run":

@@ -1,6 +1,6 @@
 import { useUi } from "./store";
 
-export type AskPrompt = "commitMessage" | "resolveConflicts" | "finishConflicts" | "pullRequest";
+export type AskPrompt = "commitMessage" | "resolveConflicts" | "finishConflicts" | "pullRequest" | "expert" | "workflow";
 
 export const ASK_PROMPTS: Record<AskPrompt, { label: string; hint: string; text: string }> = {
   commitMessage: {
@@ -22,6 +22,16 @@ export const ASK_PROMPTS: Record<AskPrompt, { label: string; hint: string; text:
     label: "Pull request title and description",
     hint: "{base} is the base branch, {commits} the branch's commits, {files} the changed files and {diff} the diff. worki adds how to answer at the end.",
     text: "Write a GitHub pull request title and description for the changes this branch makes compared with {base}. Title: imperative mood, under 72 characters. Description: Markdown with a short summary of what changes and why, then a bullet list of the notable changes, and anything reviewers should test.\n\nCommits:\n{commits}\n\nChanged files:\n{files}\n\nDiff:\n{diff}",
+  },
+  expert: {
+    label: "Experts",
+    hint: "{request} is what the user asked for, {current} the expert's SKILL.md (empty for a new one) and {agents} the agents to pick from. worki adds how to answer at the end.",
+    text: "Write an expert for worki: a SKILL.md file that a coding agent follows as one step of a workflow. Change the current file as asked, or write a new one when it is empty.\n\nThe frontmatter has these keys, all required: name, description (one line: what the expert does), agent (an agent id from the list below), model, effort (low, medium or high) and permission (\"edit files\" or \"read only\"; use read only for experts that only review or plan). Below the frontmatter, write the instructions in Markdown: what to do, how to check the work and what the final message must report.\n\nAgents:\n{agents}\n\nThe user asks:\n{request}\n\nCurrent file:\n{current}",
+  },
+  workflow: {
+    label: "Workflows",
+    hint: "{request} is what the user asked for, {current} the workflow's YAML, {experts} the experts and {agents} the agents to pick from. worki adds how to answer at the end.",
+    text: "Write a worki workflow: a YAML file whose steps run one after another in one worktree. Change the current workflow as asked.\n\nKeys: name, and steps, a list. A step is one of:\n- expert: <expert id>, with an optional input: <text>\n- prompt: <text>, with agent: <agent id>, model and effort (low, medium or high)\n- wait_for: me, which waits for the user's OK\nAn expert or prompt step may have on_failure: stop (the default), continue, or {back_to_step: <earlier step number, from 1>, max: <times>}.\n\nExperts:\n{experts}\n\nAgents:\n{agents}\n\nThe user asks:\n{request}\n\nCurrent workflow:\n{current}",
   },
 };
 

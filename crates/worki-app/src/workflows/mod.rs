@@ -4,6 +4,9 @@ use crate::State;
 use worki_core::definitions::{workflow, Expert, ExpertSpec, Workflow, WorkflowSpec};
 use worki_core::workflow_runs::WorkflowRun;
 
+use worki_core::Writer;
+
+use crate::activity::{track, Scope};
 use crate::{err, AppState, CmdResult};
 
 pub(crate) mod run;
@@ -129,4 +132,50 @@ pub fn stop_workflow_run(state: State<'_, AppState>, id: String) -> CmdResult<Wo
 #[worki_macros::command(changes(WorkflowRuns))]
 pub fn dismiss_workflow_run(state: State<'_, AppState>, id: String) -> CmdResult<()> {
     state.projects.dismiss_workflow_run(&id).map_err(err)
+}
+
+#[worki_macros::command]
+pub async fn draft_expert(
+    state: State<'_, AppState>,
+    worktree_path: PathBuf,
+    prompt: String,
+    writer: Writer,
+) -> CmdResult<String> {
+    let scope = Scope::worktree(&worktree_path);
+    track(
+        state.app.clone(),
+        "Write an expert",
+        scope,
+        |_| async move {
+            state
+                .projects
+                .draft_expert(&worktree_path, &prompt, &writer)
+                .await
+                .map_err(err)
+        },
+    )
+    .await
+}
+
+#[worki_macros::command]
+pub async fn draft_workflow(
+    state: State<'_, AppState>,
+    worktree_path: PathBuf,
+    prompt: String,
+    writer: Writer,
+) -> CmdResult<WorkflowSpec> {
+    let scope = Scope::worktree(&worktree_path);
+    track(
+        state.app.clone(),
+        "Write a workflow",
+        scope,
+        |_| async move {
+            state
+                .projects
+                .draft_workflow(&worktree_path, &prompt, &writer)
+                .await
+                .map_err(err)
+        },
+    )
+    .await
 }

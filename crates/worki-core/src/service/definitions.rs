@@ -1,6 +1,22 @@
 use super::ProjectService;
 use crate::definitions::{workflow, Definitions, Expert, ExpertSpec, Workflow, WorkflowSpec};
-use crate::{Error, Result};
+use std::path::Path;
+
+use crate::definitions::expert;
+use crate::{Error, Result, Writer};
+
+const EXPERT_ANSWER: &str = "Answer with only the complete SKILL.md file: its frontmatter between --- lines, then the instructions, and nothing else.";
+const WORKFLOW_ANSWER: &str = "Answer with only the complete workflow YAML file and nothing else.";
+
+/// The answer without a Markdown code fence around it.
+fn unfenced(answer: &str) -> String {
+    let text = answer.trim();
+    let Some(rest) = text.strip_prefix("```") else {
+        return format!("{text}\n");
+    };
+    let body = rest.split_once('\n').map_or("", |(_, body)| body);
+    format!("{}\n", body.trim_end().trim_end_matches("```").trim_end())
+}
 
 impl ProjectService {
     pub fn definitions(&self) -> &Definitions {
@@ -92,5 +108,57 @@ impl ProjectService {
             )));
         }
         self.definitions.delete_workflow(id)
+    }
+
+    /// Has the writer agent write or change an expert's SKILL.md, as git prompts do (ADR 0024).
+    pub async fn draft_expert(
+        &self,
+        worktree: &Path,
+        prompt: &str,
+        writer: &Writer,
+    ) -> Result<String> {
+        let (name, answer) = self
+            .write_once(
+                worktree,
+                writer,
+                crate::prompt::fill(prompt, &[], EXPERT_ANSWER),
+            )
+            .await?;
+        let text = unfenced(&answer);
+        let spec = expert::parse(&text).map_err(|e| {
+            Error::Definition(format!("{name} didn't answer with a valid SKILL.md: {e}"))
+        })?;
+        self.check_agent(&spec.agent)?;
+        Ok(text)
+    }
+
+    /// Has the writer agent write or change a workflow; the editor shows it before it is saved.
+    pub async fn draft_workflow(
+        &self,
+        worktree: &Path,
+        prompt: &str,
+        writer: &Writer,
+    ) -> Result<WorkflowSpec> {
+        let (name, answer) = self
+            .write_once(
+                worktree,
+                writer,
+                crate::prompt::fill(prompt, &[], WORKFLOW_ANSWER),
+            )
+            .await?;
+        workflow::parse(&unfenced(&answer)).map_err(|e| {
+            Error::Definition(format!("{name} didn't answer with a valid workflow: {e}"))
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::unfenced;
+
+    #[test]
+    fn answers_lose_their_code_fence() {
+        assert_eq!(unfenced("```yaml\nname: a\n```\n"), "name: a\n");
+        assert_eq!(unfenced("---\nname: a\n"), "---\nname: a\n");
     }
 }

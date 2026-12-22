@@ -370,6 +370,8 @@ worki_macros::commands![
     workflows::parse_workflow_yaml,
     workflows::list_workflow_runs,
     workflows::job_workflow_run,
+    workflows::draft_expert,
+    workflows::draft_workflow,
     workflows::run_workflow,
     workflows::approve_workflow_run,
     workflows::stop_workflow_run,
