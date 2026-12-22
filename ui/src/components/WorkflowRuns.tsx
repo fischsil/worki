@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { Check, ChevronRight, MessageSquare, Square, X } from "lucide-react";
 import { useState } from "react";
 
-import { api, runNeedsYou, type StepRun, type StepStatus, stepNumber, stepOf, type WorkflowRun } from "../lib/api";
+import { api, runNeedsYou, type RunStatus, type StepRun, stepNumber, stepOf, type WorkflowRun } from "../lib/api";
 import { jobProjectName, useDismissWorkflowRun, useOpenChat, whenLabel } from "../lib/jobs";
 import { useAct } from "../lib/useAct";
 import { keys, useAgentNameOf, useExperts, useProjects, useWorkflowRuns } from "../lib/queries";
@@ -84,14 +84,14 @@ function RunRow({ run }: { run: WorkflowRun }) {
   );
 }
 
-const DOT: Record<StepStatus, string> = {
+const DOT: Record<RunStatus, string> = {
   done: "bg-added",
   running: "bg-warn animate-pulse",
   waiting: "bg-warn",
   failed: "bg-removed",
   skipped: "bg-faint/40",
 };
-const WORST: StepStatus[] = ["failed", "waiting", "running", "done", "skipped"];
+const WORST: RunStatus[] = ["failed", "waiting", "running", "done", "skipped"];
 
 /** One dot per step of the plan, in the colour of its latest try; parallel steps show their worst branch. */
 export function StepDots({ run }: { run: WorkflowRun }) {

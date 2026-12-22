@@ -88,7 +88,14 @@ pub fn parse_workflow_yaml(text: String) -> CmdResult<WorkflowSpec> {
 
 #[worki_macros::command]
 pub fn list_workflow_runs(state: State<'_, AppState>) -> CmdResult<Vec<WorkflowRun>> {
-    state.projects.workflow_runs().map_err(err)
+    let mut runs = state.projects.workflow_runs().map_err(err)?;
+    runs.iter_mut().for_each(without_outputs);
+    Ok(runs)
+}
+
+/// A step's final message is only for the next step; the UI never shows it.
+fn without_outputs(run: &mut WorkflowRun) {
+    run.steps.iter_mut().for_each(|s| s.output = None);
 }
 
 #[worki_macros::command]
@@ -99,6 +106,12 @@ pub fn job_workflow_run(
     state
         .projects
         .workflow_run_of_job_run(&job_run_id)
+        .map(|run| {
+            run.map(|mut run| {
+                without_outputs(&mut run);
+                run
+            })
+        })
         .map_err(err)
 }
 
@@ -115,7 +128,7 @@ pub fn run_workflow(
         state,
         &project_id,
         &worktree_path,
-        &workflow_id,
+        &state.projects.workflow(&workflow_id).map_err(err)?,
         &input,
         None,
     )

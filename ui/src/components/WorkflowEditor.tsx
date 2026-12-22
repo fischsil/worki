@@ -40,6 +40,7 @@ function Editor({ id, start, list }: { id: string | null; start: WorkflowSpec } 
   const typed = useRef(false);
 
   useEffect(() => {
+    if (mode === "visual") return;
     if (typed.current) {
       typed.current = false;
       return;
@@ -49,7 +50,7 @@ function Editor({ id, start, list }: { id: string | null; start: WorkflowSpec } 
     return () => {
       live = false;
     };
-  }, [spec]);
+  }, [spec, mode]);
 
   const typeYaml = (text: string) => {
     setYaml(text);

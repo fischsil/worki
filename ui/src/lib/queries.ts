@@ -1,4 +1,4 @@
-import { type QueryClient, useMutation, useMutationState, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, type UseQueryResult, useMutation, useMutationState, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { open } from "./native";
 import { useCallback, useState } from "react";
 
@@ -10,6 +10,7 @@ import {
   type IsolationSettings,
   isGit,
   type JobOverview,
+  type JobRun,
   type JobSpec,
   liveRuns,
   type LiveChat,
@@ -94,16 +95,19 @@ export function useJobs() {
   return useQuery({ queryKey: keys.jobs, queryFn: api.listJobs, select });
 }
 
-/** Every run of a job that worki keeps, once `enabled`. */
 /** The runs of several jobs, newest first: all that worki keeps once `enabled`, else none. */
 export function useAllRunsOf(jobIds: string[], enabled: boolean) {
   const chats = useLiveChats();
-  return useQueries({
-    queries: jobIds.map((id) => ({ queryKey: keys.jobRuns(id), queryFn: () => api.jobRuns(id), enabled })),
-    combine: (results) =>
+  const combine = useCallback(
+    (results: UseQueryResult<JobRun[]>[]) =>
       results.every((r) => r.data)
         ? liveRuns(results.flatMap((r) => r.data ?? []), chats).sort((a, b) => b.startedAt - a.startedAt)
         : undefined,
+    [chats],
+  );
+  return useQueries({
+    queries: jobIds.map((id) => ({ queryKey: keys.jobRuns(id), queryFn: () => api.jobRuns(id), enabled })),
+    combine,
   });
 }
 
@@ -266,10 +270,10 @@ export function useJobTarget(job: JobSpec) {
   if (!job.workflow) {
     const settings = [job.model ?? "default", job.effort].filter(Boolean).join(" · ");
     const name = agentName(job.profileId);
-    return { label: "Agent", name, detail: settings, line: `${name} · ${settings}`, text: job.prompt };
+    return { label: "Agent", name, line: `${name} · ${settings}`, text: job.prompt };
   }
   const name = workflows?.find((w) => w.id === job.workflow)?.name ?? "Removed workflow";
-  return { label: "Workflow", name, detail: "workflow", line: name, text: `Runs the workflow ${name}.` };
+  return { label: "Workflow", name, line: name, text: `Runs the workflow ${name}.` };
 }
 
 /** Runs a change to the agent settings, showing it busy and its error, then reloads them. */

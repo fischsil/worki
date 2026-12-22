@@ -64,7 +64,7 @@ pub struct WorkflowRun {
 }
 
 /// The step runs of each step started, in order: one for each branch of a parallel step.
-pub fn groups(ran: &[StepRun]) -> impl DoubleEndedIterator<Item = &[StepRun]> {
+fn groups(ran: &[StepRun]) -> impl DoubleEndedIterator<Item = &[StepRun]> {
     ran.chunk_by(|a, b| a.step == b.step && a.attempt == b.attempt)
 }
 

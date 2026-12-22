@@ -8,14 +8,14 @@ import type { Selection } from "./WorkflowGraph";
 import { Button, Field, Input, Select, Textarea } from "./ui";
 
 /** A step that goes back to a step that is no longer earlier stops instead. */
-export function fixLoops(steps: WorkflowStep[]): WorkflowStep[] {
+function fixLoops(steps: WorkflowStep[]): WorkflowStep[] {
   return steps.map((s, i) =>
     s.kind !== "waitForMe" && s.onFailure.kind === "backTo" && s.onFailure.step > i ? { ...s, onFailure: { kind: "stop" } } : s,
   );
 }
 
 /** Removing step `removed` (0-based) moves later loops' targets up by one. */
-export function withoutStep(steps: WorkflowStep[], removed: number): WorkflowStep[] {
+function withoutStep(steps: WorkflowStep[], removed: number): WorkflowStep[] {
   const rest = steps
     .filter((_, i) => i !== removed)
     .map((s): WorkflowStep => {

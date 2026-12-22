@@ -333,8 +333,8 @@ impl ProjectService {
         self.store.last_session_run(job_id)
     }
 
-    /// Creates a job when `id` is `None`, else changes it; either way it is next due from now.
-    /// Saves the job; a new one joins `group`, or is its own group without one.
+    /// Creates a job when `id` is `None`, else changes it; either way it is next due from now. A
+    /// new job joins `group`, or is its own group without one.
     pub fn save_job(
         &self,
         id: Option<&str>,

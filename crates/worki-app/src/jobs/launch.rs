@@ -79,10 +79,12 @@ async fn run_workflow_job(
     job: &Job,
     run_id: &str,
 ) -> Result<(), RunError> {
-    let workflow = job.spec.workflow.as_deref().unwrap_or_default();
+    let id = job.spec.workflow.as_deref().unwrap_or_default();
+    let workflow = state.projects.workflow(id).map_err(err)?;
+    state.projects.check_workflow(&workflow.spec).map_err(err)?;
     let project = state.projects.project(&job.project_id).map_err(err)?;
     let path = workspace(state, job, &project).await?;
-    crate::workflows::run::start(app, state, &project.id, &path, workflow, "", Some(run_id))?;
+    crate::workflows::run::start(app, state, &project.id, &path, &workflow, "", Some(run_id))?;
     Ok(())
 }
 

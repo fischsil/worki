@@ -8,7 +8,7 @@ use worki_core::jobs::RunStatus;
 use worki_core::launch::DELEGATE_MAX_RUN_SECS;
 use worki_pty::mcp::{Cancel, ToolOutcome};
 
-use super::run::{expert_task, start_task};
+use super::run::{expert_task, start_task, task_message};
 use crate::jobs::status;
 use crate::AppState;
 
@@ -47,11 +47,7 @@ pub fn run(
     cancel: &Cancel,
 ) -> Result<ToolOutcome, String> {
     let expert_task = expert_task(state, expert, task)?;
-    let message = format!(
-        "{}\n\n## Your task\n\n{}",
-        expert_task.body.trim(),
-        task.trim()
-    );
+    let message = task_message(&expert_task, "", None);
     let started = crate::runtime::block_on(start_task(
         state,
         project_id,

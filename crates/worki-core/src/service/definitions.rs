@@ -3,7 +3,7 @@ use std::path::Path;
 
 use super::ProjectService;
 use crate::definitions::{
-    workflow, Definitions, Expert, ExpertSpec, Kind, Permission, Step, Workflow, WorkflowSpec,
+    workflow, Expert, ExpertSpec, Kind, Permission, Step, Workflow, WorkflowSpec,
 };
 use crate::prompt::Part;
 use crate::{Error, Result, Writer};
@@ -22,8 +22,8 @@ fn unfenced(answer: &str) -> String {
 }
 
 impl ProjectService {
-    pub fn definitions(&self) -> &Definitions {
-        &self.definitions
+    pub fn expert(&self, id: &str) -> Result<Expert> {
+        self.definitions.get(id)
     }
 
     pub fn experts(&self) -> Vec<Expert> {

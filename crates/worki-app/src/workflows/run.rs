@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Mutex;
 
-use worki_core::definitions::{Permission, Step};
+use worki_core::definitions::{Permission, Step, Workflow};
 use worki_core::jobs::RunStatus;
 use worki_core::launch::ChatAgent;
 use worki_core::workflow_runs::{self, Next, StepRun, WorkflowRun};
@@ -47,14 +47,13 @@ pub fn start(
     state: &AppState,
     project_id: &str,
     worktree: &Path,
-    workflow_id: &str,
+    workflow: &Workflow,
     input: &str,
     job_run_id: Option<&str>,
 ) -> CmdResult<WorkflowRun> {
-    let workflow = state.projects.workflow(workflow_id).map_err(err)?;
     let run = state
         .projects
-        .start_workflow_run(project_id, worktree, &workflow, input, job_run_id)
+        .start_workflow_run(project_id, worktree, workflow, input, job_run_id)
         .map_err(err)?;
     Ok(advance(app, state, run))
 }
@@ -294,7 +293,7 @@ pub(crate) struct Task {
 }
 
 pub(crate) fn expert_task(state: &AppState, id: &str, input: &str) -> Result<Task, String> {
-    let e: worki_core::definitions::Expert = state.projects.definitions().get(id).map_err(err)?;
+    let e = state.projects.expert(id).map_err(err)?;
     Ok(Task {
         profile: e.spec.agent,
         model: e.spec.model,
@@ -334,7 +333,8 @@ async fn start_step(
     step: &StepRun,
 ) -> Result<Started, String> {
     let task = task(state, run.step_of(step))?;
-    let message = prompt(run, &task, run.previous_output().as_deref());
+    let mut message = task_message(&task, &run.plan.input, run.previous_output().as_deref());
+    message.push_str(&format!("\n\n{RESULT_INSTRUCTION}"));
     start_task(state, &run.project_id, &run.worktree_path, &task, &message).await
 }
 
@@ -389,11 +389,11 @@ pub(crate) async fn start_task(
     })
 }
 
-/// The step's first message: the expert's instructions or the prompt, the run's and the step's
-/// input, the previous step's final messages, then the result line every step must end with.
-fn prompt(run: &WorkflowRun, task: &Task, previous: Option<&str>) -> String {
+/// A task's first message: the expert's instructions or the prompt, the run's and the task's
+/// input, and the previous step's final messages.
+pub(crate) fn task_message(task: &Task, run_input: &str, previous: Option<&str>) -> String {
     let mut parts = vec![task.body.trim().to_owned()];
-    let input: Vec<&str> = [run.plan.input.as_str(), task.input.as_str()]
+    let input: Vec<&str> = [run_input, task.input.as_str()]
         .into_iter()
         .map(str::trim)
         .filter(|t| !t.is_empty())
@@ -404,7 +404,6 @@ fn prompt(run: &WorkflowRun, task: &Task, previous: Option<&str>) -> String {
     if let Some(previous) = previous.map(str::trim).filter(|p| !p.is_empty()) {
         parts.push(format!("## The previous step ended with\n\n{previous}"));
     }
-    parts.push(RESULT_INSTRUCTION.into());
     parts.join("\n\n")
 }
 
