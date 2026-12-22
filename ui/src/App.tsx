@@ -190,7 +190,7 @@ export function App() {
         ))}
       {dialog?.kind === "addRemoteProject" && <AddRemoteProjectDialog onClose={closeDialog} />}
       {dialog?.kind === "runWorkflow" && (
-        <RunWorkflowDialog projectId={dialog.projectId} path={dialog.path} onClose={closeDialog} />
+        <RunWorkflowDialog projectId={dialog.projectId} path={dialog.path} workflowId={dialog.workflowId} onClose={closeDialog} />
       )}
       {dialog?.kind === "job" && (
         <JobDialog jobId={dialog.jobId} projectId={dialog.projectId} onClose={closeDialog} />

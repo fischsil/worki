@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { BellRing, CalendarClock, FolderGit2, Inbox as InboxIcon, Plus, Settings } from "lucide-react";
+import { BellRing, CalendarClock, FolderGit2, Inbox as InboxIcon, Plus, Settings, Workflow as WorkflowIcon } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 
 import { isGit, type Project, projectOfWorktree, type SessionInfo } from "../lib/api";
@@ -18,7 +18,7 @@ import { summary } from "./ChatTools";
 import { type Permission } from "./ChatView";
 import { MobileCard, MobilePage, MobileSection } from "./MobileCards";
 import { MobileJobs } from "./MobileJobs";
-import { useWorkflowRunsNeedingYou, WorkflowRunCard } from "./MobileWorkflowRuns";
+import { MobileWorkflows, useWorkflowRunsNeedingYou, WorkflowRunCard } from "./MobileWorkflowRuns";
 import { MobileProjects } from "./MobileProjects";
 import { MobileSettings } from "./MobileSettings";
 import { PullToReload } from "./PullToReload";
@@ -30,6 +30,7 @@ const TABS: Record<MobileTab, ReactNode> = {
   inbox: <Inbox />,
   projects: <MobileProjects />,
   jobs: <MobileJobs />,
+  workflows: <MobileWorkflows />,
   settings: <MobileSettings />,
 };
 
@@ -91,6 +92,12 @@ function TabBar({ tab }: { tab: MobileTab }) {
         on={tab === "jobs"}
         badge={needsUserCount(jobs)}
         onClick={() => setTab("jobs")}
+      />
+      <TabButton
+        icon={<WorkflowIcon size={24} />}
+        label="Workflows"
+        on={tab === "workflows"}
+        onClick={() => setTab("workflows")}
       />
       <TabButton
         icon={<Plus size={24} />}

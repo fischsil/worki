@@ -13,7 +13,8 @@ export type DialogState =
   | { kind: "addRemoteProject" }
   | { kind: "newProject" }
   | { kind: "job"; jobId: string | null; projectId: string | null }
-  | { kind: "runWorkflow"; projectId: string; path: string }
+  /** An empty `path` lets the user pick the project, and the run goes in its main checkout. */
+  | { kind: "runWorkflow"; projectId: string; path: string; workflowId?: string }
   | { kind: "settings"; tab: SettingsTab }
   | { kind: "update" }
   | null;
@@ -38,7 +39,7 @@ export type Page = "workflows" | "experts";
 /** `editingWorkflow` while a new workflow is written; no id is empty. */
 export const NEW_WORKFLOW = "";
 
-export type MobileTab = "inbox" | "projects" | "jobs" | "settings";
+export type MobileTab = "inbox" | "projects" | "jobs" | "workflows" | "settings";
 
 export type MobilePane = "sessions" | "uncommitted" | "branch";
 
