@@ -9,6 +9,7 @@ import { useUi } from "../lib/store";
 import { plural } from "../lib/text";
 import { JobSwitch, lastRunOf, RunDuration, StatusPill, useJobActions } from "./jobParts";
 import { JobPanel } from "./JobPanel";
+import { ResizablePane } from "./ResizeHandle";
 import { Menu } from "./Menu";
 import { Button, IconButton, Input, Select } from "./ui";
 import { ViewHeader } from "./ViewHeader";
@@ -80,16 +81,8 @@ export function JobsView() {
             <Empty onCreate={() => openDialog({ kind: "job", jobId: null, projectId: null })} />
           ) : (
             <div role="table" className="flex flex-col divide-y divide-line rounded-lg border border-line">
-              <div role="row" className={clsx(selected ? NARROW_ROW : ROW, "rounded-t-lg bg-panel/60 text-[11px] font-medium text-faint")}>
+              <div role="row" className={clsx(ROW, "rounded-t-lg bg-panel/60 text-[11px] font-medium text-faint")}>
                 <span>Job</span>
-                {!selected && (
-                  <>
-                    <span>Project</span>
-                    <span>Agent</span>
-                    <span>Schedule</span>
-                    <span>Next run</span>
-                  </>
-                )}
                 <span>Last run</span>
                 <span>On</span>
                 <span />
@@ -105,7 +98,6 @@ export function JobsView() {
                   }
                   place={placeLabel(group, projects.find((p) => p.id === group.projectId))}
                   open={selected?.groupId === group.groupId}
-                  narrow={!!selected}
                   onToggle={() => setOpen(selected?.groupId === group.groupId ? null : group.groupId)}
                 />
               ))}
@@ -114,26 +106,28 @@ export function JobsView() {
           )}
           <p className="mt-auto pt-2 text-[11px] text-faint">Jobs run only while worki is open.</p>
         </div>
-        {selected && <JobPanel key={selected.groupId} group={selected} onClose={() => setOpen(null)} />}
+        {selected ? (
+          <JobPanel key={selected.groupId} group={selected} onClose={() => setOpen(null)} />
+        ) : (
+          <ResizablePane panel="jobPanel" className="items-center justify-center p-6 text-center text-[13px] text-muted">
+            Select a job to see its runs.
+          </ResizablePane>
+        )}
       </div>
     </div>
   );
 }
 
-const NARROW_ROW = "grid grid-cols-[minmax(0,1fr)_96px_40px_28px] items-center gap-3 px-3 py-2";
-const ROW =
-  "grid grid-cols-[minmax(0,1.6fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_96px_40px_28px] items-center gap-3 px-3 py-2";
+const ROW = "grid grid-cols-[minmax(0,1fr)_96px_40px_28px] items-center gap-3 px-3 py-2";
 
 function JobRow({
   job,
   projectName,
   place,
   open,
-  narrow,
   onToggle,
 }: {
   job: JobGroup;
-  narrow: boolean;
   projectName: string;
   place: string;
   open: boolean;
@@ -146,22 +140,13 @@ function JobRow({
 
   return (
     <div className={clsx("group/job last:rounded-b-lg", open && "bg-accent/10")}>
-      <div role="row" className={clsx(narrow ? NARROW_ROW : ROW, "cursor-pointer hover:bg-hover group-last/job:rounded-b-lg")} onClick={onToggle}>
-        <span className={clsx("truncate", job.enabled ? "font-medium" : "text-muted")}>{job.name}</span>
-        {!narrow && (
-          <>
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate">{projectName}</span>
-              <span className="truncate text-[11px] text-muted">{place}</span>
-            </span>
-            <span className="flex min-w-0 flex-col">
-              <span className="truncate">{target.name}</span>
-              <span className="truncate text-[11px] text-muted">{target.detail}</span>
-            </span>
-            <span className="truncate text-muted">{scheduleLabel(job.schedule)}</span>
-            <span className="truncate text-muted">{job.enabled && job.nextRunAt ? whenLabel(job.nextRunAt) : "—"}</span>
-          </>
-        )}
+      <div role="row" className={clsx(ROW, "cursor-pointer hover:bg-hover group-last/job:rounded-b-lg")} onClick={onToggle}>
+        <span className="flex min-w-0 flex-col">
+          <span className={clsx("truncate", job.enabled ? "font-medium" : "text-muted")}>{job.name}</span>
+          <span className="truncate text-[11px] text-muted" title={`${target.name} · ${place}`}>
+            {[scheduleLabel(job.schedule), projectName, job.enabled && job.nextRunAt && `next ${whenLabel(job.nextRunAt)}`].filter(Boolean).join(" · ")}
+          </span>
+        </span>
         <span className="flex min-w-0 flex-col items-start gap-0.5">
           {last ? <StatusPill run={last} /> : <span className="text-faint">never</span>}
           {last && <RunDuration run={last} className="text-[11px]" />}
