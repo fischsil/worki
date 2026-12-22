@@ -53,12 +53,25 @@ export function ResizeHandle({ panel, edge }: { panel: Panel; edge: "left" | "ri
   );
 }
 
-/** A pane at its stored width, with a handle on its left edge. */
-export function ResizablePane({ panel, className, children }: { panel: Panel; className?: string; children: ReactNode }) {
+/** A pane at its stored width, with a handle on the edge it shares with the flexible pane. */
+export function ResizablePane({
+  panel,
+  edge = "left",
+  className,
+  children,
+}: {
+  panel: Panel;
+  edge?: "left" | "right";
+  className?: string;
+  children: ReactNode;
+}) {
   const width = useUi((s) => s.panelWidths[panel]);
   return (
-    <div className={clsx("pane relative flex border-l border-line", className)} style={{ width, minWidth: PANEL_LIMITS[panel].min }}>
-      <ResizeHandle panel={panel} edge="left" />
+    <div
+      className={clsx("pane relative flex shrink-0 border-line", edge === "left" ? "border-l" : "border-r", className)}
+      style={{ width, minWidth: PANEL_LIMITS[panel].min }}
+    >
+      <ResizeHandle panel={panel} edge={edge} />
       {children}
     </div>
   );

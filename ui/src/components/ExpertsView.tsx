@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Plus, Trash2, UserRound } from "lucide-react";
+import { Trash2, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { api, errorMessage, type Expert, type ExpertSpec } from "../lib/api";
@@ -10,7 +10,7 @@ import { toast } from "../lib/toast";
 import { ExpertRunsWith } from "./AgentChips";
 import { ChangeWithPrompt, useDraft } from "./ChangeWithPrompt";
 import { ExpertDialog } from "./ExpertDialog";
-import { ViewHeader } from "./ViewHeader";
+import { LibraryList, ViewHeader } from "./ViewHeader";
 import { Button, Input, Textarea } from "./ui";
 
 export function useExpertLine() {
@@ -46,23 +46,18 @@ export function ExpertsView() {
   return (
     <div className="main-view flex h-full flex-col">
       <ViewHeader icon={<UserRound size={15} className="text-muted" />} title="Experts" count={`${plural(experts.length, "expert")} · for every project`}>
-        <span className="ml-auto" />
-        <ChangeWithPrompt
-          label="Write with a prompt"
-          placeholder="An expert that reviews a change for security problems and only reports them."
-          onChange={async (request) => {
-            const text = await draft.expert(request, "");
-            const created = await api.saveExpertText(null, text);
+      </ViewHeader>
+      <div className="main-view-panes flex min-h-0 flex-1 text-[13px]">
+        <LibraryList
+          noun="expert"
+          writePlaceholder="An expert that reviews a change for security problems and only reports them."
+          onWrite={async (request) => {
+            const created = await api.saveExpertText(null, await draft.expert(request, ""));
             await qc.invalidateQueries({ queryKey: keys.experts });
             setSelected(created.id);
           }}
-        />
-        <Button variant="primary" onClick={() => setCreating(true)}>
-          <Plus size={13} /> New expert
-        </Button>
-      </ViewHeader>
-      <div className="main-view-panes flex min-h-0 flex-1 text-[13px]">
-        <div role="list" className="pane flex w-72 shrink-0 flex-col gap-0.5 overflow-y-auto p-1.5">
+          onNew={() => setCreating(true)}
+        >
           {experts.map((e) => (
             <button
               key={e.id}
@@ -76,7 +71,7 @@ export function ExpertsView() {
             </button>
           ))}
           {isFetched && experts.length === 0 && <p className="px-2.5 py-3 text-xs text-muted">No experts yet.</p>}
-        </div>
+        </LibraryList>
         <div className="pane flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
           <p className="max-w-[720px] text-xs text-muted">
             An expert is one skill with its own agent, model and permissions. A workflow step runs it in a new session, and any agent can

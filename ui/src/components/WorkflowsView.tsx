@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Activity, Copy, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Plus, Trash2, Workflow as WorkflowIcon } from "lucide-react";
+import { Activity, Copy, MoreHorizontal, PanelLeftClose, PanelLeftOpen, Trash2, Workflow as WorkflowIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 
 import { api, errorMessage, type Workflow } from "../lib/api";
@@ -8,10 +8,10 @@ import { keys, useWorkflowRuns, useWorkflows } from "../lib/queries";
 import { NEW_WORKFLOW, useUi } from "../lib/store";
 import { plural } from "../lib/text";
 import { toast } from "../lib/toast";
-import { ChangeWithPrompt, useDraft } from "./ChangeWithPrompt";
+import { useDraft } from "./ChangeWithPrompt";
 import { Menu } from "./Menu";
 import { IconButton } from "./ui";
-import { ViewHeader } from "./ViewHeader";
+import { LibraryList, ViewHeader } from "./ViewHeader";
 import { WorkflowEditor } from "./WorkflowEditor";
 import { WorkflowRuns } from "./WorkflowRuns";
 
@@ -59,26 +59,21 @@ function WorkflowList({ onCollapse }: { onCollapse: () => void }) {
   const item = (current: boolean) => clsx(ITEM, current ? "bg-selected" : "hover:bg-hover");
 
   return (
-    <aside className="pane flex w-60 shrink-0 flex-col">
-      <div className="flex items-center gap-1 border-b border-line px-2 py-1.5">
-        <ChangeWithPrompt
-          label="Write"
-          placeholder="Plan the ticket, implement it, review it and go back to the implementer when the review fails."
-          onChange={async (request) => {
-            const created = await api.saveWorkflow(null, await draft.workflow(request, null));
-            await qc.invalidateQueries({ queryKey: keys.workflows });
-            edit(created.id);
-          }}
-        />
-        <IconButton label="New workflow" onClick={() => edit(null)}>
-          <Plus size={14} />
-        </IconButton>
-        <span className="flex-1" />
+    <LibraryList
+      noun="workflow"
+      writePlaceholder="Plan the ticket, implement it, review it and go back to the implementer when the review fails."
+      onWrite={async (request) => {
+        const created = await api.saveWorkflow(null, await draft.workflow(request, null));
+        await qc.invalidateQueries({ queryKey: keys.workflows });
+        edit(created.id);
+      }}
+      onNew={() => edit(null)}
+      actions={
         <IconButton label="Hide the workflows" onClick={onCollapse}>
           <PanelLeftClose size={14} />
         </IconButton>
-      </div>
-      <div role="list" className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-1.5 text-[13px]">
+      }
+    >
         <button role="listitem" aria-current={editing === null} onClick={() => openPage("workflows")} className={item(editing === null)}>
           <Activity size={13} className="text-muted" /> Runs
         </button>
@@ -87,8 +82,7 @@ function WorkflowList({ onCollapse }: { onCollapse: () => void }) {
         ))}
         {editing === NEW_WORKFLOW && <span className={item(true)}>New workflow</span>}
         {workflows.length === 0 && <p className="px-2.5 py-3 text-xs text-muted">No workflows yet.</p>}
-      </div>
-    </aside>
+    </LibraryList>
   );
 }
 
