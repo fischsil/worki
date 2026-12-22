@@ -50,19 +50,23 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
       agent: codex
       model: gpt-5
       effort: medium
-    - expert: reviewer
+    - parallel:
+        - expert: reviewer
+        - expert: test-writer
       on_failure: { back_to_step: 2, max: 3 }
     - wait_for: me
     - expert: merger
       on_failure: continue
   ```
 
-  A step is an expert, a prompt with its own agent, model and effort, or `wait_for: me`. Without
+  A step is an expert, a prompt with its own agent, model and effort, `wait_for: me`, or
+  `parallel`: two or more expert or prompt steps that run at the same time. Without
   `on_failure` a failed step stops the run. `back_to_step` runs the steps from there again, at
   most `max` times; one more failure fails the run. Schedules are not in the YAML; they belong
   to jobs.
 - **A workflow is checked when it is saved** (every expert and agent profile exists, every
-  `back_to_step` points to an earlier step) and again when a step starts. A step whose expert
+  `back_to_step` points to an earlier step, at most one step of a `parallel` edits files) and
+  again when a step starts. A step whose expert
   or profile is gone fails with that message.
 - **Steps share the worktree, not typed data.** Each step is a new chat session in the run's
   worktree, so it sees what the earlier steps changed. worki also gives it the previous step's
@@ -70,6 +74,11 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
   SKILL.md or the step's prompt; the YAML has no typed inputs or outputs.
 - **A step passes or fails by the result line** (`RESULT_INSTRUCTION`, ADR 0020), which worki
   appends to every step's first message. A step that ends without one passes.
+- **A `parallel` step's steps share the worktree too.** At most one of them edits files: a
+  prompt step or an "edit files" expert; the others are read-only experts. So they never write
+  the same files, and worki needs no extra worktrees or merges. The step ends when all of them
+  ended, and fails when one failed; its own `on_failure` applies, its steps have none. The next
+  step gets all their final messages.
 - **`wait_for: me`** sets the run to `waiting`, which shows under "Needs you" until the user
   continues or stops the run.
 - **Each step runs through `start_chat`** and so through `Backend::launch` (ADR 0002). The
@@ -108,15 +117,15 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
   project, worktree, workflow id (indexed, for pruning), an optional `job_run_id`, status,
   message, start, end and `seen`. `plan` is
   the workflow as it was at the start (id, name, source, hash, steps, input), so changing the
-  file doesn't change a running run. `steps` is the JSON list of step runs: step index, attempt
+  file doesn't change a running run. `steps` is the JSON list of step runs: step index, the branch in a `parallel` step, attempt
   (for `back_to_step` loops), session id, agent profile, expert hash, status, message and the
   agent's final message for the next step. A run started from a worktree ("Run a workflow…")
   has no job and no `job_runs` row. Runs are pruned like `job_runs` (200 per workflow, 90 days).
 - **The runner** (`crates/worki-app/src/workflows/run.rs`) works in the jobs' 10 s tick: it reads
   each step's status from its chat with the same rules as a job run (ADR 0020), and the pure
   `workflow_runs::next` decides the next step. A step's first message is the expert's
-  instructions or the prompt, the run's and the step's input, the previous step's final message,
-  and the result line. Runs active when worki quit fail at start, except one waiting for the
+  instructions or the prompt, the run's and the step's input, the previous step's final messages,
+  and the result line. A `parallel` step starts a chat for each of its steps at the same time. Runs active when worki quit fail at start, except one waiting for the
   user's OK. A step's chat is forgotten when it ends, so worki doesn't reopen it at start; a
   removed worktree deletes its steps' chats too.
 - **Run status** follows the steps: any step `waiting` → `waiting`; a step failure without

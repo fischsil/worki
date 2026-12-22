@@ -1,5 +1,5 @@
-//! Moves workflow runs on: each step is a chat started through `start_chat`, and the next step
-//! starts when it ends (ADR 0024).
+//! Moves workflow runs on: each step is a chat started through `start_chat` (one per branch of a
+//! parallel step), and the next step starts when they all ended (ADR 0024).
 
 use std::collections::HashSet;
 use std::path::Path;
@@ -60,24 +60,25 @@ pub fn start(
 }
 
 fn waits_for_me(run: &WorkflowRun) -> bool {
-    matches!(
-        run.current().map(|s| &run.plan.steps[s.step]),
-        Some(Step::WaitForMe)
-    )
+    run.current()
+        .first()
+        .is_some_and(|s| matches!(run.plan.steps[s.step], Step::WaitForMe))
 }
 
-/// Runs still active from the last time worki ran lost their step's chat when it quit.
+/// Runs still active from the last time worki ran lost their steps' chats when it quit.
 pub fn interrupt(state: &AppState) {
     for mut run in state.projects.active_workflow_runs().unwrap_or_default() {
         if waits_for_me(&run) {
             continue;
         }
-        if let Some(step) = run.current_mut() {
-            step.status = RunStatus::Failed;
-            step.message = Some(match step.session_id {
-                Some(_) => CLOSED.into(),
-                None => NEVER_STARTED.into(),
-            });
+        for step in run.current_mut() {
+            if step.status.is_active() {
+                step.status = RunStatus::Failed;
+                step.message = Some(match step.session_id {
+                    Some(_) => CLOSED.into(),
+                    None => NEVER_STARTED.into(),
+                });
+            }
         }
         run.status = RunStatus::Failed;
         run.message = Some(CLOSED.into());
@@ -85,7 +86,7 @@ pub fn interrupt(state: &AppState) {
     }
 }
 
-/// Moves every active run on from what its step's chat does now. Returns whether anything changed.
+/// Moves every active run on from what its steps' chats do now. Returns whether anything changed.
 pub fn refresh(app: &App, state: &AppState, sessions: &[SessionInfo]) -> bool {
     let active = match state.projects.active_workflow_runs() {
         Ok(active) => active,
@@ -96,67 +97,88 @@ pub fn refresh(app: &App, state: &AppState, sessions: &[SessionInfo]) -> bool {
     };
     let mut changed = false;
     for mut run in active {
-        if starting(app).contains(&run.id) {
+        if starting(app).contains(&run.id) || waits_for_me(&run) {
             continue;
         }
-        let Some(step) = run.current().cloned() else {
+        if run.current().is_empty() {
             advance(app, state, run);
             changed = true;
             continue;
-        };
-        if waits_for_me(&run) {
-            continue;
         }
-        let Some(session_id) = step.session_id.clone() else {
-            end_step(
-                state,
-                &mut run,
-                RunStatus::Failed,
-                Some(NEVER_STARTED.into()),
-                None,
-            );
+        let before = run.clone();
+        let mut seen = run.seen;
+        for step in run
+            .current_mut()
+            .iter_mut()
+            .filter(|s| s.status.is_active())
+        {
+            follow(state, step, sessions, &mut seen);
+        }
+        run.seen = seen;
+        if run.current().iter().all(|s| !s.status.is_active()) {
             advance(app, state, run);
             changed = true;
-            continue;
-        };
-        let session = sessions.iter().find(|s| s.id == session_id);
-        let verdict = status::active(session);
-        if verdict.status.is_active() {
-            if verdict.status != step.status || verdict.message != step.message {
-                let current = run.current_mut().expect("a current step");
-                current.status = verdict.status;
-                current.message = verdict.message.clone();
-                run.status = verdict.status;
-                run.message = verdict.message;
+        } else {
+            show_active(&mut run);
+            if run != before {
                 save(state, run);
                 changed = true;
             }
-            continue;
         }
-        let output = session
-            .and_then(|s| s.outcome.as_ref())
-            .map(|o| o.text.clone());
-        run.seen = verdict.seen(run.seen);
-        end_step(state, &mut run, verdict.status, verdict.message, output);
-        if verdict.status == RunStatus::Done {
-            state.close_sessions(|s| s.id == session_id);
-        }
-        advance(app, state, run);
-        changed = true;
     }
     changed
 }
 
+/// Takes what a step's chat does now into the step; ends it when the chat did.
+fn follow(state: &AppState, step: &mut StepRun, sessions: &[SessionInfo], seen: &mut bool) {
+    let Some(session_id) = step.session_id.clone() else {
+        end_step(
+            state,
+            step,
+            RunStatus::Failed,
+            Some(NEVER_STARTED.into()),
+            None,
+        );
+        return;
+    };
+    let session = sessions.iter().find(|s| s.id == session_id);
+    let verdict = status::active(session);
+    if verdict.status.is_active() {
+        step.status = verdict.status;
+        step.message = verdict.message;
+        return;
+    }
+    let output = session
+        .and_then(|s| s.outcome.as_ref())
+        .map(|o| o.text.clone());
+    *seen = verdict.seen(*seen);
+    end_step(state, step, verdict.status, verdict.message, output);
+    if verdict.status == RunStatus::Done {
+        state.close_sessions(|s| s.id == session_id);
+    }
+}
+
+/// The run shows a step that waits for the user first, else the first one still running.
+fn show_active(run: &mut WorkflowRun) {
+    let shown = run
+        .current()
+        .iter()
+        .filter(|s| s.status.is_active())
+        .min_by_key(|s| s.status != RunStatus::Waiting)
+        .map(|s| (s.status, s.message.clone()));
+    if let Some((status, message)) = shown {
+        run.status = status;
+        run.message = message;
+    }
+}
+
 fn end_step(
     state: &AppState,
-    run: &mut WorkflowRun,
+    step: &mut StepRun,
     status: RunStatus,
     message: Option<String>,
     output: Option<String>,
 ) {
-    let Some(step) = run.current_mut() else {
-        return;
-    };
     step.status = status;
     step.message = message;
     step.output = output;
@@ -189,50 +211,69 @@ fn advance(app: &App, state: &AppState, mut run: WorkflowRun) -> WorkflowRun {
             } else {
                 RunStatus::Running
             };
-            run.steps.push(StepRun {
-                step,
-                attempt,
-                session_id: None,
-                profile_id: None,
-                expert_hash: None,
-                status,
-                message: waits.then(|| "Waits for your OK".into()),
-                output: None,
-                started_at: worki_core::jobs::now(),
-                finished_at: None,
-            });
+            let branches = match &run.plan.steps[step] {
+                Step::Parallel { steps, .. } => (0..steps.len()).map(Some).collect(),
+                _ => vec![None],
+            };
+            for branch in branches {
+                run.steps.push(StepRun {
+                    step,
+                    branch,
+                    attempt,
+                    session_id: None,
+                    profile_id: None,
+                    expert_hash: None,
+                    status,
+                    message: waits.then(|| "Waits for your OK".into()),
+                    output: None,
+                    started_at: worki_core::jobs::now(),
+                    finished_at: None,
+                });
+            }
             run.status = status;
             run.message = run.steps.last().and_then(|s| s.message.clone());
             let run = save(state, run);
             if !waits {
-                launch_step(app, run.clone());
+                launch_steps(app, run.clone());
             }
             run
         }
     }
 }
 
-/// A run that ends closes its steps' chats; a failed one keeps the last, for the user to look at.
+/// A run that ends closes its steps' chats; a failed one keeps the last step's, for the user to
+/// look at.
 fn close_step_chats(state: &AppState, run: &WorkflowRun, keep_last: bool) {
-    let last = run.current().and_then(|s| s.session_id.clone());
+    let kept: HashSet<&String> = run
+        .current()
+        .iter()
+        .filter(|_| keep_last)
+        .filter_map(|s| s.session_id.as_ref())
+        .collect();
     let ids: HashSet<String> = run
         .steps
         .iter()
         .filter_map(|s| s.session_id.clone())
-        .filter(|id| !(keep_last && Some(id) == last.as_ref()))
+        .filter(|id| !kept.contains(id))
         .collect();
     state.close_sessions(|s| ids.contains(&s.id));
 }
 
-fn launch_step(app: &App, run: WorkflowRun) {
+/// Starts the chats of the current step's branches at the same time.
+fn launch_steps(app: &App, run: WorkflowRun) {
     let id = run.id.clone();
     starting(app).insert(id.clone());
     let app = app.clone();
     crate::runtime::spawn(async move {
         let state = app.state::<AppState>();
-        let result = start_step(state, &run).await;
+        let results = futures_util::future::join_all(
+            run.current()
+                .iter()
+                .map(|step| start_step(state, &run, step)),
+        )
+        .await;
         let mut run = state.projects.workflow_run(&run.id).unwrap_or(run);
-        if let Some(step) = run.current_mut() {
+        for (step, result) in run.current_mut().iter_mut().zip(results) {
             match result {
                 Ok(started) => {
                     step.session_id = Some(started.session_id);
@@ -300,13 +341,16 @@ fn task(state: &AppState, step: &Step) -> Result<Task, String> {
             input: String::new(),
             expert_hash: None,
         }),
-        Step::WaitForMe => Err("This step needs no agent".into()),
+        Step::WaitForMe | Step::Parallel { .. } => Err("This step needs no agent".into()),
     }
 }
 
-async fn start_step(state: &AppState, run: &WorkflowRun) -> Result<Started, String> {
-    let current = run.current().ok_or("The run has no step to start")?;
-    let task = task(state, &run.plan.steps[current.step])?;
+async fn start_step(
+    state: &AppState,
+    run: &WorkflowRun,
+    step: &StepRun,
+) -> Result<Started, String> {
+    let task = task(state, run.step_of(step))?;
     let profile = chat_profile(state, &task.profile, "a workflow step")?;
     // Only Claude's chat refuses a permission mode it doesn't have; others would run with write access.
     if task.read_only && ChatAgent::of(&profile) != Some(ChatAgent::Claude) {
@@ -338,15 +382,10 @@ async fn start_step(state: &AppState, run: &WorkflowRun) -> Result<Started, Stri
             ("Effort", Some(ChatSetting::Effort(task.effort.clone()))),
         ],
     );
-    let previous = run
-        .steps
-        .iter()
-        .rev()
-        .nth(1)
-        .and_then(|s| s.output.as_deref());
+    let previous = run.previous_output();
     state
         .sessions
-        .send_message(&info.id, &prompt(run, &task, previous), &[])
+        .send_message(&info.id, &prompt(run, &task, previous.as_deref()), &[])
         .map_err(err)?;
     Ok(Started {
         session_id: info.id,
@@ -357,7 +396,7 @@ async fn start_step(state: &AppState, run: &WorkflowRun) -> Result<Started, Stri
 }
 
 /// The step's first message: the expert's instructions or the prompt, the run's and the step's
-/// input, the previous step's final message, then the result line every step must end with.
+/// input, the previous step's final messages, then the result line every step must end with.
 fn prompt(run: &WorkflowRun, task: &Task, previous: Option<&str>) -> String {
     let mut parts = vec![task.body.trim().to_owned()];
     let input: Vec<&str> = [run.plan.input.as_str(), task.input.as_str()]
@@ -381,13 +420,15 @@ pub fn approve(app: &App, state: &AppState, id: &str) -> CmdResult<WorkflowRun> 
     if !waits_for_me(&run) || !run.status.is_active() {
         return Err("The run isn't waiting for your OK".into());
     }
-    end_step(
-        state,
-        &mut run,
-        RunStatus::Done,
-        Some("You said OK".into()),
-        None,
-    );
+    for step in run.current_mut() {
+        end_step(
+            state,
+            step,
+            RunStatus::Done,
+            Some("You said OK".into()),
+            None,
+        );
+    }
     run.seen = true;
     Ok(advance(app, state, run))
 }
@@ -398,19 +439,18 @@ pub fn stop(state: &AppState, id: &str) -> CmdResult<WorkflowRun> {
     if !run.status.is_active() {
         return Ok(run);
     }
-    let session = run.current().and_then(|s| s.session_id.clone());
-    end_step(
-        state,
-        &mut run,
-        RunStatus::Failed,
-        Some("Stopped".into()),
-        None,
-    );
+    let mut sessions = HashSet::new();
+    for step in run
+        .current_mut()
+        .iter_mut()
+        .filter(|s| s.status.is_active())
+    {
+        sessions.extend(step.session_id.clone());
+        end_step(state, step, RunStatus::Failed, Some("Stopped".into()), None);
+    }
     run.status = RunStatus::Failed;
     run.message = Some("You stopped the run".into());
     run.seen = true;
-    if let Some(session) = session {
-        state.close_sessions(|s| s.id == session);
-    }
+    state.close_sessions(|s| sessions.contains(&s.id));
     Ok(save(state, run))
 }

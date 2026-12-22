@@ -1,4 +1,5 @@
-//! Runs of a workflow: its steps run one after another in one worktree (ADR 0024).
+//! Runs of a workflow: its steps run one after another in one worktree, the branches of a
+//! parallel step at the same time (ADR 0024).
 
 use std::path::{Path, PathBuf};
 
@@ -29,6 +30,9 @@ pub struct RunPlan {
 pub struct StepRun {
     /// 0-based, in the plan.
     pub step: usize,
+    /// 0-based, in a parallel step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub branch: Option<usize>,
     pub attempt: u32,
     pub session_id: Option<String>,
     pub profile_id: Option<String>,
@@ -59,13 +63,36 @@ pub struct WorkflowRun {
     pub seen: bool,
 }
 
+/// The step runs of each step started, in order: one for each branch of a parallel step.
+pub fn groups(ran: &[StepRun]) -> impl DoubleEndedIterator<Item = &[StepRun]> {
+    ran.chunk_by(|a, b| a.step == b.step && a.attempt == b.attempt)
+}
+
 impl WorkflowRun {
-    pub fn current(&self) -> Option<&StepRun> {
-        self.steps.last()
+    /// The step runs of the step that runs now, or ran last.
+    pub fn current(&self) -> &[StepRun] {
+        groups(&self.steps).next_back().unwrap_or_default()
     }
 
-    pub fn current_mut(&mut self) -> Option<&mut StepRun> {
-        self.steps.last_mut()
+    pub fn current_mut(&mut self) -> &mut [StepRun] {
+        let from = self.steps.len() - self.current().len();
+        &mut self.steps[from..]
+    }
+
+    /// The step a step run runs: a branch of a parallel step, or the step itself.
+    pub fn step_of(&self, ran: &StepRun) -> &Step {
+        &self.plan.steps[ran.step].branches()[ran.branch.unwrap_or(0)]
+    }
+
+    /// The final messages of the step before the current one.
+    pub fn previous_output(&self) -> Option<String> {
+        let previous = groups(&self.steps).nth_back(1)?;
+        let outputs: Vec<&str> = previous
+            .iter()
+            .filter_map(|r| r.output.as_deref().map(str::trim))
+            .filter(|o| !o.is_empty())
+            .collect();
+        (!outputs.is_empty()).then(|| outputs.join("\n\n---\n\n"))
     }
 
     pub fn step_conversations(&self) -> impl Iterator<Item = Conversation> + '_ {
@@ -87,34 +114,39 @@ pub enum Next {
     Fail(String),
 }
 
-/// What comes after the last step that ended; the first step when none ran yet.
+fn failed(group: &[StepRun]) -> Option<&StepRun> {
+    group.iter().find(|r| r.status == RunStatus::Failed)
+}
+
+/// What comes after the last step that ended; the first step when none ran yet. A parallel step
+/// failed when one of its branches failed.
 pub fn next(plan: &[Step], ran: &[StepRun]) -> Next {
-    let Some(last) = ran.last() else {
+    let Some(last) = groups(ran).next_back() else {
         return start(plan, ran, 0);
     };
-    let following = || match last.step + 1 {
+    let at = last[0].step;
+    let following = || match at + 1 {
         n if n >= plan.len() => Next::Done,
         n => start(plan, ran, n),
     };
-    if last.status != RunStatus::Failed {
+    let Some(failure) = failed(last) else {
         return following();
-    }
-    let reason = last
+    };
+    let reason = failure
         .message
         .clone()
         .unwrap_or_else(|| "The step failed".into());
-    match plan[last.step].on_failure() {
-        OnFailure::Stop => Next::Fail(format!("Step {}: {reason}", last.step + 1)),
+    match plan[at].on_failure() {
+        OnFailure::Stop => Next::Fail(format!("Step {}: {reason}", at + 1)),
         OnFailure::Continue => following(),
         OnFailure::BackTo { step, max } => {
-            let failures = ran
-                .iter()
-                .filter(|r| r.step == last.step && r.status == RunStatus::Failed)
+            let failures = groups(ran)
+                .filter(|g| g[0].step == at && failed(g).is_some())
                 .count();
             if failures as u32 > max {
                 Next::Fail(format!(
                     "Step {} still failed after going back {max} times: {reason}",
-                    last.step + 1
+                    at + 1
                 ))
             } else {
                 start(plan, ran, step - 1)
@@ -127,7 +159,7 @@ fn start(plan: &[Step], ran: &[StepRun], step: usize) -> Next {
     if plan.is_empty() {
         return Next::Done;
     }
-    let attempt = ran.iter().filter(|r| r.step == step).count() as u32 + 1;
+    let attempt = groups(ran).filter(|g| g[0].step == step).count() as u32 + 1;
     Next::Start { step, attempt }
 }
 
@@ -360,6 +392,7 @@ mod tests {
     fn ran(step: usize, status: RunStatus) -> StepRun {
         StepRun {
             step,
+            branch: None,
             attempt: 1,
             session_id: None,
             profile_id: None,
@@ -434,12 +467,51 @@ mod tests {
     }
 
     #[test]
-    fn runs_are_stored() {
-        let store = Store::in_memory().unwrap();
-        store
-            .insert_project(&crate::store::tests::project("p", "/r"))
-            .unwrap();
-        let mut run = WorkflowRun {
+    fn a_parallel_step_fails_when_a_branch_fails() {
+        let parallel = Step::Parallel {
+            steps: vec![expert(OnFailure::Stop), expert(OnFailure::Stop)],
+            on_failure: OnFailure::BackTo { step: 1, max: 1 },
+        };
+        let plan = [expert(OnFailure::Stop), parallel];
+        let branch = |b, status| StepRun {
+            branch: Some(b),
+            ..ran(1, status)
+        };
+        let mut history = vec![ran(0, Done), branch(0, Done), branch(1, Done)];
+        assert_eq!(next(&plan, &history), Next::Done);
+        history[2].status = Failed;
+        assert_eq!(
+            next(&plan, &history),
+            Next::Start {
+                step: 0,
+                attempt: 2
+            }
+        );
+        let run = WorkflowRun {
+            steps: history.clone(),
+            ..stored_run()
+        };
+        assert_eq!(run.current().len(), 2);
+        history.extend([ran(0, Done), branch(0, Failed), branch(1, Done)]);
+        assert!(matches!(next(&plan, &history), Next::Fail(_)));
+    }
+
+    #[test]
+    fn the_next_step_gets_every_final_message_of_the_previous() {
+        let output = |b, text: &str| StepRun {
+            branch: Some(b),
+            output: Some(text.into()),
+            ..ran(0, Done)
+        };
+        let run = WorkflowRun {
+            steps: vec![output(0, "a"), output(1, "b"), ran(1, RunStatus::Running)],
+            ..stored_run()
+        };
+        assert_eq!(run.previous_output().as_deref(), Some("a\n\n---\n\nb"));
+    }
+
+    fn stored_run() -> WorkflowRun {
+        WorkflowRun {
             id: "w".into(),
             project_id: "p".into(),
             job_run_id: None,
@@ -458,7 +530,16 @@ mod tests {
             started_at: 1,
             finished_at: None,
             seen: false,
-        };
+        }
+    }
+
+    #[test]
+    fn runs_are_stored() {
+        let store = Store::in_memory().unwrap();
+        store
+            .insert_project(&crate::store::tests::project("p", "/r"))
+            .unwrap();
+        let mut run = stored_run();
         store.insert_workflow_run(&run).unwrap();
         run.status = RunStatus::Done;
         store.update_workflow_run_state(&run).unwrap();

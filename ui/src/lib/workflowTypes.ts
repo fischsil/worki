@@ -21,10 +21,14 @@ export interface Expert extends ExpertSpec {
 /** `step` is 1-based and earlier than the failing step. */
 export type OnFailure = { kind: "stop" } | { kind: "continue" } | { kind: "backTo"; step: number; max: number };
 
-export type WorkflowStep =
+/** A step an agent does. */
+export type TaskStep =
   | { kind: "expert"; expert: string; input: string; onFailure: OnFailure }
-  | { kind: "prompt"; prompt: string; agent: string; model: string; effort: string; onFailure: OnFailure }
-  | { kind: "waitForMe" };
+  | { kind: "prompt"; prompt: string; agent: string; model: string; effort: string; onFailure: OnFailure };
+
+/** A parallel step's steps run at the same time in the worktree; at most one edits files. Its
+ * steps always have `onFailure: stop`: the parallel step's own `onFailure` applies. */
+export type WorkflowStep = TaskStep | { kind: "waitForMe" } | { kind: "parallel"; steps: TaskStep[]; onFailure: OnFailure };
 
 export interface WorkflowSpec {
   name: string;
@@ -39,7 +43,7 @@ export interface Workflow extends WorkflowSpec {
 }
 
 /** A new prompt step for `agent`, stopping the run when it fails. */
-export const promptStep = (agent: string, onFailure: OnFailure = { kind: "stop" }): WorkflowStep => ({
+export const promptStep = (agent: string, onFailure: OnFailure = { kind: "stop" }): TaskStep => ({
   kind: "prompt",
   prompt: "",
   agent,
@@ -53,6 +57,8 @@ export type StepStatus = "running" | "waiting" | "done" | "failed" | "skipped";
 export interface StepRun {
   /** 0-based, in the run's plan. */
   step: number;
+  /** 0-based, in a parallel step. */
+  branch?: number | null;
   attempt: number;
   sessionId: string | null;
   profileId: string | null;
@@ -77,3 +83,12 @@ export interface WorkflowRun {
   finishedAt: number | null;
   seen: boolean;
 }
+
+/** The step a step run ran: a parallel step's branch, or the step itself. */
+export function stepOf(plan: WorkflowStep[], ran: StepRun): WorkflowStep | undefined {
+  const step = plan[ran.step];
+  return step?.kind === "parallel" ? step.steps[ran.branch ?? 0] : step;
+}
+
+/** "3", or "3b" for a parallel step's second step; `step` is 0-based. */
+export const stepNumber = (step: number, branch?: number | null) => `${step + 1}${branch == null ? "" : String.fromCharCode(97 + branch)}`;

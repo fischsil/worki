@@ -1,4 +1,4 @@
-//! A workflow: steps that run one after another in one worktree, kept as `<id>.yaml` (ADR 0024).
+//! A workflow: steps that run one after another in one worktree, some of them side by side, kept as `<id>.yaml` (ADR 0024).
 
 use serde::{Deserialize, Serialize};
 
@@ -49,13 +49,29 @@ pub enum Step {
         on_failure: OnFailure,
     },
     WaitForMe,
+    /// Expert and prompt steps that run at the same time in the worktree; at most one edits files.
+    Parallel {
+        steps: Vec<Step>,
+        #[serde(default)]
+        on_failure: OnFailure,
+    },
 }
 
 impl Step {
     pub fn on_failure(&self) -> OnFailure {
         match self {
-            Self::Expert { on_failure, .. } | Self::Prompt { on_failure, .. } => on_failure.clone(),
+            Self::Expert { on_failure, .. }
+            | Self::Prompt { on_failure, .. }
+            | Self::Parallel { on_failure, .. } => on_failure.clone(),
             Self::WaitForMe => OnFailure::Stop,
+        }
+    }
+
+    /// The steps that run: the branches of a parallel step, else the step itself.
+    pub fn branches(&self) -> &[Step] {
+        match self {
+            Self::Parallel { steps, .. } => steps,
+            other => std::slice::from_ref(other),
         }
     }
 }
@@ -103,6 +119,8 @@ struct RawStep {
     effort: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     wait_for: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    parallel: Option<Vec<RawStep>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     on_failure: Option<RawOnFailure>,
 }
@@ -158,6 +176,23 @@ fn step_from(raw: RawStep) -> std::result::Result<Step, String> {
         },
     };
     let text = |v: Option<String>, what: &str| v.ok_or_else(|| format!("give it {what}"));
+    if let Some(branches) = raw.parallel {
+        if raw.expert.is_some() || raw.prompt.is_some() || raw.wait_for.is_some() {
+            return Err("a parallel step only lists its steps".into());
+        }
+        let steps = branches
+            .into_iter()
+            .enumerate()
+            .map(|(i, b)| match step_from(b) {
+                Ok(Step::WaitForMe | Step::Parallel { .. }) => Err(format!(
+                    "parallel step {}: use an expert or a prompt",
+                    i + 1
+                )),
+                other => other.map_err(|e| format!("parallel step {}: {e}", i + 1)),
+            })
+            .collect::<std::result::Result<_, _>>()?;
+        return Ok(Step::Parallel { steps, on_failure });
+    }
     match (raw.expert, raw.prompt, raw.wait_for) {
         (Some(expert), None, None) if raw.agent.is_none() => Ok(Step::Expert {
             expert,
@@ -221,6 +256,11 @@ fn raw_step(step: &Step) -> RawStep {
             wait_for: Some("me".into()),
             ..RawStep::default()
         },
+        Step::Parallel { steps, .. } => RawStep {
+            parallel: Some(steps.iter().map(raw_step).collect()),
+            on_failure,
+            ..RawStep::default()
+        },
     }
 }
 
@@ -235,22 +275,24 @@ pub fn validate(spec: &WorkflowSpec) -> Result<()> {
     for (i, step) in spec.steps.iter().enumerate() {
         let number = i + 1;
         let fail = |m: &str| Err(invalid(format!("step {number}: {m}")));
-        match step {
-            Step::Expert { expert, .. } if expert.trim().is_empty() => {
-                return fail("pick an expert")
+        if let Step::Parallel { steps, .. } = step {
+            if steps.len() < 2 {
+                return fail("run at least two steps in parallel");
             }
-            Step::Prompt { prompt, .. } if prompt.trim().is_empty() => {
-                return fail("write the prompt")
+            if steps.iter().any(|s| s.on_failure() != OnFailure::Stop) {
+                return fail("set what happens on failure for the parallel step as a whole");
             }
-            Step::Prompt {
-                agent,
-                model,
-                effort,
-                ..
-            } if [agent, model, effort].iter().any(|v| v.trim().is_empty()) => {
-                return fail("pick the agent, model and effort")
+            if steps
+                .iter()
+                .filter(|s| matches!(s, Step::Prompt { .. }))
+                .count()
+                > 1
+            {
+                return fail("at most one parallel step may edit files, and a prompt step does");
             }
-            _ => {}
+        }
+        if let Some(problem) = step.branches().iter().find_map(missing) {
+            return fail(problem);
         }
         if let OnFailure::BackTo { step, max } = step.on_failure() {
             if step == 0 || step >= number {
@@ -264,15 +306,31 @@ pub fn validate(spec: &WorkflowSpec) -> Result<()> {
     Ok(())
 }
 
+fn missing(step: &Step) -> Option<&'static str> {
+    match step {
+        Step::Expert { expert, .. } if expert.trim().is_empty() => Some("pick an expert"),
+        Step::Prompt { prompt, .. } if prompt.trim().is_empty() => Some("write the prompt"),
+        Step::Prompt {
+            agent,
+            model,
+            effort,
+            ..
+        } if [agent, model, effort].iter().any(|v| v.trim().is_empty()) => {
+            Some("pick the agent, model and effort")
+        }
+        _ => None,
+    }
+}
+
 /// The ids of the experts and agent profiles the workflow names, for checking they exist.
 pub fn references(spec: &WorkflowSpec) -> (Vec<&str>, Vec<&str>) {
     let mut experts = Vec::new();
     let mut agents = Vec::new();
-    for step in &spec.steps {
+    for step in spec.steps.iter().flat_map(Step::branches) {
         match step {
             Step::Expert { expert, .. } => experts.push(expert.as_str()),
             Step::Prompt { agent, .. } => agents.push(agent.as_str()),
-            Step::WaitForMe => {}
+            Step::WaitForMe | Step::Parallel { .. } => {}
         }
     }
     (experts, agents)
@@ -314,6 +372,34 @@ steps:
         let (experts, agents) = references(&spec);
         assert_eq!(experts, ["planner", "reviewer", "merger"]);
         assert_eq!(agents, ["codex"]);
+    }
+
+    #[test]
+    fn steps_run_in_parallel() {
+        let text = "\
+version: 1
+name: n
+steps:
+- parallel:
+  - expert: reviewer
+  - expert: test-writer
+    input: Cover the change.
+  on_failure: continue
+";
+        let spec = parse(text).unwrap();
+        assert_eq!(spec.steps[0].branches().len(), 2);
+        assert_eq!(spec.steps[0].on_failure(), OnFailure::Continue);
+        assert_eq!(render(&spec).unwrap(), text);
+        assert_eq!(references(&spec).0, ["reviewer", "test-writer"]);
+        for bad in [
+            "- parallel:\n  - expert: a",
+            "- parallel:\n  - expert: a\n  - wait_for: me",
+            "- parallel:\n  - expert: a\n  - expert: b\n    on_failure: continue",
+            "- parallel:\n  - expert: a\n  - parallel:\n    - expert: b\n    - expert: c",
+            "- parallel:\n  - prompt: p\n    agent: a\n    model: m\n    effort: e\n  - prompt: q\n    agent: a\n    model: m\n    effort: e",
+        ] {
+            assert!(parse(&format!("name: n\nsteps:\n{bad}\n")).is_err(), "{bad}");
+        }
     }
 
     #[test]

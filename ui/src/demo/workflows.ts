@@ -1,4 +1,4 @@
-import type { Expert, ExpertSpec, OnFailure, Workflow, WorkflowSpec, WorkflowStep } from "../lib/workflowTypes";
+import type { Expert, ExpertSpec, OnFailure, TaskStep, Workflow, WorkflowSpec, WorkflowStep } from "../lib/workflowTypes";
 import { slug } from "../lib/text";
 
 const expert = (id: string, agent: string, model: string, effort: string, readOnly: boolean, description: string): Expert => ({
@@ -52,14 +52,17 @@ function fromSkill(text: string): ExpertSpec {
   return { name: field("name"), description: field("description"), agent: field("agent"), model: field("model"), effort: field("effort"), permission, instructions: body.trim() };
 }
 
+function taskYaml(s: TaskStep, indent: string) {
+  if (s.kind === "expert") return [`${indent}- expert: ${s.expert}`, ...(s.input ? [`${indent}  input: ${s.input}`] : [])];
+  return [`${indent}- prompt: ${s.prompt}`, `${indent}  agent: ${s.agent}`, `${indent}  model: ${s.model}`, `${indent}  effort: ${s.effort}`];
+}
+
 function yaml(spec: WorkflowSpec) {
   const lines = ["version: 1", `name: ${spec.name}`, "steps:"];
   for (const s of spec.steps) {
     if (s.kind === "waitForMe") lines.push("- wait_for: me");
-    else if (s.kind === "expert") {
-      lines.push(`- expert: ${s.expert}`);
-      if (s.input) lines.push(`  input: ${s.input}`);
-    } else lines.push(`- prompt: ${s.prompt}`, `  agent: ${s.agent}`, `  model: ${s.model}`, `  effort: ${s.effort}`);
+    else if (s.kind === "parallel") lines.push("- parallel:", ...s.steps.flatMap((b) => taskYaml(b, "  ")));
+    else lines.push(...taskYaml(s, ""));
     if (s.kind !== "waitForMe" && s.onFailure.kind === "continue") lines.push("  on_failure: continue");
     if (s.kind !== "waitForMe" && s.onFailure.kind === "backTo")
       lines.push("  on_failure:", `    back_to_step: ${s.onFailure.step}`, `    max: ${s.onFailure.max}`);
@@ -70,16 +73,22 @@ function yaml(spec: WorkflowSpec) {
 /** Reads what [`yaml`] writes; enough for the demo's editor. */
 function fromYaml(text: string): WorkflowSpec {
   const name = text.match(/^name:\s*(.+)$/m)?.[1].trim() ?? "";
+  const task = (chunk: string, onFailure: OnFailure): TaskStep => {
+    const field = (k: string) => chunk.match(new RegExp(`^\\s*${k}:\\s*(.+)$`, "m"))?.[1].trim();
+    const id = field("expert");
+    if (id) return { kind: "expert", expert: id, input: field("input") ?? "", onFailure };
+    const prompt = field("prompt");
+    if (!prompt) throw new Error("use one of expert, prompt, parallel or wait_for: me");
+    return { kind: "prompt", prompt, agent: field("agent") ?? "", model: field("model") ?? "", effort: field("effort") ?? "", onFailure };
+  };
   const steps = text.split(/^- /m).slice(1).map((chunk): WorkflowStep => {
     const field = (k: string) => chunk.match(new RegExp(`^\\s*${k}:\\s*(.+)$`, "m"))?.[1].trim();
     const backTo = Number(field("back_to_step"));
     const onFailure: OnFailure = backTo ? back(backTo, Number(field("max") ?? 1)) : field("on_failure") === "continue" ? { kind: "continue" } : stop;
     if (field("wait_for") === "me") return { kind: "waitForMe" };
-    const id = field("expert");
-    if (id) return by(id, onFailure, field("input") ?? "");
-    const prompt = field("prompt");
-    if (!prompt) throw new Error("use one of expert, prompt or wait_for: me");
-    return { kind: "prompt", prompt, agent: field("agent") ?? "", model: field("model") ?? "", effort: field("effort") ?? "", onFailure };
+    if (chunk.startsWith("parallel:"))
+      return { kind: "parallel", steps: chunk.split(/^\s+- /m).slice(1).map((b) => task(b, stop)), onFailure };
+    return task(chunk, onFailure);
   });
   if (!name) throw new Error("give the workflow a name");
   return { name, steps };
@@ -105,7 +114,8 @@ export function handleWorkflows(cmd: string, args: Record<string, any>): unknown
       return skill({ name: "Security reviewer", description: "Reviews a change for security problems and reports them.", agent: "claude", model: "opus", effort: "high", permission: "read only", instructions: "Read the diff against the base branch. Report each security problem with its file and line. Change nothing." });
     case "draft_workflow": {
       const steps = workflows[0].steps;
-      return { name: workflows[0].name, steps: [...steps.slice(0, 3), { kind: "expert", expert: "test-writer", input: "", onFailure: { kind: "continue" } }, ...steps.slice(3)] };
+      const reviewAndTest: WorkflowStep = { kind: "parallel", steps: [by("reviewer") as TaskStep, by("test-writer") as TaskStep], onFailure: back(2, 3) };
+      return { name: workflows[0].name, steps: [...steps.slice(0, 2), reviewAndTest, ...steps.slice(3)] };
     }
     case "list_workflow_runs":
       return runs;

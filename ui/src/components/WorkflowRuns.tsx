@@ -3,7 +3,7 @@ import clsx from "clsx";
 import { Check, ChevronRight, MessageSquare, Square, X } from "lucide-react";
 import { useState } from "react";
 
-import { api, errorMessage, type StepRun, type WorkflowRun } from "../lib/api";
+import { api, errorMessage, type StepRun, stepNumber, stepOf, type WorkflowRun } from "../lib/api";
 import { jobProjectName, useOpenChat, whenLabel } from "../lib/jobs";
 import { keys, useAgentNameOf, useExperts, useProjects, useWorkflowRuns } from "../lib/queries";
 import { toast } from "../lib/toast";
@@ -69,7 +69,7 @@ export function RunSteps({ run, className }: { run: WorkflowRun; className?: str
   const agentName = useAgentNameOf();
   const openStep = useOpenStep();
   const current = run.steps.at(-1);
-  const waitsForOk = run.status === "waiting" && current && run.plan.steps[current.step]?.kind === "waitForMe";
+  const waitsForOk = run.status === "waiting" && current && stepOf(run.plan.steps, current)?.kind === "waitForMe";
   const act = async (action: () => Promise<unknown>) => {
     try {
       await action();
@@ -83,13 +83,13 @@ export function RunSteps({ run, className }: { run: WorkflowRun; className?: str
   return (
     <div className={clsx("flex flex-col gap-1", className)}>
       {run.steps.map((s, i) => {
-        const plan = run.plan.steps[s.step];
+        const plan = stepOf(run.plan.steps, s);
         return (
           <div key={i} className="grid grid-cols-[104px_minmax(0,1fr)_auto] items-center gap-3 text-[12px]">
             <StatusPill run={s} />
             <span className="min-w-0 truncate">
               <span className="font-medium">
-                {s.step + 1}. {plan ? stepTitle(plan, experts, agentName) : "Removed step"}
+                {stepNumber(s.step, s.branch)}. {plan ? stepTitle(plan, experts, agentName) : "Removed step"}
               </span>
               {s.attempt > 1 && <span className="text-faint"> · try {s.attempt}</span>}
               {s.message && <span className="text-muted"> · {s.message}</span>}

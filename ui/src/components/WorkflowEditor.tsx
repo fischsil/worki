@@ -3,14 +3,14 @@ import clsx from "clsx";
 import { ArrowLeft, Check, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { api, errorMessage, promptStep, type WorkflowSpec, type WorkflowStep } from "../lib/api";
+import { api, errorMessage, promptStep, type TaskStep, type WorkflowSpec, type WorkflowStep } from "../lib/api";
 import { keys, useAgentSettings, useExperts, useWorkflows } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { toast } from "../lib/toast";
 import { ChangeWithPrompt, useDraftWorkflow } from "./ChangeWithPrompt";
 import { Segmented } from "./Segmented";
 import { StepInspector } from "./StepInspector";
-import { type NewStep, WorkflowGraph } from "./WorkflowGraph";
+import { type NewStep, type Selection, WHOLE_WORKFLOW, WorkflowGraph } from "./WorkflowGraph";
 import { Button, Input, Textarea } from "./ui";
 
 type Mode = "visual" | "yaml" | "both";
@@ -30,7 +30,7 @@ function Editor({ id, start }: { id: string | null; start: WorkflowSpec }) {
   const draftWorkflow = useDraftWorkflow();
   const { data: agents } = useAgentSettings();
   const [spec, setSpec] = useState<WorkflowSpec>({ name: start.name, steps: start.steps });
-  const [selected, setSelected] = useState(-1);
+  const [selected, setSelected] = useState<Selection>(WHOLE_WORKFLOW);
   const [mode, setMode] = useState<Mode>("visual");
   const [yaml, setYaml] = useState("");
   const [yamlError, setYamlError] = useState<string | null>(null);
@@ -60,21 +60,31 @@ function Editor({ id, start }: { id: string | null; start: WorkflowSpec }) {
     );
   };
 
+  const task = (kind: TaskStep["kind"], expert = experts[0]?.id ?? ""): TaskStep =>
+    kind === "prompt" ? promptStep(agents?.defaultProfile ?? "claude") : { kind, expert, input: "", onFailure: { kind: "stop" } };
+
   const add = (at: number, kind: NewStep) => {
-    const stop = { kind: "stop" } as const;
+    const readOnly = experts.filter((e) => e.permission === "read only");
     const step: WorkflowStep =
       kind === "waitForMe"
         ? { kind }
-        : kind === "prompt"
-          ? promptStep(agents?.defaultProfile ?? "claude")
-          : { kind, expert: experts[0]?.id ?? "", input: "", onFailure: stop };
+        : kind === "parallel"
+          ? { kind, steps: [task("expert", readOnly[0]?.id), task("expert", readOnly[1]?.id ?? experts[0]?.id)], onFailure: { kind: "stop" } }
+          : task(kind);
     const steps = [...spec.steps.slice(0, at), step, ...spec.steps.slice(at)].map((s, i): WorkflowStep =>
       i > at && s.kind !== "waitForMe" && s.onFailure.kind === "backTo" && s.onFailure.step > at
         ? { ...s, onFailure: { ...s.onFailure, step: s.onFailure.step + 1 } }
         : s,
     );
     setSpec({ ...spec, steps });
-    setSelected(at);
+    setSelected({ step: at, branch: null });
+  };
+
+  const addBranch = (at: number, kind: TaskStep["kind"]) => {
+    const step = spec.steps[at];
+    if (step?.kind !== "parallel") return;
+    setSpec({ ...spec, steps: spec.steps.map((s, i) => (i === at ? { ...step, steps: [...step.steps, task(kind)] } : s)) });
+    setSelected({ step: at, branch: step.steps.length });
   };
 
   const save = async () => {
@@ -89,7 +99,9 @@ function Editor({ id, start }: { id: string | null; start: WorkflowSpec }) {
     }
   };
 
-  const graph = <WorkflowGraph steps={spec.steps} experts={experts} selected={selected} onSelect={setSelected} onAdd={add} />;
+  const graph = (
+    <WorkflowGraph steps={spec.steps} experts={experts} selected={selected} onSelect={setSelected} onAdd={add} onAddBranch={addBranch} />
+  );
   const yamlPane = (
     <div className="flex min-h-0 min-w-0 flex-1 flex-col border-l border-line">
       <div className="flex items-center gap-2 border-b border-line px-3 py-1.5 font-mono text-[11px] text-faint">
@@ -145,11 +157,11 @@ function Editor({ id, start }: { id: string | null; start: WorkflowSpec }) {
         </Button>
       </header>
       <div className="flex min-h-0 flex-1 text-[13px]">
-        {mode !== "yaml" && <div className="min-w-0 flex-1 overflow-y-auto">{graph}</div>}
+        {mode !== "yaml" && <div className="min-w-0 flex-1 overflow-auto">{graph}</div>}
         {mode !== "visual" && yamlPane}
         {mode !== "yaml" && (
           <aside className="w-80 shrink-0 overflow-y-auto border-l border-line p-4">
-            <StepInspector spec={spec} index={selected} experts={experts} onChange={setSpec} />
+            <StepInspector spec={spec} selected={selected} experts={experts} onChange={setSpec} onSelect={setSelected} />
           </aside>
         )}
       </div>

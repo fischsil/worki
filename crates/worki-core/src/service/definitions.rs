@@ -1,8 +1,9 @@
-use super::ProjectService;
-use crate::definitions::{workflow, Definitions, Expert, ExpertSpec, Workflow, WorkflowSpec};
 use std::path::Path;
 
-use crate::definitions::expert;
+use super::ProjectService;
+use crate::definitions::{
+    expert, workflow, Definitions, Expert, ExpertSpec, Permission, Step, Workflow, WorkflowSpec,
+};
 use crate::{Error, Result, Writer};
 
 const EXPERT_ANSWER: &str = "Answer with only the complete SKILL.md file: its frontmatter between --- lines, then the instructions, and nothing else.";
@@ -79,14 +80,38 @@ impl ProjectService {
         self.definitions.workflow(id)
     }
 
-    /// The workflow's experts and agents exist, so a run can start it.
+    /// The workflow's experts and agents exist, and at most one step of a parallel step edits
+    /// files, so a run can start it.
     pub fn check_workflow(&self, spec: &WorkflowSpec) -> Result<()> {
         workflow::validate(spec)?;
         let (experts, agents) = workflow::references(spec);
         for id in experts {
             self.definitions.expert(id)?;
         }
-        self.check_agents(agents)
+        self.check_agents(agents)?;
+        for (i, step) in spec.steps.iter().enumerate() {
+            let Step::Parallel { steps, .. } = step else {
+                continue;
+            };
+            let editors = steps.iter().filter(|s| self.edits_files(s)).count();
+            if editors > 1 {
+                return Err(Error::Definition(format!(
+                    "step {}: at most one parallel step may edit files; make the others read-only experts",
+                    i + 1
+                )));
+            }
+        }
+        Ok(())
+    }
+
+    fn edits_files(&self, step: &Step) -> bool {
+        match step {
+            Step::Expert { expert, .. } => self
+                .definitions
+                .expert(expert)
+                .is_ok_and(|e| e.spec.permission != Permission::ReadOnly),
+            _ => true,
+        }
     }
 
     pub fn save_workflow(&self, id: Option<&str>, spec: &WorkflowSpec) -> Result<Workflow> {
