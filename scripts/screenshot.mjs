@@ -1,10 +1,14 @@
-// Captures one page at a phone's size: headless Chrome's window can't be narrower than 500 px, so
-// the size is set through the DevTools protocol instead.
-// Usage: node scripts/phone-screenshot.mjs <chrome> <profile dir> <url> <out.png>
+// Captures one page at a phone's or a desktop's size, after it ran for some seconds in real time.
+// Chrome's own --screenshot uses virtual time, where the chat sometimes never draws its messages;
+// and its window can't be narrower than 500 px, so the size is set through the DevTools protocol.
+// Usage: node scripts/screenshot.mjs <chrome> <profile dir> <url> <out.png> [phone|desktop]
 import { spawn } from "node:child_process";
 import { writeFileSync } from "node:fs";
 
-const [chrome, profile, url, out] = process.argv.slice(2);
+const [chrome, profile, url, out, device = "phone"] = process.argv.slice(2);
+const metrics = device === "phone"
+  ? { width: 390, height: 844, deviceScaleFactor: 3, mobile: true }
+  : { width: 1600, height: 1000, deviceScaleFactor: 2, mobile: false };
 const browser = spawn(chrome, ["--headless=new", "--disable-gpu", "--hide-scrollbars", "--force-dark-mode",
   "--remote-debugging-port=0", "--disable-site-isolation-trials", `--user-data-dir=${profile}`, "about:blank"], { stdio: ["ignore", "ignore", "pipe"] });
 
@@ -35,11 +39,11 @@ const send = (method, params = {}) =>
 
 await send("Page.bringToFront");
 await send("Emulation.setFocusEmulationEnabled", { enabled: true });
-await send("Emulation.setDeviceMetricsOverride", { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
+await send("Emulation.setDeviceMetricsOverride", metrics);
 await send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-color-scheme", value: "dark" }] });
 await send("Page.navigate", { url });
 await new Promise((r) => setTimeout(r, 8000));
-await send("Runtime.evaluate", {
+if (device === "phone") await send("Runtime.evaluate", {
   expression: `for (const el of document.querySelectorAll("*")) if (el.scrollHeight > el.clientHeight + 1 && getComputedStyle(el).overflowY !== "visible") el.scrollTop = el.scrollHeight`,
 });
 await new Promise((r) => setTimeout(r, 500));

@@ -19,14 +19,7 @@ scenes=${*:-hero start main chat agents terminal branch isolation settings accou
 for scene in $scenes; do
   # A fresh profile for every scene: what one scene saves would change the next.
   PROFILE="$PROFILES/$scene"
-  case $scene in phone-*)
-    node scripts/phone-screenshot.mjs "$CHROME" "$PROFILE" "http://localhost:$PORT/demo.html?scene=$scene" "$OUT/$scene.png"
-    echo "$OUT/$scene.png"
-    continue ;;
-  esac
-  "$CHROME" --headless=new --disable-gpu --hide-scrollbars --force-dark-mode \
-    --force-device-scale-factor=2 --window-size=1600,1000 --virtual-time-budget=20000 \
-    --user-data-dir="$PROFILE" --screenshot="$OUT/$scene.png" \
-    "http://localhost:$PORT/demo.html?scene=$scene" 2>/dev/null
+  case $scene in phone-*) device=phone ;; *) device=desktop ;; esac
+  node scripts/screenshot.mjs "$CHROME" "$PROFILE" "http://localhost:$PORT/demo.html?scene=$scene" "$OUT/$scene.png" "$device"
   echo "$OUT/$scene.png"
 done
