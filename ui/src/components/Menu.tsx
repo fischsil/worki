@@ -1,8 +1,8 @@
 import clsx from "clsx";
 import { Check } from "lucide-react";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useRef } from "react";
 
-import { below, FloatingPanel } from "./Floating";
+import { below, FloatingPanel, useAnchor } from "./Floating";
 
 interface MenuItem {
   key?: string;
@@ -23,13 +23,12 @@ export function Menu({
   items: MenuItem[];
   note?: ReactNode;
 }) {
-  const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const ref = useRef<HTMLDivElement>(null);
-  const close = () => setAnchor(null);
+  const { anchor, toggle, close } = useAnchor(ref);
 
   return (
     <div ref={ref} data-open={anchor ? "" : undefined}>
-      {trigger(() => setAnchor((a) => (a ? null : (ref.current?.getBoundingClientRect() ?? null))))}
+      {trigger(toggle)}
       {anchor && (
         <FloatingPanel owner={ref} place={below(anchor)} onClose={close}>
           <MenuItems items={items} onDone={close} />

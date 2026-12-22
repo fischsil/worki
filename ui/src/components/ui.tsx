@@ -10,13 +10,12 @@ import {
   useEffect,
   useLayoutEffect,
   useRef,
-  useState,
 } from "react";
 
 import { canAutoFocus } from "../lib/narrow";
 import { kbd } from "../lib/platform";
 import type { LogLine } from "../lib/api";
-import { below, FloatingPanel } from "./Floating";
+import { below, FloatingPanel, useAnchor } from "./Floating";
 
 /**
  * Inside a page (the Settings window) a `Dialog` renders as a plain section: title as heading,
@@ -132,11 +131,10 @@ export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectE
   );
 }
 
-/** An info icon that shows `children` in a popup below it when clicked. A click outside or Escape
- * closes it. */
+/** An info icon that shows `children` in a popup when clicked. */
 export function InfoTip({ children }: { children: ReactNode }) {
   const icon = useRef<HTMLButtonElement>(null);
-  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const { anchor, toggle, close } = useAnchor(icon);
 
   return (
     <>
@@ -148,7 +146,7 @@ export function InfoTip({ children }: { children: ReactNode }) {
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          setAnchor((a) => (a ? null : (icon.current?.getBoundingClientRect() ?? null)));
+          toggle();
         }}
         className={clsx(
           "relative inline-flex size-4 shrink-0 items-center justify-center rounded-full hover:text-fg pointer-coarse:after:absolute pointer-coarse:after:-inset-3",
@@ -161,7 +159,7 @@ export function InfoTip({ children }: { children: ReactNode }) {
         <FloatingPanel
           owner={icon}
           place={below(anchor, "start")}
-          onClose={() => setAnchor(null)}
+          onClose={close}
           className="w-80 rounded-lg border border-line bg-elevated px-3 py-2 text-[13px] leading-relaxed font-normal text-muted shadow-lg"
         >
           <div role="dialog" aria-label="More information">

@@ -1,12 +1,12 @@
 import { AppWindow, ChevronDown, Settings2 } from "lucide-react";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 
 import { api, defaultOpener, errorMessage, type OpenerApp } from "../lib/api";
 import { useAppIcon, useOpenerSettings } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { toast } from "../lib/toast";
 import { offers } from "../lib/transport";
-import { below, FloatingPanel } from "./Floating";
+import { below, FloatingPanel, useAnchor } from "./Floating";
 import { RemoteOpenInMenu } from "./RemoteOpenIn";
 
 export function AppIcon({ app, size = 16 }: { app: OpenerApp; size?: number }) {
@@ -29,9 +29,8 @@ export function OpenInMenu({ path, file }: { path: string; file?: string | null 
 function AppOpenInMenu({ path, file }: { path: string; file?: string | null }) {
   const { data: settings } = useOpenerSettings();
   const openDialog = useUi((s) => s.openDialog);
-  const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const ref = useRef<HTMLDivElement>(null);
-  const close = () => setAnchor(null);
+  const { anchor, toggle, close } = useAnchor(ref);
 
   const apps = settings?.apps ?? [];
   const primary = defaultOpener(settings);
@@ -61,7 +60,7 @@ function AppOpenInMenu({ path, file }: { path: string; file?: string | null }) {
           <span className="max-w-28 truncate">{primary ? primary.name : "Open in…"}</span>
         </button>
         <button
-          onClick={() => setAnchor((a) => (a ? null : (ref.current?.getBoundingClientRect() ?? null)))}
+          onClick={toggle}
           aria-label="Choose app"
           className="flex h-full items-center rounded-r-md border-l border-line px-1 text-muted hover:bg-hover hover:text-fg"
         >

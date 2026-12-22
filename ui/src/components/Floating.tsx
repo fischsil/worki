@@ -15,28 +15,36 @@ export function useDismiss(refs: RefObject<HTMLElement | null>[], open: boolean,
   latest.current = { refs, onClose };
   useEffect(() => {
     if (!open) return;
-    const inside = (e: Event) => latest.current.refs.some((r) => r.current?.contains(e.target as Node));
     const dismiss = () => latest.current.onClose();
-    const click = (e: MouseEvent) => !inside(e) && dismiss();
-    const scroll = (e: Event) => !inside(e) && dismiss();
+    const outside = (e: Event) => !latest.current.refs.some((r) => r.current?.contains(e.target as Node)) && dismiss();
     const esc = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
       e.stopImmediatePropagation();
       dismiss();
     };
-    window.addEventListener("mousedown", click);
+    window.addEventListener("mousedown", outside);
     window.addEventListener("keydown", esc, true);
     if (transient) {
       window.addEventListener("blur", dismiss);
-      window.addEventListener("scroll", scroll, true);
+      window.addEventListener("scroll", outside, true);
     }
     return () => {
-      window.removeEventListener("mousedown", click);
+      window.removeEventListener("mousedown", outside);
       window.removeEventListener("keydown", esc, true);
       window.removeEventListener("blur", dismiss);
-      window.removeEventListener("scroll", scroll, true);
+      window.removeEventListener("scroll", outside, true);
     };
   }, [open, transient]);
+}
+
+/** The open panel's anchor: `ref`'s rect while open. */
+export function useAnchor(ref: RefObject<HTMLElement | null>) {
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  return {
+    anchor,
+    toggle: () => setAnchor((a) => (a ? null : (ref.current?.getBoundingClientRect() ?? null))),
+    close: () => setAnchor(null),
+  };
 }
 
 /** Under `anchor`, aligned to its `align` edge, or above it when there is no room below. */

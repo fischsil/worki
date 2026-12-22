@@ -42,6 +42,7 @@ struct Handled {
 
 struct Ended {
     at: Instant,
+    keep: Duration,
     created_at: u64,
     turns: u32,
 }
@@ -169,19 +170,19 @@ fn refresh_runs(app: &App, state: &AppState, sessions: &[SessionInfo]) -> bool {
         } else {
             if let Some(s) = session {
                 handled(runs, s);
-                if status == RunStatus::Done {
-                    state.sessions.close(&s.id).ok();
-                    rpc::changed(app, &[Data::Sessions]);
-                } else {
-                    lock(&runs.ended).insert(
-                        s.id.clone(),
-                        Ended {
-                            at: Instant::now(),
-                            created_at: s.created_at,
-                            turns: s.turns_ended,
-                        },
-                    );
-                }
+                let keep = match status {
+                    RunStatus::Done => Duration::ZERO,
+                    _ => KEEP_CHAT,
+                };
+                lock(&runs.ended).insert(
+                    s.id.clone(),
+                    Ended {
+                        at: Instant::now(),
+                        keep,
+                        created_at: s.created_at,
+                        turns: s.turns_ended,
+                    },
+                );
             }
             finish(
                 state,
@@ -257,7 +258,7 @@ fn refresh_continued_runs(app: &App, state: &AppState, sessions: &[SessionInfo])
     changed
 }
 
-/// Closes a failed run's chat once it has sat idle for [`KEEP_CHAT`]. A chat the user went on
+/// Closes a finished run's chat once it has sat idle for its `keep` time. A chat the user went on
 /// with after the run is theirs and stays.
 fn close_ended_chats(app: &App, state: &AppState, sessions: &[SessionInfo]) {
     let runs = app.state::<JobRuns>();
@@ -265,6 +266,7 @@ fn close_ended_chats(app: &App, state: &AppState, sessions: &[SessionInfo]) {
     if ended.is_empty() {
         return;
     }
+    let mut closing = HashSet::new();
     ended.retain(|id, ended| {
         let Some(s) = sessions.iter().find(|s| &s.id == id) else {
             return false;
@@ -272,13 +274,14 @@ fn close_ended_chats(app: &App, state: &AppState, sessions: &[SessionInfo]) {
         if s.created_at != ended.created_at || s.turns_ended > ended.turns {
             return false;
         }
-        if busy(s) || ended.at.elapsed() < KEEP_CHAT {
+        if busy(s) || ended.at.elapsed() < ended.keep {
             return true;
         }
-        state.sessions.close(id).ok();
-        rpc::changed(app, &[Data::Sessions]);
+        closing.insert(id.clone());
         false
     });
+    drop(ended);
+    state.close_sessions(|s| closing.contains(&s.id));
 }
 
 /// Ends a run. Its chat is no longer reopened when worki starts again.

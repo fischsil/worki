@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { FolderGit2, FolderPlus, ListFilter, Plus, Server } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 
 import { type AccountAgent, accountsOf, agentTitle, builtInAgents, type Project, projectAccounts } from "../lib/api";
 import { type useAddProject, useAgentSettings, useIsolationSettings, useReorderProjects } from "../lib/queries";
@@ -28,44 +28,25 @@ export function useProjectAccounts(project: Project): AccountUse[] {
   return [...groups.values()];
 }
 
-/** The project's path and accounts, under its row while the row is hovered and no menu of it is open. */
-export function ProjectCard({ path, accounts }: { path: string; accounts: AccountUse[] }) {
-  const probe = useRef<HTMLSpanElement>(null);
-  const [row, setRow] = useState<DOMRect | null>(null);
-
-  useEffect(() => {
-    const el = probe.current?.parentElement;
-    if (!el) return;
-    const enter = () => !el.querySelector("[data-open]") && setRow(el.getBoundingClientRect());
-    const leave = () => setRow(null);
-    el.addEventListener("mouseenter", enter);
-    el.addEventListener("mouseleave", leave);
-    return () => {
-      el.removeEventListener("mouseenter", enter);
-      el.removeEventListener("mouseleave", leave);
-    };
-  }, []);
-
+/** The project's path and accounts, under its hovered row. */
+export function ProjectCard({
+  row,
+  onClose,
+  path,
+  accounts,
+}: {
+  row: DOMRect;
+  onClose: () => void;
+  path: string;
+  accounts: AccountUse[];
+}) {
   return (
-    <>
-      <span ref={probe} hidden />
-      {row && (
-        <FloatingPanel
-          place={(r) => ({ x: row.left + 24, y: below(row, "start")(r).y })}
-          onClose={() => setRow(null)}
-          className="pointer-events-none flex flex-col gap-0.5 rounded-md border border-line bg-elevated px-2 py-1 fs-sidebar-xs text-muted shadow-lg"
-          style={{ width: row.width - 28 }}
-        >
-          <ProjectCardBody path={path} accounts={accounts} />
-        </FloatingPanel>
-      )}
-    </>
-  );
-}
-
-function ProjectCardBody({ path, accounts }: { path: string; accounts: AccountUse[] }) {
-  return (
-    <>
+    <FloatingPanel
+      place={(r) => ({ x: row.left + 24, y: below(row)(r).y })}
+      onClose={onClose}
+      className="pointer-events-none flex flex-col gap-0.5 rounded-md border border-line bg-elevated px-2 py-1 fs-sidebar-xs text-muted shadow-lg"
+      style={{ width: row.width - 28 }}
+    >
       <span className="break-all">{path}</span>
       {accounts.length > 0 && (
         <span className="flex flex-wrap gap-x-3">
@@ -81,7 +62,7 @@ function ProjectCardBody({ path, accounts }: { path: string; accounts: AccountUs
           ))}
         </span>
       )}
-    </>
+    </FloatingPanel>
   );
 }
 

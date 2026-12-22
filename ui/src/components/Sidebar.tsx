@@ -11,7 +11,7 @@ import {
   Server,
   Settings,
 } from "lucide-react";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 
 import { isGit, type Project } from "../lib/api";
 import { isJobWorktree } from "../lib/jobs";
@@ -166,6 +166,7 @@ function ProjectNode({
   const openDialog = useUi((s) => s.openDialog);
   const { data: worktrees = [], error } = useWorktrees(project.id);
   const accounts = useProjectAccounts(project);
+  const [hovered, setHovered] = useState<DOMRect | null>(null);
   const git = isGit(project);
   const openPrs = useShownPullRequests(project);
   const prBranches = new Set(openPrs.map((pr) => pr.branch));
@@ -194,15 +195,21 @@ function ProjectNode({
       {dropAfter && <DropLine className="-bottom-2" />}
       <div
         {...dragProps}
+        onMouseEnter={(e) => !e.currentTarget.querySelector("[data-open]") && setHovered(e.currentTarget.getBoundingClientRect())}
+        onMouseLeave={() => setHovered(null)}
         className={clsx(
-          "group relative flex h-7 items-center gap-1 rounded-md pr-1 pl-1 select-none",
+          "group flex h-7 items-center gap-1 rounded-md pr-1 pl-1 select-none",
           folderSelected ? "bg-selected" : "hover:bg-hover",
         )}
       >
-        <ProjectCard
-          path={project.remote ? `${project.remote.host}:${project.repoPath}` : project.repoPath}
-          accounts={accounts}
-        />
+        {hovered && (
+          <ProjectCard
+            row={hovered}
+            onClose={() => setHovered(null)}
+            path={project.remote ? `${project.remote.host}:${project.repoPath}` : project.repoPath}
+            accounts={accounts}
+          />
+        )}
         <button
           className="flex min-w-0 flex-1 items-center gap-1"
           onClick={() => (git ? toggle(project.id) : folder && select(project.id, folder.path))}
