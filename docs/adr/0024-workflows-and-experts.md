@@ -31,8 +31,9 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
   can't be experts.
 - **Settings** go through the normal chat-setting path, as for jobs (ADR 0020): model and effort.
   `edit files` adds nothing: the step runs with the permissions configured for its agent profile
-  in the global settings, as any chat does. `read only` sets Claude's `plan` permission mode, and the step fails if the chat refuses
-  it. Other agents fail the step at its start: Codex has no such mode, and an ACP agent takes a
+  in the global settings, as any chat does. `read only` sets the agent's read-only mode
+  (`ChatAgent::read_only_mode`: Claude's `plan`), and the step fails if the chat refuses it.
+  Agents without one fail the step at its start: Codex has no such mode, and an ACP agent takes a
   mode it doesn't know without an error, so a read-only expert never runs with write access. See "Open" for hard
   enforcement.
 - **Any agent can call an expert** through `run_expert(expert, task)` on worki's MCP server
@@ -90,7 +91,9 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
   step gets all their final messages.
 - **`wait_for: me`** sets the run to `waiting`, which shows under "Needs you" until the user
   continues or stops the run.
-- **Each step runs through `start_chat`** and so through `Backend::launch` (ADR 0002). The
+- **Each step runs through `start_chat`** and so through `Backend::launch` (ADR 0002). Job runs,
+  workflow steps and `run_expert` start their chat and read its verdict through one module,
+  `chat_task`: the agent check, the read-only mode, the settings and the first message. The
   scheduler starts a step when the previous one ends; there is no second launch path. A step
   that passes closes its chat at once, like a `done` job run. A failed or waiting step keeps it
   open for the user until the run moves on to another step; a run that stops on a failure keeps

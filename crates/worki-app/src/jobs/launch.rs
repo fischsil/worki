@@ -2,17 +2,15 @@
 
 use std::path::PathBuf;
 
-use worki_core::jobs::{self, Job, JobRun, JobSpec, Place, RunStatus};
-use worki_core::launch::ChatAgent;
-use worki_core::{AgentProfile, CreateWorktree, Project, ProjectKind};
-use worki_pty::chat::ChatSetting;
+use worki_core::jobs::{self, Job, JobRun, Place, RunStatus};
+use worki_core::{CreateWorktree, Project, ProjectKind};
 use worki_pty::SessionState;
 
 use super::result::RESULT_INSTRUCTION;
 use super::{busy, lock, save, JobRuns, RunError};
+use crate::chat_task::{self, chat_profile};
 use crate::commands::create_worktree_tracked;
 use crate::rpc::{self, Data};
-use crate::sessions::start_chat;
 use crate::{err, App, AppState, CmdResult};
 
 pub(super) fn launch(app: &App, state: &AppState, job: Job) -> CmdResult<JobRun> {
@@ -99,24 +97,16 @@ async fn run_job(state: &AppState, job: &Job) -> Result<(String, PathBuf, Vec<St
     let resume = previous
         .filter(|run| job.spec.reuse_session && run.worktree_path.as_ref() == Some(&path))
         .and_then(|run| run.session_id);
-    let info = start_chat(
-        state,
-        project.id.clone(),
-        path.clone(),
-        profile.id.clone(),
+    let settings = chat_task::Settings {
+        model: job.spec.model.clone(),
+        effort: job.spec.effort.clone(),
+        permission_mode: job.spec.permission_mode.clone(),
+        read_only: false,
         resume,
-    )
-    .await?;
-    let warnings = apply_settings(state, &info.id, &job.spec);
-    state
-        .sessions
-        .send_message(
-            &info.id,
-            &format!("{}\n\n{RESULT_INSTRUCTION}", job.spec.prompt.trim_end()),
-            &[],
-        )
-        .map_err(err)?;
-    Ok((info.id, path, warnings))
+    };
+    let message = format!("{}\n\n{RESULT_INSTRUCTION}", job.spec.prompt.trim_end());
+    let started = chat_task::start(state, &project.id, &path, &profile, settings, &message).await?;
+    Ok((started.session_id, path, started.warnings))
 }
 
 /// One idle chat per job is enough: a new run closes the last one's, which "Open session" can
@@ -140,53 +130,6 @@ fn close_previous_chat(state: &AppState, job: &Job) -> Result<Option<JobRun>, Ru
         ));
     }
     Ok(Some(run))
-}
-
-fn apply_settings(state: &AppState, session: &str, spec: &JobSpec) -> Vec<String> {
-    apply_chat_settings(
-        state,
-        session,
-        [
-            ("Model", spec.model.clone().map(ChatSetting::Model)),
-            ("Effort", spec.effort.clone().map(ChatSetting::Effort)),
-            (
-                "Permission mode",
-                spec.permission_mode
-                    .clone()
-                    .map(ChatSetting::PermissionMode),
-            ),
-        ],
-    )
-}
-
-/// The agent profile `id`, if it can run as a chat; `what` names what it would run.
-pub(crate) fn chat_profile(state: &AppState, id: &str, what: &str) -> Result<AgentProfile, String> {
-    let settings = state.projects.agent_settings().map_err(err)?;
-    let profile = settings.profile(id).cloned().ok_or_else(|| {
-        format!("There is no agent \"{id}\" in the settings anymore; pick another one")
-    })?;
-    ChatAgent::of(&profile).ok_or_else(|| {
-        format!(
-            "{} can't run as a chat, so it can't run {what}",
-            profile.name
-        )
-    })?;
-    Ok(profile)
-}
-
-/// Applies each setting given; one the chat refuses becomes a warning.
-pub(crate) fn apply_chat_settings(
-    state: &AppState,
-    session: &str,
-    settings: impl IntoIterator<Item = (&'static str, Option<ChatSetting>)>,
-) -> Vec<String> {
-    settings
-        .into_iter()
-        .filter_map(|(label, setting)| {
-            let e = state.sessions.change_setting(session, &setting?).err()?;
-            Some(format!("{label} not set: {e}"))
-        })
-        .collect()
 }
 
 async fn workspace(state: &AppState, job: &Job, project: &Project) -> Result<PathBuf, RunError> {

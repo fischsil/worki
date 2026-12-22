@@ -10,7 +10,7 @@ use crate::rpc::{self, Data};
 use crate::sessions::discard_conversations;
 use crate::{err, AppState, CmdResult};
 
-pub(crate) mod launch;
+mod launch;
 pub(crate) mod result;
 pub(crate) mod status;
 

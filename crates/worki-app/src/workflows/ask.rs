@@ -9,7 +9,7 @@ use worki_core::launch::DELEGATE_MAX_RUN_SECS;
 use worki_pty::mcp::{Cancel, ToolOutcome};
 
 use super::run::{expert_task, start_task, task_message};
-use crate::jobs::status;
+use crate::chat_task;
 use crate::AppState;
 
 /// The experts an agent can run, one per line.
@@ -75,14 +75,9 @@ pub fn run(
             state.close_sessions(|s| s.id == id);
             return Ok(end(ToolOutcome::error(why)));
         }
-        let sessions = state.sessions.list();
-        let session = sessions.iter().find(|s| s.id == id);
-        let verdict = status::active(session);
+        let (verdict, answer) =
+            chat_task::outcome(state.sessions.list().iter().find(|s| s.id == id));
         if !verdict.status.is_active() {
-            let answer = session
-                .and_then(|s| s.outcome.as_ref())
-                .map(|o| o.text.trim().to_owned())
-                .filter(|t| !t.is_empty());
             if verdict.status == RunStatus::Done {
                 state.close_sessions(|s| s.id == id);
                 return Ok(end(ToolOutcome::ok(answer.unwrap_or_else(|| {

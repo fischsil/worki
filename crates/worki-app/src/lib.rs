@@ -5,6 +5,7 @@ mod accounts;
 mod activity;
 mod agents;
 mod awake;
+mod chat_task;
 mod commands;
 mod delegate;
 mod isolation;

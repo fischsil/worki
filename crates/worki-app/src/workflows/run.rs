@@ -7,22 +7,15 @@ use std::sync::Mutex;
 
 use worki_core::definitions::{Permission, Step, Workflow};
 use worki_core::jobs::RunStatus;
-use worki_core::launch::ChatAgent;
 use worki_core::workflow_runs::{self, Next, StepRun, WorkflowRun};
-use worki_pty::chat::ChatSetting;
 use worki_pty::SessionInfo;
 
-use crate::jobs::launch::{apply_chat_settings, chat_profile};
-use crate::jobs::result::RESULT_INSTRUCTION;
-use crate::jobs::status::{self, Verdict};
+use crate::chat_task::{self, chat_profile, Verdict, RESULT_INSTRUCTION};
 use crate::rpc::{self, Data};
-use crate::sessions::start_chat;
 use crate::{err, App, AppState, CmdResult};
 
 const NEVER_STARTED: &str = "worki stopped before the step started";
 const CLOSED: &str = "worki was closed during the step";
-/// The permission mode that only reads, for agents that offer it.
-const READ_ONLY_MODE: &str = "plan";
 
 /// Runs whose current step's chat is being started.
 #[derive(Default)]
@@ -136,16 +129,13 @@ fn follow(state: &AppState, step: &mut StepRun, sessions: &[SessionInfo]) -> Opt
         end_step(state, step, RunStatus::Failed, Some(NEVER_STARTED.into()));
         return None;
     };
-    let session = sessions.iter().find(|s| s.id == session_id);
-    let verdict = status::active(session);
+    let (verdict, output) = chat_task::outcome(sessions.iter().find(|s| s.id == session_id));
     if verdict.status.is_active() {
         step.status = verdict.status;
         step.message = verdict.message;
         return None;
     }
-    step.output = session
-        .and_then(|s| s.outcome.as_ref())
-        .map(|o| o.text.clone());
+    step.output = output;
     end_step(state, step, verdict.status, verdict.message.clone());
     if verdict.status == RunStatus::Done {
         state.close_sessions(|s| s.id == session_id);
@@ -347,45 +337,19 @@ pub(crate) async fn start_task(
     message: &str,
 ) -> Result<Started, String> {
     let profile = chat_profile(state, &task.profile, "an expert")?;
-    // Only Claude's chat refuses a permission mode it doesn't have; others would run with write access.
-    if task.read_only && ChatAgent::of(&profile) != Some(ChatAgent::Claude) {
-        return Err(format!(
-            "{} has no read-only mode worki can set, so it can't run a read-only expert",
-            profile.name
-        ));
-    }
-    let info = start_chat(
-        state,
-        project_id.to_owned(),
-        worktree.to_owned(),
-        profile.id.clone(),
-        None,
-    )
-    .await?;
-    if task.read_only {
-        let mode = ChatSetting::PermissionMode(READ_ONLY_MODE.into());
-        if let Err(e) = state.sessions.change_setting(&info.id, &mode) {
-            state.close_sessions(|s| s.id == info.id);
-            return Err(format!("The read-only mode was not set: {e}"));
-        }
-    }
-    let warnings = apply_chat_settings(
-        state,
-        &info.id,
-        [
-            ("Model", Some(ChatSetting::Model(task.model.clone()))),
-            ("Effort", Some(ChatSetting::Effort(task.effort.clone()))),
-        ],
-    );
-    state
-        .sessions
-        .send_message(&info.id, message, &[])
-        .map_err(err)?;
+    let settings = chat_task::Settings {
+        model: Some(task.model.clone()),
+        effort: Some(task.effort.clone()),
+        read_only: task.read_only,
+        ..Default::default()
+    };
+    let started =
+        chat_task::start(state, project_id, worktree, &profile, settings, message).await?;
     Ok(Started {
-        session_id: info.id,
+        session_id: started.session_id,
         profile_id: profile.id,
         expert_hash: task.expert_hash.clone(),
-        warnings,
+        warnings: started.warnings,
     })
 }
 

@@ -121,6 +121,15 @@ impl ChatAgent {
             _ => None,
         }
     }
+
+    /// The permission mode in which the agent only reads, if its chat enforces one. The others
+    /// accept any mode and would still edit files.
+    pub fn read_only_mode(self) -> Option<&'static str> {
+        match self {
+            Self::Claude => Some("plan"),
+            Self::Codex | Self::Antigravity | Self::Grok | Self::OpenCode => None,
+        }
+    }
 }
 
 /// Runs the agent without a terminal, talking its JSON protocol over stdin and stdout, in the
