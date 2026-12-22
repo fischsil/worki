@@ -57,6 +57,10 @@ export function Sidebar() {
           </span>
         )}
       </div>
+      <div className="shrink-0 px-2 pb-3">
+        <JobsEntry />
+        <LibraryEntries />
+      </div>
       <div className="flex items-center justify-between px-3 pb-1">
         <span className="fs-sidebar-xs font-semibold tracking-wide text-faint uppercase">Projects</span>
         <div className="flex items-center">
@@ -71,8 +75,6 @@ export function Sidebar() {
         </div>
       )}
       <nav ref={navRef} className="flex-1 overflow-y-auto px-2 pb-3">
-        <JobsEntry />
-        <LibraryEntries />
         <NeedsYou projects={allProjects} shown={projects} />
         {projects.map((p, i) => (
           <ProjectNode
