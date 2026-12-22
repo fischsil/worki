@@ -45,7 +45,7 @@ export function ExpertsView() {
 
   return (
     <div className="main-view flex h-full flex-col">
-      <ViewHeader icon={<UserRound size={15} className="text-muted" />} title="Experts" count={`${plural(experts.length, "expert")} · for every project`}>
+      <ViewHeader icon={<UserRound size={15} className="text-muted" />} title="Experts" count={plural(experts.length, "expert")}>
       </ViewHeader>
       <div className="main-view-panes flex min-h-0 flex-1 text-[13px]">
         <LibraryList
