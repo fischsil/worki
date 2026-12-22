@@ -8,7 +8,7 @@ import { useJobs, useJobTarget, useProjects } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { plural } from "../lib/text";
 import { JobSwitch, lastRunOf, NeedsYouBox, NeedsYouRow, RunDuration, StatusPill, useJobActions } from "./jobParts";
-import { JobPanel } from "./JobPanel";
+import { JobRuns } from "./JobPanel";
 import { ResizablePane } from "./ResizeHandle";
 import { Menu } from "./Menu";
 import { Button, IconButton, Input, Select } from "./ui";
@@ -25,11 +25,16 @@ export function JobsView() {
   const [query, setQuery] = useState("");
   const [project, setProject] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
-  const [editing, setEditing] = useState<{ jobId: string | null } | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [resets, setResets] = useState(0);
   const header = useHeaderActions();
   const select = (groupId: string | null) => {
-    setEditing(null);
+    setCreating(false);
     setOpen(groupId);
+  };
+  const create = () => {
+    setCreating(true);
+    setOpen(null);
   };
 
   const needsYou = runsNeedingUser(jobs);
@@ -55,7 +60,7 @@ export function JobsView() {
       </ViewHeader>
       <div className="main-view-panes flex min-h-0 flex-1">
         <ResizablePane panel="jobList" edge="right" className="flex-col text-[13px]">
-          <ListBar noun="job" onNew={() => setEditing({ jobId: null })}>
+          <ListBar noun="job" onNew={create}>
             <div className="relative ml-1 min-w-0 flex-1">
               <Search size={13} className="absolute top-2 left-2 text-faint" />
               <Input className="h-7 pl-7" placeholder="Search jobs" value={query} onChange={(e) => setQuery(e.target.value)} />
@@ -85,7 +90,7 @@ export function JobsView() {
             </Select>
           </div>
           {isFetched && jobs.length === 0 ? (
-            <Empty onCreate={() => setEditing({ jobId: null })} />
+            <Empty onCreate={create} />
           ) : (
             <div role="table" className="flex flex-col divide-y divide-line rounded-lg border border-line">
               <div role="row" className={clsx(ROW, "rounded-t-lg bg-panel/60 text-[11px] font-medium text-faint")}>
@@ -105,8 +110,8 @@ export function JobsView() {
                   }
                   place={placeLabel(group, projects.find((p) => p.id === group.projectId))}
                   open={selected?.groupId === group.groupId}
-                  onToggle={() => select(selected?.groupId === group.groupId && !editing ? null : group.groupId)}
-                  onEdit={() => setEditing({ jobId: group.id })}
+                  onToggle={() => select(selected?.groupId === group.groupId ? null : group.groupId)}
+                  onEdit={() => select(group.groupId)}
                 />
               ))}
               {shown.length === 0 && <p className="py-6 text-center text-xs text-muted">No job matches these filters.</p>}
@@ -115,19 +120,20 @@ export function JobsView() {
           <p className="mt-auto pt-2 text-[11px] text-faint">Jobs run only while worki is open.</p>
           </div>
         </ResizablePane>
-        {editing ? (
-          <JobDialog
-            key={editing.jobId ?? "new"}
-            jobId={editing.jobId}
-            projectId={project || null}
-            onClose={() => setEditing(null)}
-            inline={header.portal}
-          />
+        {creating ? (
+          <JobDialog jobId={null} projectId={project || null} onClose={() => setCreating(false)} inline={header.portal} />
         ) : selected ? (
-          <JobPanel key={selected.groupId} group={selected} onClose={() => setOpen(null)} onEdit={() => setEditing({ jobId: selected.id })} />
+          <JobDialog
+            key={`${selected.groupId}:${resets}`}
+            jobId={selected.id}
+            projectId={selected.projectId}
+            onClose={() => setResets((n) => n + 1)}
+            inline={header.portal}
+            after={<JobRuns group={selected} />}
+          />
         ) : (
           <div className="pane flex min-w-0 flex-1 items-center justify-center p-6 text-center text-[13px] text-muted">
-            Select a job to see its runs.
+            Select a job to change it, or + to add one.
           </div>
         )}
       </div>

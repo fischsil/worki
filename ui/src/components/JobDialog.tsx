@@ -58,12 +58,15 @@ export function JobDialog({
   projectId,
   onClose,
   inline,
+  after,
 }: {
   jobId: string | null;
   projectId: string | null;
   onClose: () => void;
   /** Shows the form as the Jobs screen's detail box, with its buttons put in the screen's header. */
   inline?: (actions: ReactNode) => ReactNode;
+  /** Shown under the form in the panel. */
+  after?: ReactNode;
 }) {
   const qc = useQueryClient();
   const narrow = useNarrow();
@@ -258,6 +261,7 @@ export function JobDialog({
   return (
     <JobFrame
       inline={inline}
+      after={after}
       title={existing ? "Edit job" : "Schedule a job"}
       onClose={onClose}
       footer={
@@ -390,12 +394,14 @@ export function JobDialog({
 
 function JobFrame({
   inline,
+  after,
   title,
   onClose,
   footer,
   children,
 }: {
   inline?: (actions: ReactNode) => ReactNode;
+  after?: ReactNode;
   title: string;
   onClose: () => void;
   footer: ReactNode;
@@ -412,7 +418,10 @@ function JobFrame({
       <header className="flex h-11 shrink-0 items-center border-b border-line px-4">
         <h2 className="font-semibold">{title}</h2>
       </header>
-      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">{children}</div>
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+        {children}
+        {after}
+      </div>
       {inline(footer)}
     </div>
   );
