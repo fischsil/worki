@@ -271,7 +271,7 @@ export function JobDialog({
             {existing ? "Save and run now" : "Run once now"}
           </Button>
           <Button variant="primary" className="max-md:flex-1" disabled={save.isPending || !project} onClick={() => save.mutate(false)}>
-            {existing ? "Save" : "Schedule"}
+            Save
           </Button>
         </>
       }

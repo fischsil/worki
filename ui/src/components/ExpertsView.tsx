@@ -9,8 +9,8 @@ import { plural } from "../lib/text";
 import { toast } from "../lib/toast";
 import { ExpertRunsWith } from "./AgentChips";
 import { ChangeWithPrompt, useDraft } from "./ChangeWithPrompt";
-import { ExpertDialog } from "./ExpertDialog";
-import { LibraryList, useHeaderActions, ViewHeader } from "./ViewHeader";
+import { NewExpert } from "./NewExpert";
+import { LibraryList, NewRow, useHeaderActions, ViewHeader } from "./ViewHeader";
 import { Menu } from "./Menu";
 import { Button, IconButton, Input, Textarea } from "./ui";
 
@@ -42,7 +42,11 @@ export function ExpertsView() {
   const line = useExpertLine();
   const qc = useQueryClient();
   const draft = useDraft();
-  const expert = experts.find((e) => e.id === selected) ?? experts[0];
+  const expert = creating ? undefined : (experts.find((e) => e.id === selected) ?? experts[0]);
+  const open = (id: string) => {
+    setCreating(false);
+    setSelected(id);
+  };
   const header = useHeaderActions();
   const act = async (action: () => Promise<unknown>) => {
     try {
@@ -68,10 +72,11 @@ export function ExpertsView() {
           onWrite={async (request) => {
             const created = await api.saveExpertText(null, await draft.expert(request, ""));
             await qc.invalidateQueries({ queryKey: keys.experts });
-            setSelected(created.id);
+            open(created.id);
           }}
           onNew={() => setCreating(true)}
         >
+          {creating && <NewRow noun="expert" />}
           {experts.map((e) => (
             <div
               key={e.id}
@@ -79,7 +84,7 @@ export function ExpertsView() {
               aria-current={e.id === expert?.id}
               className={clsx("group flex items-center gap-2 rounded-md px-2.5 py-1.5", e.id === expert?.id ? "bg-selected" : "hover:bg-hover")}
             >
-              <button onClick={() => setSelected(e.id)} className="flex min-w-0 flex-1 flex-col text-left">
+              <button onClick={() => open(e.id)} className="flex min-w-0 flex-1 flex-col text-left">
                 <span className="truncate font-semibold">{e.name}</span>
                 <span className="truncate text-[11px] text-muted">{line(e)}</span>
               </button>
@@ -103,14 +108,15 @@ export function ExpertsView() {
             An expert is one skill with its own agent, model and permissions. A workflow step runs it in a new session, and any agent can
             call it with <code>/expert</code>.
           </p>
-          {expert ? (
+          {creating ? (
+            <NewExpert onClose={() => setCreating(false)} onCreated={(e) => open(e.id)} headerActions={header.portal} />
+          ) : expert ? (
             <ExpertDetail key={expert.id} expert={expert} headerActions={header.portal} />
           ) : (
             isFetched && <p className="py-10 text-center text-muted">Create an expert, then use it in a workflow.</p>
           )}
         </div>
       </div>
-      {creating && <ExpertDialog onClose={() => setCreating(false)} onCreated={(e) => setSelected(e.id)} />}
     </div>
   );
 }

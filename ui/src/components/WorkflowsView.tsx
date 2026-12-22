@@ -11,7 +11,7 @@ import { toast } from "../lib/toast";
 import { useDraft } from "./ChangeWithPrompt";
 import { Menu } from "./Menu";
 import { IconButton } from "./ui";
-import { LibraryList, ViewHeader } from "./ViewHeader";
+import { LibraryList, NewRow, ViewHeader } from "./ViewHeader";
 import { WorkflowEditor } from "./WorkflowEditor";
 import { WorkflowRuns } from "./WorkflowRuns";
 
@@ -67,10 +67,10 @@ function WorkflowList() {
         <button role="listitem" aria-current={editing === null} onClick={() => openPage("workflows")} className={item(editing === null)}>
           <Activity size={13} className="text-muted" /> Runs
         </button>
+        {editing === NEW_WORKFLOW && <NewRow noun="workflow" />}
         {workflows.map((w) => (
           <WorkflowItem key={w.id} workflow={w} className={item(editing === w.id)} current={editing === w.id} />
         ))}
-        {editing === NEW_WORKFLOW && <span className={item(true)}>New workflow</span>}
         {workflows.length === 0 && <p className="px-2.5 py-3 text-xs text-muted">No workflows yet.</p>}
     </LibraryList>
   );

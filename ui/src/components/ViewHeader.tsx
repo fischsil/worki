@@ -50,6 +50,15 @@ export function ListBar({
   );
 }
 
+/** The selected row of an item that is not saved yet. */
+export function NewRow({ noun }: { noun: string }) {
+  return (
+    <span role="listitem" aria-current className="rounded-md bg-selected px-2.5 py-1.5 font-semibold">
+      New {noun}
+    </span>
+  );
+}
+
 /** The list box of the Workflows and Experts screens. */
 export function LibraryList({
   noun,

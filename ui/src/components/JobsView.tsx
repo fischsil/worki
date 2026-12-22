@@ -99,6 +99,11 @@ export function JobsView() {
                 <span>On</span>
                 <span />
               </div>
+              {creating && (
+                <div role="row" className={clsx(ROW, "bg-selected font-semibold")}>
+                  <span>New job</span>
+                </div>
+              )}
               {shown.map((group) => (
                 <JobRow
                   key={group.groupId}
