@@ -1,5 +1,17 @@
 use super::*;
 
+/// The environments this process created or started, the only ones it stops on quitting: a
+/// debug build and a release can run side by side.
+static IN_USE: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+fn mark_in_use(name: &str) {
+    IN_USE.lock().unwrap().insert(name.to_owned());
+}
+
+pub(super) fn in_use() -> BTreeSet<String> {
+    IN_USE.lock().unwrap().clone()
+}
+
 impl Container {
     /// Force-removes the named environments.
     pub(super) fn remove_all(&self, names: &[String], what: &str) -> Result<()> {
@@ -62,6 +74,7 @@ impl Container {
         mounts: &[Mount],
         ws: &Workspace,
     ) -> Result<()> {
+        mark_in_use(name);
         let mut mounts = mounts.to_vec();
         let mut env = Vec::new();
         let mut remapped = Vec::new();
@@ -189,6 +202,7 @@ impl Container {
     /// mounts made again first: git removes `.git/worktrees` with the last linked worktree, and
     /// engines won't start an environment whose mounted folder is gone.
     pub(super) fn ensure_running(&self, listed: &Listed, ws: Option<&Workspace>) -> Result<()> {
+        mark_in_use(&listed.name);
         if let Some((ws, worktree)) = ws.and_then(|ws| Some((ws, ws.worktree.as_deref()?))) {
             workspace_mounts(ws, worktree);
         }

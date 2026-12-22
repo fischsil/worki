@@ -42,7 +42,8 @@ and Docker Sandboxes (`sbx`, microVMs). The sbx spike is recorded in
   `WORKI_RESOURCES`) is read back (`made_with`) and compared with `MadeWith::of(ws)`; a mismatch is
   handled per `Outdated` ([0002](0002-pluggable-isolation-backends.md)).
 - **Lifecycle**: environments keep running when worki quits unless `stop_on_quit`
-  (`shutdown` → `stop`). Removing a worktree calls `release` (+ `release_everywhere` across running
+  (`shutdown` → `stop`), and then only the ones this process created or started, so a debug build
+  and a release don't stop each other's. Removing a worktree calls `release` (+ `release_everywhere` across running
   engines); removing a project calls `forget_project` for everything under its repo/worktree root.
 - **Snapshots**: sbx `template save`, others `commit`; the result becomes the isolation's
   image/template for new worktrees. An optional cleanup script runs before saving.

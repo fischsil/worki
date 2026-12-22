@@ -27,6 +27,9 @@ arriving. Callers (sessions, setup scripts, sign-ins, doctor UI) must not care w
   `Launch{program,args,env,clear_env,cwd}`.
 - `grant_access` runs for every isolation but SSH, `None` included: what it's given (agent
   folders, logins) every later `launch` in the worktree gets, without callers passing it again.
+- `None` runs commands in the user's login shell. A non-interactive one skips rc files, so its
+  launches get the `PATH` of a login interactive shell: an app started from the Dock has only
+  the system's, and agents installed in `~/.local/bin` would not be found.
 - `Outdated` (Keep / Replace / Refuse) decides what happens when an environment no longer matches
   its settings: sessions refuse while another session runs in the worktree, otherwise replace.
 - Doctor: `Check{id,label,ok,detail,fix?}` with separate pass/fail wording, written as the user

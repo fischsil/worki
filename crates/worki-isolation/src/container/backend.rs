@@ -222,13 +222,14 @@ impl Backend for Container {
     }
 
     fn shutdown(&self) -> Result<()> {
-        if self.engine.binary().is_err() || !self.engine_running() {
+        let in_use = lifecycle::in_use();
+        if in_use.is_empty() || self.engine.binary().is_err() || !self.engine_running() {
             return Ok(());
         }
         let running: Vec<String> = self
             .list()?
             .into_iter()
-            .filter(|s| s.running)
+            .filter(|s| s.running && in_use.contains(&s.name))
             .map(|s| s.name)
             .collect();
         if running.is_empty() {

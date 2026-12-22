@@ -83,6 +83,11 @@ pub fn user_shell() -> String {
     sh()
 }
 
+/// Git Bash keeps the `PATH` it gets from Windows.
+pub fn login_path() -> Option<String> {
+    None
+}
+
 pub fn sh() -> String {
     git_bash()
         .unwrap_or(Path::new("bash.exe"))

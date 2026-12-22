@@ -22,7 +22,8 @@ settings simple to evolve.
   its own only workspace. Extra facts live in
   git or the filesystem — base in `branch.<b>.workibase`, creation time from the admin dir's
   `commondir` mtime. Order: main checkout, then newest first.
-- **Paths**: data dir `~/Library/Application Support/worki`; per project `projects/<slug>/`
+- **Paths**: data dir `~/Library/Application Support/worki` (`worki-dev` for debug builds, so they
+  run beside a release; their logs go to `io.fibe.worki.dev`); per project `projects/<slug>/`
   (`claude/`, `shared/`); per worktree `worktrees/<name>-<sha8>`; default worktree root
   `~/worki/worktrees/<project slug>` (outside the repo and outside TCC folders).
 - **`.worki.toml`** in the repo shares `[worktree] base, setup` with the team

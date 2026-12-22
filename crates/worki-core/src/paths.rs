@@ -3,11 +3,7 @@ use std::path::{Path, PathBuf};
 /// The folder in [`worki_dir`] that holds the projects' worktrees.
 pub const WORKTREES: &str = "worktrees";
 
-pub fn data_dir() -> PathBuf {
-    dirs::data_dir()
-        .unwrap_or_else(|| PathBuf::from("."))
-        .join("worki")
-}
+pub use worki_isolation::data_dir;
 
 pub fn account_dir(id: &str) -> PathBuf {
     data_dir().join("accounts").join(slug(id))

@@ -4,7 +4,7 @@
 //! could make the human's own git run agent-written code is mounted read-only.
 
 use crate::trace::Traced;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};

@@ -47,7 +47,13 @@ impl Backend for NoIsolation {
     }
 
     fn launch(&self, req: &LaunchRequest) -> anyhow::Result<Launch> {
-        Ok(with_mac_agents(&mac_agents_store(), req))
+        let mut launch = with_mac_agents(&mac_agents_store(), req);
+        if !req.interactive {
+            if let Some(path) = os::login_path() {
+                launch.env.insert(0, ("PATH".into(), path));
+            }
+        }
+        Ok(launch)
     }
 
     fn grant_access(&self, ws: &Workspace) -> anyhow::Result<()> {

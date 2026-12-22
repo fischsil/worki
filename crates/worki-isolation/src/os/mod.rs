@@ -28,8 +28,8 @@ pub use platform::{
     INSTALL_PODMAN, USER_ISOLATION,
 };
 pub use shared::{
-    args_for, checks, command, link, native_path, set_mode, sh, shell_path, tool, unlink,
-    user_shell,
+    args_for, checks, command, link, login_path, native_path, set_mode, sh, shell_path, tool,
+    unlink, user_shell,
 };
 
 /// `path` in Git Bash spelling, quoted for a shell script.

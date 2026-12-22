@@ -306,11 +306,15 @@ pub(crate) fn fnv1a(path: &Path) -> u64 {
         })
 }
 
-/// Where worki keeps its own files.
-pub(crate) fn data_dir() -> PathBuf {
+/// Where worki keeps its own files. Debug builds keep theirs apart, so they run beside a release.
+pub fn data_dir() -> PathBuf {
     dirs::data_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("worki")
+        .join(if cfg!(debug_assertions) {
+            "worki-dev"
+        } else {
+            "worki"
+        })
 }
 
 pub fn validate_image_ref(image: &str) -> anyhow::Result<()> {

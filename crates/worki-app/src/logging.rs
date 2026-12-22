@@ -11,7 +11,11 @@ use tracing_subscriber::{fmt, EnvFilter};
 const DEFAULT_FILTER: &str =
     "warn,worki_app=info,worki_desktop=info,worki_server=info,worki_core=info,worki_isolation=info,worki_pty=info";
 
-const ID: &str = "io.fibe.worki";
+const ID: &str = if cfg!(debug_assertions) {
+    "io.fibe.worki.dev"
+} else {
+    "io.fibe.worki"
+};
 
 /// Where Tauri puts the app's log folder, so the desktop app and `worki-server` log to the same one.
 #[cfg(target_os = "macos")]

@@ -62,7 +62,8 @@ and chats again; the 4 MiB replay buffer fills them in.
 ### Process
 
 - The backend restores sessions itself at start.
-- A lock file allows one backend per data folder.
+- A lock file allows one backend per data folder. Debug builds have their own folder
+  ([0008](0008-persistence.md)).
 - `worki-server` runs `stop_everything` on SIGTERM.
 
 ## Plan

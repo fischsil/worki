@@ -3,6 +3,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
 use super::Mode;
+use crate::trace::Traced;
 
 /// The human's login shell, for commands that must find what their own terminal finds.
 pub fn user_shell() -> String {
@@ -10,6 +11,22 @@ pub fn user_shell() -> String {
         .ok()
         .filter(|s| !s.is_empty())
         .unwrap_or_else(|| super::platform::DEFAULT_SHELL.into())
+}
+
+/// The `PATH` of the human's own terminal. An app started from the Dock gets only the system's,
+/// and a login shell that isn't interactive skips the rc files that often extend it.
+pub fn login_path() -> Option<String> {
+    static PATH: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    PATH.get_or_init(|| {
+        let out = command(&user_shell(), ["-l", "-i", "-c", "echo; printenv PATH"])
+            .stdin(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .traced()
+            .output()
+            .ok()?;
+        crate::command_path(&out)
+    })
+    .clone()
 }
 
 /// `program` with `args`, which it reads back unchanged.
