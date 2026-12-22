@@ -13,7 +13,7 @@ import { ResizablePane } from "./ResizeHandle";
 import { Menu } from "./Menu";
 import { Button, IconButton, Input, Select } from "./ui";
 import { JobDialog } from "./JobDialog";
-import { ListBar, ViewHeader } from "./ViewHeader";
+import { ListBar, useHeaderActions, ViewHeader } from "./ViewHeader";
 
 type StatusFilter = "all" | "needsYou" | "active" | "paused";
 
@@ -27,6 +27,7 @@ export function JobsView() {
   const [status, setStatus] = useState<StatusFilter>("all");
   const [creating, setCreating] = useState(false);
   const [resets, setResets] = useState(0);
+  const header = useHeaderActions();
   const select = (groupId: string | null) => {
     setCreating(false);
     setOpen(groupId);
@@ -54,7 +55,9 @@ export function JobsView() {
 
   return (
     <div className="main-view flex h-full flex-col">
-      <ViewHeader icon={<Clock size={15} className="text-muted" />} title="Jobs" count={<>{plural(jobs.length, "job")} · {plural(projectCount, "project")}</>} />
+      <ViewHeader icon={<Clock size={15} className="text-muted" />} title="Jobs" count={<>{plural(jobs.length, "job")} · {plural(projectCount, "project")}</>}>
+        {header.slot}
+      </ViewHeader>
       <div className="main-view-panes flex min-h-0 flex-1">
         <ResizablePane panel="jobList" edge="right" className="flex-col text-[13px]">
           <ListBar noun="job" onNew={create}>
@@ -123,14 +126,14 @@ export function JobsView() {
           </div>
         </ResizablePane>
         {creating ? (
-          <JobDialog jobId={null} projectId={project || null} onClose={() => setCreating(false)} inline />
+          <JobDialog jobId={null} projectId={project || null} onClose={() => setCreating(false)} inline={header.portal} />
         ) : selected ? (
           <JobDialog
             key={`${selected.groupId}:${resets}`}
             jobId={selected.id}
             projectId={selected.projectId}
             onClose={() => setResets((n) => n + 1)}
-            inline
+            inline={header.portal}
             after={<JobRuns group={selected} />}
           />
         ) : (

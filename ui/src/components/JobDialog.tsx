@@ -33,7 +33,6 @@ import { WorkspaceIsolation } from "./WorkspaceIsolation";
 import { WorktreeEnvironmentDialog } from "./WorktreeIsolation";
 import { Button, Checkbox, ErrorText, Field, fieldClass, Input, Select, Textarea, WarnText } from "./ui";
 import { Dialog } from "./Dialog";
-import { BarActions, PaneBar } from "./ViewHeader";
 import { ProjectsPick } from "./ProjectsPick";
 import { createWorkflowFor, NEW_WORKFLOW, type Target, TargetChoice, WorkflowPick } from "./JobTarget";
 
@@ -64,8 +63,8 @@ export function JobDialog({
   jobId: string | null;
   projectId: string | null;
   onClose: () => void;
-  /** Shows the form as the Jobs screen's detail box, with its buttons in the bar on top. */
-  inline?: boolean;
+  /** Shows the form as the Jobs screen's detail box, with its buttons put in the screen's header. */
+  inline?: (actions: ReactNode) => ReactNode;
   /** Shown under the form in the panel. */
   after?: ReactNode;
 }) {
@@ -401,7 +400,7 @@ function JobFrame({
   footer,
   children,
 }: {
-  inline?: boolean;
+  inline?: (actions: ReactNode) => ReactNode;
   after?: ReactNode;
   title: string;
   onClose: () => void;
@@ -416,14 +415,14 @@ function JobFrame({
     );
   return (
     <div className="pane flex min-w-0 flex-1 flex-col text-[13px]">
-      <PaneBar>
-        <h2 className="min-w-0 truncate px-1.5 font-semibold">{title}</h2>
-        <BarActions>{footer}</BarActions>
-      </PaneBar>
+      <header className="flex h-11 shrink-0 items-center border-b border-line px-4">
+        <h2 className="font-semibold">{title}</h2>
+      </header>
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
         {children}
         {after}
       </div>
+      {inline(footer)}
     </div>
   );
 }

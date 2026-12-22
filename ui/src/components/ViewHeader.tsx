@@ -18,24 +18,12 @@ export function ViewHeader({ icon, title, count, className, children }: { icon?:
   );
 }
 
-const BAR = "flex shrink-0 flex-wrap items-center gap-1.5 border-b border-line px-2 py-1.5";
-
-/** The buttons of a bar, kept together on one line. */
-export function BarActions({ children }: { children: ReactNode }) {
-  return <span className="ml-auto flex flex-wrap items-center justify-end gap-1.5 whitespace-nowrap">{children}</span>;
-}
-
-/** The bar on top of a list or detail box, for its actions. */
-export function PaneBar({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={clsx(BAR, className)}>{children}</div>;
-}
-
-/** A bar on top of the detail box that the open item fills with its actions; hidden while empty. */
-export function usePaneBar() {
+/** Where a screen's detail box puts its Save actions: the right of the screen's header. */
+export function useHeaderActions() {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   return {
-    bar: <div ref={setSlot} className={clsx(BAR, "justify-end empty:hidden")} />,
-    portal: (actions: ReactNode) => slot && createPortal(<BarActions>{actions}</BarActions>, slot),
+    slot: <div ref={setSlot} className="ml-auto flex items-center gap-2" />,
+    portal: (actions: ReactNode) => slot && createPortal(actions, slot),
   };
 }
 
@@ -52,13 +40,13 @@ export function ListBar({
   children?: ReactNode;
 }) {
   return (
-    <PaneBar>
+    <div className="flex shrink-0 items-center gap-1 border-b border-line px-2 py-1.5">
       {write && <ChangeWithPrompt label="Create with agent" placeholder={write.placeholder} onChange={write.onWrite} />}
       <IconButton label={`New ${noun}`} onClick={onNew}>
         <Plus size={14} />
       </IconButton>
       {children}
-    </PaneBar>
+    </div>
   );
 }
 

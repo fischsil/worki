@@ -7,7 +7,7 @@ import { useAsyncAction } from "../lib/useAsyncAction";
 import { ExpertRunsWith } from "./AgentChips";
 import { Button, ErrorText, Field, Input, Textarea } from "./ui";
 
-/** A new expert in the Experts screen's detail box, with Cancel and Save in the bar on top. */
+/** A new expert in the Experts screen's detail box, with Cancel and Save in the header. */
 export function NewExpert({
   onClose,
   onCreated,

@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Check, Workflow as WorkflowIcon, X } from "lucide-react";
+import { Check, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { api, errorMessage, promptStep, type TaskStep, type WorkflowSpec, type WorkflowStep } from "../lib/api";
@@ -13,7 +13,7 @@ import { Segmented } from "./Segmented";
 import { StepInspector } from "./StepInspector";
 import { type NewStep, type Selection, WHOLE_WORKFLOW, WorkflowGraph } from "./WorkflowGraph";
 import { Button, Input, Textarea } from "./ui";
-import { BarActions, PaneBar, ViewHeader } from "./ViewHeader";
+import { ViewHeader } from "./ViewHeader";
 
 type Mode = "visual" | "yaml" | "both";
 
@@ -126,19 +126,15 @@ function Editor({ id, start, list }: { id: string | null; start: WorkflowSpec } 
 
   return (
     <div className="main-view flex h-full flex-col">
-      <ViewHeader icon={<WorkflowIcon size={15} className="text-muted" />} title="Workflows" />
-      <div className="main-view-panes flex min-h-0 flex-1 text-[13px]">
-        {list}
-        <div className="flex min-w-0 flex-1 flex-col gap-[inherit]">
-          <PaneBar className="pane">
+      <ViewHeader className="gap-2">
         <Input
           aria-label="Workflow name"
-          className="h-7 min-w-[160px] flex-1 max-w-[300px] font-semibold"
+          className="h-8 max-w-[300px] font-semibold"
           placeholder="Name this workflow"
           value={spec.name}
           onChange={(e) => setSpec({ ...spec, name: e.target.value })}
         />
-        <BarActions>
+        <span className="ml-auto" />
         <ChangeWithPrompt
           placeholder="Add a reviewer after the implementer; on failure go back to it, at most twice."
           onChange={async (request) => {
@@ -159,11 +155,11 @@ function Editor({ id, start, list }: { id: string | null; start: WorkflowSpec } 
         <Button variant="primary" onClick={save}>
           Save
         </Button>
-            </BarActions>
-          </PaneBar>
-          <div className="main-view-panes flex min-h-0 flex-1">
+      </ViewHeader>
+      <div className="main-view-panes flex min-h-0 flex-1 text-[13px]">
+        {list}
         {mode !== "yaml" && (
-          <div className="pane min-w-[200px] flex-1 overflow-auto">{graph}</div>
+          <div className="pane min-w-[260px] flex-1 overflow-auto">{graph}</div>
         )}
         {mode === "yaml" && <div className="pane flex min-h-0 min-w-0 flex-1 flex-col">{yamlBody}</div>}
         {mode === "both" && (
@@ -178,8 +174,6 @@ function Editor({ id, start, list }: { id: string | null; start: WorkflowSpec } 
             </div>
           </ResizablePane>
         )}
-          </div>
-        </div>
       </div>
     </div>
   );
