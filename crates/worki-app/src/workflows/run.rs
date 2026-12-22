@@ -193,6 +193,7 @@ fn advance(app: &App, state: &AppState, mut run: WorkflowRun) -> WorkflowRun {
         ),
         Next::Fail(message) => (RunStatus::Failed, Some(message), true),
         Next::Start { step, attempt } => {
+            close_step_chats(state, &run, false);
             let waits = matches!(run.plan.steps[step], Step::WaitForMe);
             let status = if waits {
                 RunStatus::Waiting
@@ -229,8 +230,8 @@ fn advance(app: &App, state: &AppState, mut run: WorkflowRun) -> WorkflowRun {
     save(state, run)
 }
 
-/// A run that ends closes its steps' chats; a failed one keeps the last step's, for the user to
-/// look at.
+/// A run that moves on or ends closes its steps' chats; a failed one keeps the last step's, for
+/// the user to look at.
 fn close_step_chats(state: &AppState, run: &WorkflowRun, keep_last: bool) {
     let end = run.steps.len() - if keep_last { run.current().len() } else { 0 };
     let ids: HashSet<&String> = run.steps[..end]

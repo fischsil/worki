@@ -92,8 +92,9 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
   continues or stops the run.
 - **Each step runs through `start_chat`** and so through `Backend::launch` (ADR 0002). The
   scheduler starts a step when the previous one ends; there is no second launch path. A step
-  that passes closes its chat at once, like a `done` job run; a failed or waiting step keeps it
-  open for the user.
+  that passes closes its chat at once, like a `done` job run. A failed or waiting step keeps it
+  open for the user until the run moves on to another step; a run that stops on a failure keeps
+  the failed step's chat.
 
 ### Storage of definitions
 
