@@ -1,5 +1,4 @@
 import clsx from "clsx";
-import { createPortal } from "react-dom";
 import { Info, Star, Users } from "lucide-react";
 import {
   type ButtonHTMLAttributes,
@@ -17,6 +16,7 @@ import {
 import { canAutoFocus } from "../lib/narrow";
 import { kbd } from "../lib/platform";
 import type { LogLine } from "../lib/api";
+import { below, FloatingPanel } from "./Floating";
 
 /**
  * Inside a page (the Settings window) a `Dialog` renders as a plain section: title as heading,
@@ -136,42 +136,7 @@ export function Select({ className, ...props }: SelectHTMLAttributes<HTMLSelectE
  * closes it. */
 export function InfoTip({ children }: { children: ReactNode }) {
   const icon = useRef<HTMLButtonElement>(null);
-  const popup = useRef<HTMLDivElement>(null);
-  const [at, setAt] = useState<{ top?: number; bottom?: number; left: number } | null>(null);
-
-  function toggle() {
-    if (at) return setAt(null);
-    const r = icon.current?.getBoundingClientRect();
-    if (!r) return;
-    const width = 320;
-    const left = Math.max(8, Math.min(r.left - 8, window.innerWidth - width - 8));
-    setAt(
-      r.bottom > window.innerHeight * 0.7
-        ? { bottom: window.innerHeight - r.top + 6, left }
-        : { top: r.bottom + 6, left },
-    );
-  }
-
-  useEffect(() => {
-    if (!at) return;
-    const inside = (t: EventTarget | null) =>
-      icon.current?.contains(t as Node) || popup.current?.contains(t as Node);
-    const click = (e: MouseEvent) => !inside(e.target) && setAt(null);
-    const esc = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      e.stopImmediatePropagation();
-      setAt(null);
-    };
-    const scroll = (e: Event) => !popup.current?.contains(e.target as Node) && setAt(null);
-    window.addEventListener("mousedown", click);
-    window.addEventListener("keydown", esc, true);
-    window.addEventListener("scroll", scroll, true);
-    return () => {
-      window.removeEventListener("mousedown", click);
-      window.removeEventListener("keydown", esc, true);
-      window.removeEventListener("scroll", scroll, true);
-    };
-  }, [at]);
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
 
   return (
     <>
@@ -179,32 +144,31 @@ export function InfoTip({ children }: { children: ReactNode }) {
         ref={icon}
         type="button"
         aria-label="More information"
-        aria-expanded={!!at}
+        aria-expanded={!!anchor}
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
-          toggle();
+          setAnchor((a) => (a ? null : (icon.current?.getBoundingClientRect() ?? null)));
         }}
         className={clsx(
           "relative inline-flex size-4 shrink-0 items-center justify-center rounded-full hover:text-fg pointer-coarse:after:absolute pointer-coarse:after:-inset-3",
-          at ? "text-accent" : "text-faint",
+          anchor ? "text-accent" : "text-faint",
         )}
       >
         <Info size={13} />
       </button>
-      {at &&
-        createPortal(
-          <div
-            ref={popup}
-            role="dialog"
-            aria-label="More information"
-            style={at}
-            className="fixed z-[60] w-80 rounded-lg border border-line bg-elevated px-3 py-2 text-[13px] leading-relaxed font-normal text-muted shadow-lg"
-          >
+      {anchor && (
+        <FloatingPanel
+          owner={icon}
+          place={below(anchor, "start")}
+          onClose={() => setAnchor(null)}
+          className="w-80 rounded-lg border border-line bg-elevated px-3 py-2 text-[13px] leading-relaxed font-normal text-muted shadow-lg"
+        >
+          <div role="dialog" aria-label="More information">
             {children}
-          </div>,
-          document.body,
-        )}
+          </div>
+        </FloatingPanel>
+      )}
     </>
   );
 }

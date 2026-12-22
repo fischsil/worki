@@ -7,7 +7,7 @@ import type { Operation } from "../lib/api";
 import { useProjects } from "../lib/queries";
 import { clockTime, elapsed, fullTime, useNow } from "../lib/time";
 import { LogView } from "./ui";
-import { useDismiss } from "./Menu";
+import { useDismiss } from "./Floating";
 
 /** The sidebar's activity indicator: the running operation's latest step, and the panel of recent ones. */
 export function ActivityButton({ fromRight = false }: { fromRight?: boolean }) {

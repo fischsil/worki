@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 
 import { canAutoFocus } from "../lib/narrow";
+import { useDismiss } from "./Floating";
 
 /** Every word typed appears in the branch name, in any order; empty matches everything. */
 export function matchesBranch(branch: string, query: string): boolean {
@@ -50,15 +51,7 @@ export function BranchPicker({
 
   useEffect(() => setCursor(Math.max(0, flat.indexOf(value))), [query, open]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => {
-      const target = e.target as Node;
-      if (!root.current?.contains(target) && !popup.current?.contains(target)) setOpen(false);
-    };
-    window.addEventListener("mousedown", close);
-    return () => window.removeEventListener("mousedown", close);
-  }, [open]);
+  useDismiss([root, popup], open, () => setOpen(false));
 
   // Drawn over everything (a dialog would clip it): under the field, as wide as it, down to the
   // window's bottom edge.
@@ -128,10 +121,6 @@ export function BranchPicker({
                 } else if (e.key === "Enter") {
                   e.preventDefault();
                   if (flat[cursor]) pick(flat[cursor]);
-                } else if (e.key === "Escape") {
-                  e.preventDefault();
-                  e.stopPropagation();
-                  setOpen(false);
                 }
               }}
               placeholder="Filter branches"

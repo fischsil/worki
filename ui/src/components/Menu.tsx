@@ -1,7 +1,8 @@
 import clsx from "clsx";
-import { createPortal } from "react-dom";
 import { Check } from "lucide-react";
-import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useRef, useState } from "react";
+
+import { below, FloatingPanel } from "./Floating";
 
 interface MenuItem {
   key?: string;
@@ -11,30 +12,6 @@ interface MenuItem {
   danger?: boolean;
   detail?: ReactNode;
   onSelect: (e: { altKey: boolean }) => void;
-}
-
-/** Calls `onClose` on a click outside `refs` or on Escape, while `open`; with `transient`, also on blur or scroll. */
-export function useDismiss(refs: RefObject<HTMLElement | null>[], open: boolean, onClose: () => void, transient = false) {
-  const latest = useRef({ refs, onClose });
-  latest.current = { refs, onClose };
-  useEffect(() => {
-    if (!open) return;
-    const dismiss = () => latest.current.onClose();
-    const click = (e: MouseEvent) => !latest.current.refs.some((r) => r.current?.contains(e.target as Node)) && dismiss();
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && dismiss();
-    window.addEventListener("mousedown", click);
-    window.addEventListener("keydown", esc);
-    if (transient) {
-      window.addEventListener("blur", dismiss);
-      window.addEventListener("scroll", dismiss, true);
-    }
-    return () => {
-      window.removeEventListener("mousedown", click);
-      window.removeEventListener("keydown", esc);
-      window.removeEventListener("blur", dismiss);
-      window.removeEventListener("scroll", dismiss, true);
-    };
-  }, [open, transient]);
 }
 
 export function Menu({
@@ -54,27 +31,13 @@ export function Menu({
     <div ref={ref} data-open={anchor ? "" : undefined}>
       {trigger(() => setAnchor((a) => (a ? null : (ref.current?.getBoundingClientRect() ?? null))))}
       {anchor && (
-        <FloatingPanel owner={ref} place={(r) => below(anchor, r)} onClose={close}>
+        <FloatingPanel owner={ref} place={below(anchor)} onClose={close}>
           <MenuItems items={items} onDone={close} />
           {note && <div className="mt-1 border-t border-line px-2 pt-1.5 pb-1 text-[11px] text-faint">{note}</div>}
         </FloatingPanel>
       )}
     </div>
   );
-}
-
-const GAP = 4;
-
-function below(anchor: DOMRect, r: DOMRect) {
-  const fits = anchor.bottom + GAP + r.height <= window.innerHeight - GAP;
-  return { x: anchor.right - r.width, y: fits ? anchor.bottom + GAP : anchor.top - GAP - r.height };
-}
-
-function clamp(p: { x: number; y: number }, r: DOMRect) {
-  return {
-    x: Math.max(GAP, Math.min(p.x, window.innerWidth - r.width - GAP)),
-    y: Math.max(GAP, Math.min(p.y, window.innerHeight - r.height - GAP)),
-  };
 }
 
 function MenuItems({ items, onDone }: { items: MenuItem[]; onDone: () => void }) {
@@ -105,41 +68,5 @@ export function ContextMenu({ at, items, onClose }: { at: { x: number; y: number
     <FloatingPanel key={`${at.x},${at.y}`} place={() => at} onClose={onClose}>
       <MenuItems items={items} onDone={onClose} />
     </FloatingPanel>
-  );
-}
-
-function FloatingPanel({
-  place,
-  owner,
-  onClose,
-  children,
-}: {
-  place: (r: DOMRect) => { x: number; y: number };
-  owner?: RefObject<HTMLElement | null>;
-  onClose: () => void;
-  children: ReactNode;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
-
-  useLayoutEffect(() => {
-    const r = ref.current?.getBoundingClientRect();
-    if (r) setPos(clamp(place(r), r));
-    // Placed once: callers remount the panel for a new anchor.
-  }, []);
-  useDismiss(owner ? [ref, owner] : [ref], true, onClose, true);
-
-  return createPortal(
-    <div
-      ref={ref}
-      data-overlay
-      onClick={(e) => e.stopPropagation()}
-      onContextMenu={(e) => e.preventDefault()}
-      className="fixed z-50 min-w-48 rounded-lg border border-line bg-elevated p-1 shadow-xl"
-      style={pos ? { left: pos.x, top: pos.y } : { left: 0, top: 0, visibility: "hidden" }}
-    >
-      {children}
-    </div>,
-    document.body,
   );
 }
