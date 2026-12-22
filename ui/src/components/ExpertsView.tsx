@@ -149,17 +149,7 @@ function ExpertDetail({ expert, headerActions }: { expert: Expert; headerActions
         onBlur={() => description.trim() && description !== expert.description && save({ description: description.trim() })}
       />
       <ExpertRunsWith value={spec} onChange={save} />
-      <div className="flex items-center gap-2">
-        <span className="text-[12px] font-medium">SKILL.md</span>
-        <span className="ml-auto" />
-        <ChangeWithPrompt
-          placeholder="Also check that the tests cover the change."
-          onChange={async (request) => {
-            const changed = await drafts.expert(request, draft ?? text ?? "");
-            if (await saveExpert(id, () => api.saveExpertText(id, changed))) toast(`Changed ${expert.name}`, "info");
-          }}
-        />
-      </div>
+      <span className="text-[12px] font-medium">SKILL.md</span>
       <Textarea
         className="min-h-[320px] font-mono text-[12px]"
         spellCheck={false}
@@ -169,9 +159,18 @@ function ExpertDetail({ expert, headerActions }: { expert: Expert; headerActions
       />
       <span className="text-xs text-muted">Changes apply to every workflow that uses {expert.name}.</span>
       {headerActions(
-        <Button variant="primary" disabled={draft === null} onClick={saveText}>
-          Save
-        </Button>,
+        <>
+          <ChangeWithPrompt
+            placeholder="Also check that the tests cover the change."
+            onChange={async (request) => {
+              const changed = await drafts.expert(request, draft ?? text ?? "");
+              if (await saveExpert(id, () => api.saveExpertText(id, changed))) toast(`Changed ${expert.name}`, "info");
+            }}
+          />
+          <Button variant="primary" disabled={draft === null} onClick={saveText}>
+            Save
+          </Button>
+        </>,
       )}
     </section>
   );
