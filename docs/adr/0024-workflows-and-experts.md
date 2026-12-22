@@ -155,7 +155,7 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
   parse. The user can edit the file after.
 - **Change with a prompt** is the same action for both, with the same button: one dialog asks
   what should change. An expert's SKILL.md is saved at once; a workflow's change lands in the
-  editor, and the user checks it before saving. "Write with a prompt" on the Experts and Workflows
+  editor, and the user checks it before saving. "Create with agent" on the Experts and Workflows
   screens makes a new one the same way; a new workflow is saved, then opens in the editor.
 - The workflow editor shows the steps as a graph and as YAML, side by side or alone; both edit
   the same file.

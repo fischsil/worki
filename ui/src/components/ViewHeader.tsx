@@ -34,7 +34,7 @@ export function LibraryList({
   return (
     <ResizablePane panel="libraryList" edge="right" className="flex-col">
       <div className="flex items-center gap-1 border-b border-line px-2 py-1.5">
-        <ChangeWithPrompt label="Write with a prompt" placeholder={writePlaceholder} onChange={onWrite} />
+        <ChangeWithPrompt label="Create with agent" placeholder={writePlaceholder} onChange={onWrite} />
         <IconButton label={`New ${noun}`} onClick={onNew}>
           <Plus size={14} />
         </IconButton>
