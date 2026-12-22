@@ -414,6 +414,8 @@ mod tests {
             Next::Fail("Step 1: why".into())
         );
         assert_eq!(next(&plan, &[ran(0, Done), ran(1, Failed)]), Next::Done);
+        let plan = [expert(OnFailure::Continue), expert(OnFailure::Stop)];
+        assert_eq!(next(&plan, &[ran(0, Failed)]), go(1, 1));
     }
 
     #[test]

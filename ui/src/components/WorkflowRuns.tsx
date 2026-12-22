@@ -39,7 +39,8 @@ export function WorkflowRuns() {
 }
 
 function RunRow({ run }: { run: WorkflowRun }) {
-  const [open, setOpen] = useState(runNeedsYou(run));
+  const [toggled, setOpen] = useState<boolean | null>(null);
+  const open = toggled ?? runNeedsYou(run);
   const { data: projects = [] } = useProjects();
   const project = projects.find((p) => p.id === run.projectId);
 
