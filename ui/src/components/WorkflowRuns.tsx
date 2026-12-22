@@ -11,7 +11,7 @@ import { stepTitle } from "./WorkflowGraph";
 import { Button, IconButton } from "./ui";
 
 
-function useOpenStep() {
+export function useOpenStep() {
   const openChat = useOpenChat();
   return (run: WorkflowRun, step: StepRun) => {
     if (!step.sessionId || !step.profileId) return;
@@ -94,7 +94,7 @@ const DOT: Record<StepStatus, string> = {
 const WORST: StepStatus[] = ["failed", "waiting", "running", "done", "skipped"];
 
 /** One dot per step of the plan, in the colour of its latest try; parallel steps show their worst branch. */
-function StepDots({ run }: { run: WorkflowRun }) {
+export function StepDots({ run }: { run: WorkflowRun }) {
   const { data: experts = [] } = useExperts();
   const agentName = useAgentNameOf();
   return (
@@ -157,11 +157,15 @@ export function RunSteps({ run, className }: { run: WorkflowRun; className?: str
   );
 }
 
+export function waitsForYourOk(run: WorkflowRun) {
+  const current = run.steps.at(-1);
+  return run.status === "waiting" && !!current && stepOf(run.plan.steps, current)?.kind === "waitForMe";
+}
+
 /** OK and stop, for the run's state. */
 function RunActions({ run }: { run: WorkflowRun }) {
   const act = useAct(keys.workflowRuns, keys.jobs);
-  const current = run.steps.at(-1);
-  const waitsForOk = run.status === "waiting" && current && stepOf(run.plan.steps, current)?.kind === "waitForMe";
+  const waitsForOk = waitsForYourOk(run);
   return (
     <>
       {waitsForOk && (
