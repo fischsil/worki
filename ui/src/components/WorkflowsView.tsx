@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Activity, Copy, MoreHorizontal, Trash2, Workflow as WorkflowIcon } from "lucide-react";
+import { Copy, History, MoreHorizontal, Trash2, Workflow as WorkflowIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { api, errorMessage, type Workflow } from "../lib/api";
@@ -65,7 +65,7 @@ function WorkflowList() {
       onNew={() => edit(null)}
     >
         <button role="listitem" aria-current={editing === null} onClick={() => openPage("workflows")} className={item(editing === null)}>
-          <Activity size={13} className="text-muted" /> Runs
+          <History size={13} className="text-muted" /> Runs
         </button>
         {editing === NEW_WORKFLOW && <NewRow noun="workflow" />}
         {workflows.map((w) => (
