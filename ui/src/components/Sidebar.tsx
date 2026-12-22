@@ -57,6 +57,9 @@ export function Sidebar() {
           </span>
         )}
       </div>
+      <div className="max-h-[40%] shrink-0 overflow-y-auto px-2 empty:hidden">
+        <NeedsYou projects={allProjects} shown={projects} />
+      </div>
       <div className="shrink-0 px-2 pb-3">
         <JobsEntry />
         <LibraryEntries />
@@ -75,7 +78,6 @@ export function Sidebar() {
         </div>
       )}
       <nav ref={navRef} className="flex-1 overflow-y-auto px-2 pb-3">
-        <NeedsYou projects={allProjects} shown={projects} />
         {projects.map((p, i) => (
           <ProjectNode
             key={p.id}

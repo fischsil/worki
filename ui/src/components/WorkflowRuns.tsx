@@ -112,19 +112,22 @@ export function RunSteps({ run, className }: { run: WorkflowRun; className?: str
   const agentName = useAgentNameOf();
   const openStep = useOpenStep();
   return (
-    <div className={clsx("flex flex-col gap-1", className)}>
+    <div className={clsx("flex flex-col", className)}>
       {run.steps.map((s, i) => {
         const plan = stepOf(run.plan.steps, s);
         return (
-          <div key={i} className="flex min-h-7 items-center gap-2 text-[12px]">
-            <span
-              className={clsx(
-                "flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-semibold text-white tabular-nums",
-                DOT[s.status],
-                s.status === "skipped" && "text-muted",
-              )}
-            >
-              {stepNumber(s.step, run.plan.steps[s.step]?.kind === "parallel" ? s.branch : null)}
+          <div key={i} className="flex min-h-8 items-center gap-2 text-[12px]">
+            <span className="relative flex w-[22px] shrink-0 items-center justify-center self-stretch">
+              <span className={clsx("absolute left-1/2 w-0.5 -translate-x-1/2 bg-faint/40", i === 0 ? "top-1/2" : "top-0", i === run.steps.length - 1 ? "bottom-1/2" : "bottom-0")} />
+              <span
+                className={clsx(
+                  "relative flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[10px] font-semibold text-white tabular-nums",
+                  DOT[s.status],
+                  s.status === "skipped" && "text-muted",
+                )}
+              >
+                {stepNumber(s.step, run.plan.steps[s.step]?.kind === "parallel" ? s.branch : null)}
+              </span>
             </span>
             <span className="min-w-0 flex-1 truncate">
               <span className="font-medium">{plan ? stepTitle(plan, experts, agentName) : "Removed step"}</span>
