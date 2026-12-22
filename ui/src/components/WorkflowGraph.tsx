@@ -1,8 +1,9 @@
 import clsx from "clsx";
-import { type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Columns2, Hand, MessageSquare, Plus, RotateCcw, UserRound } from "lucide-react";
 
 import { type Expert, stepNumber, type TaskStep, type WorkflowStep } from "../lib/api";
+import { layoutLoops, type Loop } from "../lib/loops";
 import { useAgentNameOf } from "../lib/queries";
 import { useExpertLine } from "./ExpertsView";
 import { Menu } from "./Menu";
@@ -45,9 +46,10 @@ export function WorkflowGraph({
   onAddBranch: (step: number, kind: TaskStep["kind"]) => void;
 }) {
   const is = (step: number, branch: number | null = null) => selected.step === step && selected.branch === branch;
+  const loops = useMemo(() => layoutLoops(steps), [steps]);
   return (
-    <div className={clsx("relative flex min-w-max flex-col items-center gap-1 py-4", loopsOf(steps).length ? "pr-72 pl-8" : "px-16")}>
-      <LoopArrows steps={steps} />
+    <div className="relative flex min-w-max flex-col items-center gap-1 py-4" style={loopRoom(loops)}>
+      <LoopArrows steps={steps} loops={loops} />
       <button
         onClick={() => onSelect(WHOLE_WORKFLOW)}
         className={clsx("w-64 rounded-lg border px-3 py-2 text-left", is(-1) ? "border-accent" : "border-line bg-elevated")}
@@ -145,24 +147,19 @@ function StepCard({
   );
 }
 
-interface Loop {
-  from: number;
-  to: number;
-  max: number;
-}
-
-function loopsOf(steps: WorkflowStep[]): Loop[] {
-  return steps.flatMap((s, from) =>
-    s.kind !== "waitForMe" && s.onFailure.kind === "backTo" ? [{ from, to: s.onFailure.step - 1, max: s.onFailure.max }] : [],
-  );
-}
-
 const LANE = 30;
 const CORNER = 6;
+const LABEL_WIDTH = 210;
 
-/** A dashed arrow from each step that goes back on failure to the step it goes back to, right of
- * the steps; shorter loops run inside longer ones. */
-function LoopArrows({ steps }: { steps: WorkflowStep[] }) {
+/** Room beside the steps for the loops' lanes, and on the right for their labels. */
+function loopRoom(loops: Loop[]) {
+  const lanes = (side: Loop["side"]) => Math.max(0, ...loops.filter((l) => l.side === side).map((l) => l.lane + 1));
+  if (!loops.length) return { paddingLeft: 64, paddingRight: 64 };
+  return { paddingLeft: 32 + lanes("left") * LANE, paddingRight: 36 + lanes("right") * LANE + LABEL_WIDTH };
+}
+
+/** A dashed arrow from each step that goes back on failure to the step it goes back to. */
+function LoopArrows({ steps, loops }: { steps: WorkflowStep[]; loops: Loop[] }) {
   const svg = useRef<SVGSVGElement>(null);
   const head = `loop${useId().replace(/\W/g, "")}`;
   const [drawn, setDrawn] = useState<{ d: string; label: string; labelAt: [number, number] }[]>([]);
@@ -172,19 +169,22 @@ function LoopArrows({ steps }: { steps: WorkflowStep[] }) {
     const draw = () => {
       const box = el.getBoundingClientRect();
       const at = (i: number) => el.querySelector(`[data-step="${i}"]`)?.getBoundingClientRect();
-      const lanesFrom = Math.max(...steps.map((_, i) => at(i)?.right ?? 0)) - box.left + 20;
-      const loops = loopsOf(steps).sort((a, b) => a.from - a.to - (b.from - b.to));
-      const labelX = lanesFrom + loops.length * LANE + 16;
+      const cards = steps.flatMap((_, i) => at(i) ?? []);
+      const right = Math.max(...cards.map((c) => c.right)) - box.left + 20;
+      const left = Math.min(...cards.map((c) => c.left)) - box.left - 20;
+      const rightLanes = Math.max(0, ...loops.filter((l) => l.side === "right").map((l) => l.lane + 1));
+      const labelX = right + rightLanes * LANE + 16;
       setDrawn(
-        loops.flatMap((loop, lane) => {
+        loops.flatMap((loop) => {
           const a = at(loop.from);
           const b = at(loop.to);
           if (!a || !b) return [];
-          const arriving = loops.slice(0, lane).filter((l) => l.to === loop.to).length;
-          const x = lanesFrom + lane * LANE;
-          const ay = a.top + a.height / 2 - box.top;
-          const by = b.top + 18 + arriving * 12 - box.top;
-          const d = `M ${a.right - box.left} ${ay} H ${x - CORNER} Q ${x} ${ay} ${x} ${ay - CORNER} V ${by + CORNER} Q ${x} ${by} ${x - CORNER} ${by} H ${b.right - box.left + 4}`;
+          const dir = loop.side === "right" ? 1 : -1;
+          const x = loop.side === "right" ? right + loop.lane * LANE : left - loop.lane * LANE;
+          const edge = (r: DOMRect) => (loop.side === "right" ? r.right : r.left) - box.left;
+          const ay = a.top + a.height * 0.3 - box.top;
+          const by = b.top + b.height * 0.55 + loop.arrival * 10 - box.top;
+          const d = `M ${edge(a)} ${ay} H ${x - dir * CORNER} Q ${x} ${ay} ${x} ${ay - CORNER} V ${by + CORNER} Q ${x} ${by} ${x - dir * CORNER} ${by} H ${edge(b) + dir * 4}`;
           return [{ d, label: `↺ step ${loop.from + 1} fails → back to ${loop.to + 1} · max ${loop.max}`, labelAt: [labelX, ay] }];
         }),
       );
@@ -193,7 +193,7 @@ function LoopArrows({ steps }: { steps: WorkflowStep[] }) {
     const observer = new ResizeObserver(draw);
     observer.observe(el);
     return () => observer.disconnect();
-  }, [steps]);
+  }, [steps, loops]);
   return (
     <svg ref={svg} className="pointer-events-none absolute inset-0 size-full overflow-visible text-removed" aria-hidden>
       <defs>
