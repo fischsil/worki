@@ -2,8 +2,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use std::path::{Path, PathBuf};
-
 use super::Kind;
 use crate::{Error, Result};
 
@@ -44,7 +42,7 @@ struct Frontmatter {
     permission: Permission,
 }
 
-pub fn parse(text: &str) -> Result<ExpertSpec> {
+fn parse(text: &str) -> Result<ExpertSpec> {
     let invalid = |m: String| Error::Definition(format!("SKILL.md: {m}"));
     let rest = text
         .trim_start_matches('\u{feff}')
@@ -71,7 +69,7 @@ pub fn parse(text: &str) -> Result<ExpertSpec> {
     Ok(spec)
 }
 
-pub fn render(spec: &ExpertSpec) -> Result<String> {
+fn render(spec: &ExpertSpec) -> Result<String> {
     let meta = Frontmatter {
         version: Some(VERSION),
         name: spec.name.trim().into(),
@@ -105,9 +103,8 @@ pub fn validate(spec: &ExpertSpec) -> Result<()> {
 impl Kind for ExpertSpec {
     const FOLDER: &'static str = "experts";
     const NOUN: &'static str = "expert";
-    fn file(id: &str) -> PathBuf {
-        Path::new(id).join("SKILL.md")
-    }
+    const EXTENSION: &'static str = "";
+    const INNER: Option<&'static str> = Some("SKILL.md");
     fn name(&self) -> &str {
         &self.name
     }

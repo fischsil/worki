@@ -241,8 +241,13 @@ button {
 :root[data-rounded] :is(.pane, .shell-pane) {
   border: 1px solid var(--line);
   border-radius: 18px;
-  overflow: hidden;
   background: var(--panel);
+}
+/* Layered, so a pane's own overflow utility still wins and the pane can scroll itself. */
+@layer components {
+  :root[data-rounded] :is(.pane, .shell-pane) {
+    overflow: hidden;
+  }
 }
 
 .diff-wrap .diff-table {

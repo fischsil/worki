@@ -20,11 +20,9 @@ export function LibraryView({ icon, title, count, actions, intro, children }: { 
         <span className="ml-auto" />
         {actions}
       </ViewHeader>
-      <div className="pane flex min-h-0 flex-1">
-        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4 text-[13px]">
-          <p className="max-w-[720px] text-xs text-muted">{intro}</p>
-          {children}
-        </div>
+      <div className="pane flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4 text-[13px]">
+        <p className="max-w-[720px] text-xs text-muted">{intro}</p>
+        {children}
       </div>
     </div>
   );

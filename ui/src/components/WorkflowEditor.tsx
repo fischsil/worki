@@ -8,7 +8,7 @@ import { keys, useAgentSettings, useExperts, useWorkflows } from "../lib/queries
 import { useUi } from "../lib/store";
 import { toast } from "../lib/toast";
 import { ChangeWithPrompt, useDraft } from "./ChangeWithPrompt";
-import { ResizeHandle } from "./ResizeHandle";
+import { ResizablePane } from "./ResizeHandle";
 import { Segmented } from "./Segmented";
 import { StepInspector } from "./StepInspector";
 import { type NewStep, type Selection, WHOLE_WORKFLOW, WorkflowGraph } from "./WorkflowGraph";
@@ -28,7 +28,6 @@ export function WorkflowEditor() {
 function Editor({ id, start }: { id: string | null; start: WorkflowSpec }) {
   const qc = useQueryClient();
   const openPage = useUi((s) => s.openPage);
-  const widths = useUi((s) => s.panelWidths);
   const { data: experts = [] } = useExperts();
   const draft = useDraft();
   const { data: agents } = useAgentSettings();
@@ -105,12 +104,8 @@ function Editor({ id, start }: { id: string | null; start: WorkflowSpec }) {
   const graph = (
     <WorkflowGraph steps={spec.steps} experts={experts} selected={selected} onSelect={setSelected} onAdd={add} onAddBranch={addBranch} />
   );
-  const yamlPane = (
-    <div
-      className={clsx("pane relative flex min-h-0 min-w-0 flex-col border-l border-line", mode === "yaml" ? "flex-1" : "min-w-[240px]")}
-      style={{ width: mode === "yaml" ? undefined : widths.workflowYaml }}
-    >
-      {mode !== "yaml" && <ResizeHandle panel="workflowYaml" edge="left" />}
+  const yamlBody = (
+    <>
       <div className="flex items-center gap-2 border-b border-line px-3 py-1.5 font-mono text-[11px] text-faint">
         <span className="truncate">workflows/{id ?? "new"}.yaml</span>
         <span className={clsx("ml-auto flex items-center gap-1", yamlError ? "text-removed" : "text-added")}>
@@ -125,7 +120,7 @@ function Editor({ id, start }: { id: string | null; start: WorkflowSpec }) {
         value={yaml}
         onChange={(e) => typeYaml(e.target.value)}
       />
-    </div>
+    </>
   );
 
   return (
@@ -165,18 +160,20 @@ function Editor({ id, start }: { id: string | null; start: WorkflowSpec }) {
       </ViewHeader>
       <div className="main-view-panes flex min-h-0 flex-1 text-[13px]">
         {mode !== "yaml" && (
-          <div className="pane flex min-w-[260px] flex-1">
-            <div className="min-w-0 flex-1 overflow-auto">{graph}</div>
-          </div>
+          <div className="pane min-w-[260px] flex-1 overflow-auto">{graph}</div>
         )}
-        {mode !== "visual" && yamlPane}
+        {mode === "yaml" && <div className="pane flex min-h-0 min-w-0 flex-1 flex-col">{yamlBody}</div>}
+        {mode === "both" && (
+          <ResizablePane panel="workflowYaml" className="min-h-0 flex-col">
+            {yamlBody}
+          </ResizablePane>
+        )}
         {mode !== "yaml" && (
-          <aside className="pane relative flex min-w-[240px] border-l border-line" style={{ width: widths.stepInspector }}>
-            <ResizeHandle panel="stepInspector" edge="left" />
+          <ResizablePane panel="stepInspector">
             <div className="min-h-0 flex-1 overflow-y-auto p-4">
               <StepInspector spec={spec} selected={selected} experts={experts} onChange={setSpec} onSelect={setSelected} />
             </div>
-          </aside>
+          </ResizablePane>
         )}
       </div>
     </div>

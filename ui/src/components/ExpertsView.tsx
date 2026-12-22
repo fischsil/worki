@@ -95,22 +95,22 @@ export function ExpertsView() {
 
 function ExpertDetail({ expert, onDeleted }: { expert: Expert; onDeleted: () => void }) {
   const qc = useQueryClient();
-  const writer = useDraft();
+  const { id, source: _source, hash: _hash, ...spec } = expert;
+  const drafts = useDraft();
   const saveExpert = useSaveExpert();
   const [name, setName] = useState(expert.name);
   const [description, setDescription] = useState(expert.description);
-  const { data: text } = useQuery({ queryKey: keys.expertText(expert.id), queryFn: () => api.expertText(expert.id) });
+  const { data: text } = useQuery({ queryKey: keys.expertText(id), queryFn: () => api.expertText(id) });
   const [draft, setDraft] = useState<string | null>(null);
   useEffect(() => setDraft(null), [text]);
 
-  const { id, source: _source, hash: _hash, ...spec } = expert;
-  const save = (change: Partial<ExpertSpec>) => saveExpert(expert.id, () => api.saveExpert(expert.id, { ...spec, ...change }));
+  const save = (change: Partial<ExpertSpec>) => saveExpert(id, () => api.saveExpert(id, { ...spec, ...change }));
   const saveText = async () => {
-    if (draft !== null && (await saveExpert(expert.id, () => api.saveExpertText(expert.id, draft)))) toast(`Saved ${expert.name}`);
+    if (draft !== null && (await saveExpert(id, () => api.saveExpertText(id, draft)))) toast(`Saved ${expert.name}`);
   };
   const remove = async () => {
     try {
-      await api.deleteExpert(expert.id);
+      await api.deleteExpert(id);
       await qc.invalidateQueries({ queryKey: keys.experts });
       onDeleted();
     } catch (e) {
@@ -128,7 +128,7 @@ function ExpertDetail({ expert, onDeleted }: { expert: Expert; onDeleted: () => 
           onChange={(e) => setName(e.target.value)}
           onBlur={() => name.trim() && name !== expert.name && save({ name: name.trim() })}
         />
-        <span className="font-mono text-[11px] text-faint">experts/{expert.id}/SKILL.md</span>
+        <span className="font-mono text-[11px] text-faint">experts/{id}/SKILL.md</span>
       </div>
       <Input
         aria-label="Description"
@@ -143,8 +143,8 @@ function ExpertDetail({ expert, onDeleted }: { expert: Expert; onDeleted: () => 
         <ChangeWithPrompt
           placeholder="Also check that the tests cover the change."
           onChange={async (request) => {
-            const changed = await writer.expert(request, draft ?? text ?? "");
-            if (await saveExpert(expert.id, () => api.saveExpertText(expert.id, changed))) toast(`Changed ${expert.name}`, "info");
+            const changed = await drafts.expert(request, draft ?? text ?? "");
+            if (await saveExpert(id, () => api.saveExpertText(id, changed))) toast(`Changed ${expert.name}`, "info");
           }}
         />
         <Button variant="ghost" className="text-removed" onClick={remove}>

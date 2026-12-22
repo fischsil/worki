@@ -2,8 +2,6 @@
 
 use serde::{Deserialize, Serialize};
 
-use std::path::PathBuf;
-
 use super::Kind;
 use crate::{Error, Result};
 
@@ -323,9 +321,8 @@ pub fn references(spec: &WorkflowSpec) -> (Vec<&str>, Vec<&str>) {
 impl Kind for WorkflowSpec {
     const FOLDER: &'static str = "workflows";
     const NOUN: &'static str = "workflow";
-    fn file(id: &str) -> PathBuf {
-        format!("{id}.yaml").into()
-    }
+    const EXTENSION: &'static str = ".yaml";
+    const INNER: Option<&'static str> = None;
     fn name(&self) -> &str {
         &self.name
     }

@@ -33,8 +33,10 @@ pub type Workflow = Definition<WorkflowSpec>;
 pub trait Kind: Sized {
     const FOLDER: &'static str;
     const NOUN: &'static str;
-    /// The file of `id`, inside the kind's folder.
-    fn file(id: &str) -> PathBuf;
+    /// Each definition is the entry `<id><EXTENSION>` in the kind's folder: the file itself, or a
+    /// folder that holds the file `INNER`.
+    const EXTENSION: &'static str;
+    const INNER: Option<&'static str>;
     fn name(&self) -> &str;
     fn parse(text: &str) -> Result<Self>;
     fn render(&self) -> Result<String>;
@@ -77,8 +79,13 @@ fn write(path: &Path, text: &str) -> Result<()> {
     Ok(())
 }
 
+fn entry<S: Kind>(dir: &Path, id: &str) -> PathBuf {
+    dir.join(S::FOLDER).join(format!("{id}{}", S::EXTENSION))
+}
+
 fn path<S: Kind>(dir: &Path, id: &str) -> PathBuf {
-    dir.join(S::FOLDER).join(S::file(id))
+    let entry = entry::<S>(dir, id);
+    S::INNER.map_or_else(|| entry.clone(), |file| entry.join(file))
 }
 
 fn missing<S: Kind>(id: &str) -> Error {
@@ -96,10 +103,6 @@ impl Definitions {
         }
     }
 
-    fn own(&self) -> &Path {
-        &self.sources[0].dir
-    }
-
     fn ids<S: Kind>(&self) -> Vec<String> {
         let mut ids: Vec<String> = Vec::new();
         for source in &self.sources {
@@ -108,7 +111,9 @@ impl Definitions {
             };
             for entry in entries.flatten() {
                 let name = entry.file_name().to_string_lossy().into_owned();
-                let id = name.strip_suffix(".yaml").unwrap_or(&name).to_owned();
+                let Some(id) = name.strip_suffix(S::EXTENSION).map(str::to_owned) else {
+                    continue;
+                };
                 if check_id(&id).is_ok()
                     && path::<S>(&source.dir, &id).is_file()
                     && !ids.contains(&id)
@@ -121,30 +126,24 @@ impl Definitions {
         ids
     }
 
-    /// The file as it is on disk, for editing.
-    pub fn text<S: Kind>(&self, id: &str) -> Result<String> {
+    /// The first source that has `id`, and the file's text there.
+    fn find<S: Kind>(&self, id: &str) -> Result<(&Source, String)> {
         check_id(id)?;
         self.sources
             .iter()
-            .find_map(|s| std::fs::read_to_string(path::<S>(&s.dir, id)).ok())
+            .find_map(|s| Some((s, std::fs::read_to_string(path::<S>(&s.dir, id)).ok()?)))
             .ok_or_else(|| missing::<S>(id))
     }
 
+    /// The file as it is on disk, for editing.
+    pub fn text<S: Kind>(&self, id: &str) -> Result<String> {
+        Ok(self.find::<S>(id)?.1)
+    }
+
     pub fn get<S: Kind>(&self, id: &str) -> Result<Definition<S>> {
-        check_id(id)?;
-        let read = |source: &Source| {
-            let text = std::fs::read_to_string(path::<S>(&source.dir, id)).ok()?;
-            Some(S::parse(&text).map(|spec| Definition {
-                id: id.into(),
-                spec,
-                source: source.name.into(),
-                hash: crate::secrets::fingerprint(&text),
-            }))
-        };
-        self.sources
-            .iter()
-            .find_map(read)
-            .unwrap_or_else(|| Err(missing::<S>(id)))
+        let (source, text) = self.find::<S>(id)?;
+        S::parse(&text)
+            .map(|spec| definition(id, spec, source, &text))
             .map_err(|e| Error::Definition(format!("{} {id}: {e}", S::NOUN)))
     }
 
@@ -163,31 +162,40 @@ impl Definitions {
 
     pub fn save_text<S: Kind>(&self, id: Option<&str>, text: &str) -> Result<Definition<S>> {
         let spec = S::parse(text)?;
+        let own = &self.sources[0];
         let id = match id {
             Some(id) => {
                 check_id(id)?;
-                if !path::<S>(self.own(), id).is_file() {
+                if !path::<S>(&own.dir, id).is_file() {
                     return Err(missing::<S>(id));
                 }
                 id.to_owned()
             }
             None => new_id(spec.name(), S::NOUN, &self.ids::<S>()),
         };
-        write(&path::<S>(self.own(), &id), text)?;
-        self.get(&id)
+        write(&path::<S>(&own.dir, &id), text)?;
+        Ok(definition(&id, spec, own, text))
     }
 
     /// Only the personal copy is deleted.
     pub fn delete<S: Kind>(&self, id: &str) -> Result<()> {
         check_id(id)?;
-        let folder = self.own().join(S::FOLDER).join(id);
-        let file = path::<S>(self.own(), id);
-        if folder.is_dir() {
-            std::fs::remove_dir_all(folder)?;
-        } else if file.exists() {
-            std::fs::remove_file(file)?;
+        let entry = entry::<S>(&self.sources[0].dir, id);
+        match S::INNER {
+            Some(_) if entry.is_dir() => std::fs::remove_dir_all(entry)?,
+            None if entry.is_file() => std::fs::remove_file(entry)?,
+            _ => {}
         }
         Ok(())
+    }
+}
+
+fn definition<S>(id: &str, spec: S, source: &Source, text: &str) -> Definition<S> {
+    Definition {
+        id: id.into(),
+        spec,
+        source: source.name.into(),
+        hash: crate::secrets::fingerprint(text),
     }
 }
 

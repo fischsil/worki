@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { useRef } from "react";
+import { type ReactNode, useRef } from "react";
 
 import { type Panel, PANEL_LIMITS, useUi } from "../lib/store";
 
@@ -49,6 +49,17 @@ export function ResizeHandle({ panel, edge }: { panel: Panel; edge: "left" | "ri
           vertical ? "h-px w-full" : "h-full w-px",
         )}
       />
+    </div>
+  );
+}
+
+/** A pane at its stored width, with a handle on its left edge. */
+export function ResizablePane({ panel, className, children }: { panel: Panel; className?: string; children: ReactNode }) {
+  const width = useUi((s) => s.panelWidths[panel]);
+  return (
+    <div className={clsx("pane relative flex border-l border-line", className)} style={{ width, minWidth: PANEL_LIMITS[panel].min }}>
+      <ResizeHandle panel={panel} edge="left" />
+      {children}
     </div>
   );
 }
