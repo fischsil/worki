@@ -127,7 +127,7 @@ function ExpertDetail({ expert, headerActions }: { expert: Expert; headerActions
 
   const save = (change: Partial<ExpertSpec>) => saveExpert(id, () => api.saveExpert(id, { ...spec, ...change }));
   const saveText = async () => {
-    if (draft !== null && (await saveExpert(id, () => api.saveExpertText(id, draft)))) toast(`Saved ${expert.name}`);
+    if (draft !== null && (await saveExpert(id, () => api.saveExpertText(id, draft)))) toast(`Saved ${expert.name}`, "info");
   };
 
   return (

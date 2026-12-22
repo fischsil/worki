@@ -95,7 +95,7 @@ function Editor({ id, start, list }: { id: string | null; start: WorkflowSpec } 
     try {
       const saved = await api.saveWorkflow(id, spec);
       await qc.invalidateQueries({ queryKey: keys.workflows });
-      toast(`Saved ${saved.name}`);
+      toast(`Saved ${saved.name}`, "info");
       editWorkflow(saved.id);
     } catch (e) {
       toast(errorMessage(e), "error");
