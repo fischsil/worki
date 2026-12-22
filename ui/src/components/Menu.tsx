@@ -3,7 +3,6 @@ import { createPortal } from "react-dom";
 import { Check } from "lucide-react";
 import { type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 
-
 interface MenuItem {
   key?: string;
   label: string;
@@ -14,21 +13,28 @@ interface MenuItem {
   onSelect: (e: { altKey: boolean }) => void;
 }
 
-/** Calls `onClose` on a click outside `ref` or on Escape, while `open`. */
-export function useDismiss(ref: RefObject<HTMLElement | null>, open: boolean, onClose: () => void) {
-  const latest = useRef(onClose);
-  latest.current = onClose;
+/** Calls `onClose` on a click outside `refs` or on Escape, while `open`; with `transient`, also on blur or scroll. */
+export function useDismiss(refs: RefObject<HTMLElement | null>[], open: boolean, onClose: () => void, transient = false) {
+  const latest = useRef({ refs, onClose });
+  latest.current = { refs, onClose };
   useEffect(() => {
     if (!open) return;
-    const click = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && latest.current();
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && latest.current();
+    const dismiss = () => latest.current.onClose();
+    const click = (e: MouseEvent) => !latest.current.refs.some((r) => r.current?.contains(e.target as Node)) && dismiss();
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && dismiss();
     window.addEventListener("mousedown", click);
     window.addEventListener("keydown", esc);
+    if (transient) {
+      window.addEventListener("blur", dismiss);
+      window.addEventListener("scroll", dismiss, true);
+    }
     return () => {
       window.removeEventListener("mousedown", click);
       window.removeEventListener("keydown", esc);
+      window.removeEventListener("blur", dismiss);
+      window.removeEventListener("scroll", dismiss, true);
     };
-  }, [ref, open]);
+  }, [open, transient]);
 }
 
 export function Menu({
@@ -45,7 +51,7 @@ export function Menu({
   const close = () => setAnchor(null);
 
   return (
-    <div ref={ref} className="relative" data-open={anchor ? "" : undefined}>
+    <div ref={ref} data-open={anchor ? "" : undefined}>
       {trigger(() => setAnchor((a) => (a ? null : (ref.current?.getBoundingClientRect() ?? null))))}
       {anchor && (
         <FloatingPanel owner={ref} place={(r) => below(anchor, r)} onClose={close}>
@@ -96,7 +102,7 @@ function MenuItems({ items, onDone }: { items: MenuItem[]; onDone: () => void })
 /** A menu at the pointer, for right-clicks. */
 export function ContextMenu({ at, items, onClose }: { at: { x: number; y: number }; items: MenuItem[]; onClose: () => void }) {
   return (
-    <FloatingPanel place={() => at} onClose={onClose}>
+    <FloatingPanel key={`${at.x},${at.y}`} place={() => at} onClose={onClose}>
       <MenuItems items={items} onDone={onClose} />
     </FloatingPanel>
   );
@@ -115,32 +121,13 @@ function FloatingPanel({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ x: number; y: number } | null>(null);
-  const close = useRef(onClose);
-  close.current = onClose;
-  const placeRef = useRef(place);
-  placeRef.current = place;
 
   useLayoutEffect(() => {
     const r = ref.current?.getBoundingClientRect();
-    if (r) setPos(clamp(placeRef.current(r), r));
-  }, [place]);
-
-  useEffect(() => {
-    const dismiss = () => close.current();
-    const inside = (t: Node) => ref.current?.contains(t) || owner?.current?.contains(t);
-    const outside = (e: MouseEvent) => !inside(e.target as Node) && dismiss();
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && dismiss();
-    window.addEventListener("mousedown", outside);
-    window.addEventListener("keydown", esc);
-    window.addEventListener("blur", dismiss);
-    window.addEventListener("scroll", dismiss, true);
-    return () => {
-      window.removeEventListener("mousedown", outside);
-      window.removeEventListener("keydown", esc);
-      window.removeEventListener("blur", dismiss);
-      window.removeEventListener("scroll", dismiss, true);
-    };
-  }, [owner]);
+    if (r) setPos(clamp(place(r), r));
+    // Placed once: callers remount the panel for a new anchor.
+  }, []);
+  useDismiss(owner ? [ref, owner] : [ref], true, onClose, true);
 
   return createPortal(
     <div

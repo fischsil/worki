@@ -23,7 +23,7 @@ export function ActivityButton({ fromRight = false }: { fromRight?: boolean }) {
   const isExpanded = (a: Operation) => toggled[a.id] ?? (a.status === "running" || isUnseen(a));
   const wide = shown.some((a) => isExpanded(a) && a.lines.length > 0);
 
-  useDismiss(root, open, () => setOpen(false));
+  useDismiss([root], open, () => setOpen(false));
   useEffect(() => {
     if (!open) return;
     return () => {
