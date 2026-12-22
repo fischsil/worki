@@ -10,6 +10,7 @@ use worki_core::Writer;
 use crate::activity::{track, Scope};
 use crate::{err, AppState, CmdResult};
 
+pub(crate) mod ask;
 pub(crate) mod run;
 
 #[worki_macros::command]

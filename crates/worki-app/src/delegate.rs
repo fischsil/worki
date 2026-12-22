@@ -259,6 +259,20 @@ impl Delegation {
         text
     }
 
+    fn run_expert(&self, args: &Value, cancel: &Cancel) -> Result<ToolOutcome, String> {
+        let text = |key: &str| args[key].as_str().filter(|s| !s.trim().is_empty());
+        let expert = text("expert").ok_or("Name the expert to run.")?;
+        let task = text("task").ok_or("Give the expert a task.")?;
+        crate::workflows::ask::run(
+            self.state(),
+            &self.project_id,
+            &self.worktree,
+            expert,
+            task,
+            cancel,
+        )
+    }
+
     fn run_agent(&self, args: &Value, cancel: &Cancel) -> Result<ToolOutcome, String> {
         let text = |key: &str| args[key].as_str().filter(|s| !s.trim().is_empty());
         let task = text("task").ok_or("Give the agent a task.")?;
@@ -337,6 +351,29 @@ on its own, without this conversation, so give it everything it needs. Agents: {
                 }),
             },
             ToolSpec {
+                name: "run_expert".into(),
+                description:
+                    "Runs one of the user's experts on a task, in your worktree, and \
+returns its final answer. An expert is a skill with its own agent, model and permissions; it works \
+in a new chat without this conversation, so give it everything it needs. `list_experts` names them."
+                        .into(),
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {
+                        "expert": { "type": "string", "description": "The expert's id, from `list_experts`." },
+                        "task": { "type": "string", "description": "What to do, with all the context it needs." },
+                    },
+                    "required": ["expert", "task"],
+                }),
+            },
+            ToolSpec {
+                name: "list_experts".into(),
+                description:
+                    "Lists the user's experts that `run_expert` can run, with what each does."
+                        .into(),
+                input_schema: json!({ "type": "object", "properties": {} }),
+            },
+            ToolSpec {
                 name: "list_projects".into(),
                 description: "Lists the projects and worktrees `run_agent` can run in: yours and \
 the other projects that let your agents in."
@@ -352,6 +389,10 @@ the other projects that let your agents in."
                 .run_agent(&args, cancel)
                 .unwrap_or_else(ToolOutcome::error),
             "list_projects" => ToolOutcome::ok(self.list_projects()),
+            "run_expert" => self
+                .run_expert(&args, cancel)
+                .unwrap_or_else(ToolOutcome::error),
+            "list_experts" => ToolOutcome::ok(crate::workflows::ask::list(self.state())),
             _ => ToolOutcome::error(format!("worki has no tool {name}")),
         }
     }

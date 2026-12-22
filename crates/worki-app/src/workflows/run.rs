@@ -275,39 +275,40 @@ fn launch_steps(app: &App, run: WorkflowRun) {
     });
 }
 
-struct Started {
-    session_id: String,
+pub(crate) struct Started {
+    pub session_id: String,
     profile_id: String,
     expert_hash: Option<String>,
     warnings: Vec<String>,
 }
 
 /// What a step's chat gets: its agent and settings, and the message that starts it.
-struct Task {
+pub(crate) struct Task {
     profile: String,
     model: String,
     effort: String,
     read_only: bool,
-    body: String,
+    pub body: String,
     input: String,
     expert_hash: Option<String>,
 }
 
+pub(crate) fn expert_task(state: &AppState, id: &str, input: &str) -> Result<Task, String> {
+    let e: worki_core::definitions::Expert = state.projects.definitions().get(id).map_err(err)?;
+    Ok(Task {
+        profile: e.spec.agent,
+        model: e.spec.model,
+        effort: e.spec.effort,
+        read_only: e.spec.permission == Permission::ReadOnly,
+        body: e.spec.instructions,
+        input: input.into(),
+        expert_hash: Some(e.hash),
+    })
+}
+
 fn task(state: &AppState, step: &Step) -> Result<Task, String> {
     match step {
-        Step::Expert { expert, input, .. } => {
-            let e: worki_core::definitions::Expert =
-                state.projects.definitions().get(expert).map_err(err)?;
-            Ok(Task {
-                profile: e.spec.agent,
-                model: e.spec.model,
-                effort: e.spec.effort,
-                read_only: e.spec.permission == Permission::ReadOnly,
-                body: e.spec.instructions,
-                input: input.clone(),
-                expert_hash: Some(e.hash),
-            })
-        }
+        Step::Expert { expert, input, .. } => expert_task(state, expert, input),
         Step::Prompt {
             prompt,
             agent,
@@ -333,7 +334,19 @@ async fn start_step(
     step: &StepRun,
 ) -> Result<Started, String> {
     let task = task(state, run.step_of(step))?;
-    let profile = chat_profile(state, &task.profile, "a workflow step")?;
+    let message = prompt(run, &task, run.previous_output().as_deref());
+    start_task(state, &run.project_id, &run.worktree_path, &task, &message).await
+}
+
+/// Starts a chat with the task's agent and settings in `worktree`, and sends it `message`.
+pub(crate) async fn start_task(
+    state: &AppState,
+    project_id: &str,
+    worktree: &Path,
+    task: &Task,
+    message: &str,
+) -> Result<Started, String> {
+    let profile = chat_profile(state, &task.profile, "an expert")?;
     // Only Claude's chat refuses a permission mode it doesn't have; others would run with write access.
     if task.read_only && ChatAgent::of(&profile) != Some(ChatAgent::Claude) {
         return Err(format!(
@@ -343,8 +356,8 @@ async fn start_step(
     }
     let info = start_chat(
         state,
-        run.project_id.clone(),
-        run.worktree_path.clone(),
+        project_id.to_owned(),
+        worktree.to_owned(),
         profile.id.clone(),
         None,
     )
@@ -364,15 +377,14 @@ async fn start_step(
             ("Effort", Some(ChatSetting::Effort(task.effort.clone()))),
         ],
     );
-    let previous = run.previous_output();
     state
         .sessions
-        .send_message(&info.id, &prompt(run, &task, previous.as_deref()), &[])
+        .send_message(&info.id, message, &[])
         .map_err(err)?;
     Ok(Started {
         session_id: info.id,
         profile_id: profile.id,
-        expert_hash: task.expert_hash,
+        expert_hash: task.expert_hash.clone(),
         warnings,
     })
 }

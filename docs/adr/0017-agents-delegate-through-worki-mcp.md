@@ -36,6 +36,9 @@ A host socket or port isn't reachable from every isolation ([0009](0009-agent-st
   caller's project in under "Agents from other projects may run tasks here"
   (`ProjectEnvironment::delegation`): no other project (the default), every project, or only the
   projects it names.
+- **`run_expert(expert, task)`** and **`list_experts`** run one of the user's experts in the
+  caller's worktree and name them (ADR 0024). Unlike `run_agent`, an expert runs as a chat, so it
+  gets the expert's model, effort and read-only mode; the tool returns the chat's final message.
 - **`list_projects`** lists the projects and worktrees `run_agent` can reach, read when it's
   called, so it follows worktree and access changes during a session. `ORCHESTRATOR_PROMPT`, which
   every caller gets, says other projects' code is only reachable through an agent there and to call

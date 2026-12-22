@@ -35,6 +35,15 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
   it. Other agents fail the step at its start: Codex has no such mode, and an ACP agent takes a
   mode it doesn't know without an error, so a read-only expert never runs with write access. See "Open" for hard
   enforcement.
+- **Any agent can call an expert** through `run_expert(expert, task)` on worki's MCP server
+  (ADR 0017); `list_experts` names them and `ORCHESTRATOR_PROMPT` mentions both. The expert runs
+  as a step does (`workflows/run.rs` `start_task`): a new chat in the caller's worktree with the
+  expert's agent, model, effort and permission, its SKILL.md body and the task as the first
+  message. The tool waits for the chat to end and returns its final message; the chat closes when
+  it is done and stays open when it fails. Cancel and `DELEGATE_MAX_RUN_SECS` close it.
+- **`/expert:<id> task`** in a chat's message box: the composer lists the experts beside the
+  agent's own commands, and sends the message as a request to run that expert with `run_expert`,
+  so it works with every chat agent. An agent's own terminal has no such command.
 
 ### Workflows
 
@@ -178,7 +187,7 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
   `Host`). A read-only expert then needs a place for its output outside the worktree.
 - **Typed inputs and outputs** for steps, if the final message proves too loose.
 - **A repo source** for team workflows, which must bring their experts with them.
-- **`run_expert`** in worki's MCP server (ADR 0017), so an agent can call an expert.
+- **`/expert` in agents' terminals**, through each agent's own skills or commands.
 
 ## Don't break
 
