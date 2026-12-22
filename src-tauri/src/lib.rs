@@ -83,6 +83,12 @@ fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     Ok(menu)
 }
 
+pub(crate) const APP_NAME: &str = if cfg!(debug_assertions) {
+    "worki dev"
+} else {
+    "worki"
+};
+
 #[allow(clippy::too_many_lines)]
 pub fn run() {
     let context = tauri::generate_context!();
@@ -173,6 +179,7 @@ pub fn run() {
             }
 
             if let Some(window) = app.get_webview_window("main") {
+                window.set_title(APP_NAME).ok();
                 fit_to_screen(&window);
             }
 

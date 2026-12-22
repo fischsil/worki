@@ -49,7 +49,13 @@ export function Sidebar() {
       style={{ width }}
     >
       <ResizeHandle panel="sidebar" edge="right" />
-      <div data-tauri-drag-region className="h-13 shrink-0" />
+      <div data-tauri-drag-region className="flex h-13 shrink-0 items-center justify-end px-3">
+        {import.meta.env.DEV && (
+          <span className="pointer-events-none rounded bg-warn/15 px-1.5 py-0.5 fs-sidebar-xs font-semibold text-warn uppercase">
+            dev
+          </span>
+        )}
+      </div>
       <div className="flex items-center justify-between px-3 pb-1">
         <span className="fs-sidebar-xs font-semibold tracking-wide text-faint uppercase">Projects</span>
         <div className="flex items-center">

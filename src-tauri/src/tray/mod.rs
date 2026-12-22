@@ -76,7 +76,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
         menu.remove(&copy)?;
     }
     let mut tray = TrayIconBuilder::with_id("worki")
-        .tooltip("worki")
+        .tooltip(crate::APP_NAME)
         .menu(&menu)
         .on_menu_event(|app, event| match event.id().as_ref() {
             SHOW => crate::show_window(app),
