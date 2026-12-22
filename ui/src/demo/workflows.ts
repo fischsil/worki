@@ -70,11 +70,13 @@ function yaml(spec: WorkflowSpec) {
   return lines.join("\n") + "\n";
 }
 
+const fieldOf = (chunk: string, k: string) => chunk.match(new RegExp(`^\\s*${k}:\\s*(.+)$`, "m"))?.[1].trim();
+
 /** Reads what [`yaml`] writes; enough for the demo's editor. */
 function fromYaml(text: string): WorkflowSpec {
   const name = text.match(/^name:\s*(.+)$/m)?.[1].trim() ?? "";
   const task = (chunk: string, onFailure: OnFailure): TaskStep => {
-    const field = (k: string) => chunk.match(new RegExp(`^\\s*${k}:\\s*(.+)$`, "m"))?.[1].trim();
+    const field = (k: string) => fieldOf(chunk, k);
     const id = field("expert");
     if (id) return { kind: "expert", expert: id, input: field("input") ?? "", onFailure };
     const prompt = field("prompt");
@@ -82,7 +84,7 @@ function fromYaml(text: string): WorkflowSpec {
     return { kind: "prompt", prompt, agent: field("agent") ?? "", model: field("model") ?? "", effort: field("effort") ?? "", onFailure };
   };
   const steps = text.split(/^- /m).slice(1).map((chunk): WorkflowStep => {
-    const field = (k: string) => chunk.match(new RegExp(`^\\s*${k}:\\s*(.+)$`, "m"))?.[1].trim();
+    const field = (k: string) => fieldOf(chunk, k);
     const backTo = Number(field("back_to_step"));
     const onFailure: OnFailure = backTo ? back(backTo, Number(field("max") ?? 1)) : field("on_failure") === "continue" ? { kind: "continue" } : stop;
     if (field("wait_for") === "me") return { kind: "waitForMe" };
@@ -96,7 +98,7 @@ function fromYaml(text: string): WorkflowSpec {
 
 const minutesAgo = (m: number) => Math.floor(Date.now() / 1000) - m * 60;
 const stepRun = (step: number, status: string, message: string | null, sessionId: string | null = null, attempt = 1) => ({
-  step, attempt, sessionId, profileId: sessionId ? "claude" : null, expertHash: null, status, message,
+  step, branch: 0, attempt, sessionId, profileId: sessionId ? "claude" : null, expertHash: null, status, message,
   startedAt: minutesAgo(40 - step * 5), finishedAt: status === "running" || status === "waiting" ? null : minutesAgo(36 - step * 5),
 });
 

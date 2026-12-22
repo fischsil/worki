@@ -314,10 +314,10 @@ export const api = {
     call<PullRequest>("create_pull_request", { worktreePath, base, title, body, draft }),
   draftPullRequest: (worktreePath: string, base: string, instructions: string, writer: Writer) =>
     call<{ title: string; body: string }>("draft_pull_request", { worktreePath, base, instructions, writer }),
-  draftExpert: (worktreePath: string, prompt: string, writer: Writer) =>
-    call<string>("draft_expert", { worktreePath, prompt, writer }),
-  draftWorkflow: (worktreePath: string, prompt: string, writer: Writer) =>
-    call<WorkflowSpec>("draft_workflow", { worktreePath, prompt, writer }),
+  draftExpert: (worktreePath: string, instructions: string, request: string, current: string, writer: Writer) =>
+    call<string>("draft_expert", { worktreePath, instructions, request, current, writer }),
+  draftWorkflow: (worktreePath: string, instructions: string, request: string, current: WorkflowSpec | null, writer: Writer) =>
+    call<WorkflowSpec>("draft_workflow", { worktreePath, instructions, request, current, writer }),
   draftCommits: (worktreePath: string, files: string[], instructions: string, writer: Writer) =>
     call<CommitDraft[]>("draft_commits", { worktreePath, files, instructions, writer }),
   compareBase: (worktreePath: string, base: string) => call<string>("compare_base", { worktreePath, base }),

@@ -1,4 +1,5 @@
 import clsx from "clsx";
+import type { ReactNode } from "react";
 import { Columns2, CornerUpLeft, Hand, MessageSquare, Plus, UserRound } from "lucide-react";
 
 import { type Expert, stepNumber, type TaskStep, type WorkflowStep } from "../lib/api";
@@ -59,7 +60,7 @@ export function WorkflowGraph({
         <span className="text-[10px] font-semibold tracking-wide text-faint">START</span>
         <span className="block font-semibold">Workflow</span>
       </button>
-      <AddButton at={0} onAdd={onAdd} />
+      <AddButton label="Add a step at 1" kinds={STEP_KINDS} onAdd={(kind) => onAdd(0, kind)} />
       {steps.map((step, i) => (
         <div key={i} className="flex flex-col items-center gap-1">
           {step.kind === "parallel" ? (
@@ -82,13 +83,13 @@ export function WorkflowGraph({
                     className="w-52"
                   />
                 ))}
-                <AddButton label="Add a step in parallel" branch onAdd={(_, kind) => onAddBranch(i, kind as TaskStep["kind"])} />
+                <AddButton label="Add a step in parallel" kinds={BRANCH_KINDS} onAdd={(kind) => onAddBranch(i, kind)} />
               </div>
             </div>
           ) : (
             <StepCard step={step} label={`STEP ${i + 1}`} experts={experts} selected={is(i)} onClick={() => onSelect({ step: i, branch: null })} />
           )}
-          <AddButton at={i + 1} onAdd={onAdd} />
+          <AddButton label={`Add a step at ${i + 2}`} kinds={STEP_KINDS} onAdd={(kind) => onAdd(i + 1, kind)} />
         </div>
       ))}
     </div>
@@ -144,39 +145,30 @@ function StepCard({
   );
 }
 
-function AddButton({
-  at = 0,
-  label = `Add a step at ${at + 1}`,
-  branch = false,
-  onAdd,
-}: {
-  at?: number;
-  label?: string;
-  branch?: boolean;
-  onAdd: (at: number, kind: NewStep) => void;
-}) {
-  const items = [
-    { label: "An agent with a prompt", icon: <MessageSquare size={13} />, onSelect: () => onAdd(at, "prompt") },
-    { label: "An expert", icon: <UserRound size={13} />, onSelect: () => onAdd(at, "expert") },
-  ];
-  if (!branch)
-    items.push(
-      { label: "Steps in parallel", icon: <Columns2 size={13} />, onSelect: () => onAdd(at, "parallel") },
-      { label: "Wait for my OK", icon: <Hand size={13} />, onSelect: () => onAdd(at, "waitForMe") },
-    );
+const ADD: Record<NewStep, { label: string; icon: ReactNode }> = {
+  prompt: { label: "An agent with a prompt", icon: <MessageSquare size={13} /> },
+  expert: { label: "An expert", icon: <UserRound size={13} /> },
+  parallel: { label: "Steps in parallel", icon: <Columns2 size={13} /> },
+  waitForMe: { label: "Wait for my OK", icon: <Hand size={13} /> },
+};
+
+function AddButton<K extends NewStep>({ label, kinds, onAdd }: { label: string; kinds: K[]; onAdd: (kind: K) => void }) {
   return (
     <Menu
       trigger={(open) => (
         <button
           onClick={open}
           aria-label={label}
-          title={branch ? label : undefined}
+          title={label}
           className="flex size-5 shrink-0 items-center justify-center rounded-full border border-line bg-panel text-muted hover:border-accent hover:text-accent"
         >
           <Plus size={11} />
         </button>
       )}
-      items={items}
+      items={kinds.map((kind) => ({ ...ADD[kind], onSelect: () => onAdd(kind) }))}
     />
   );
 }
+
+const STEP_KINDS: NewStep[] = ["prompt", "expert", "parallel", "waitForMe"];
+const BRANCH_KINDS: TaskStep["kind"][] = ["prompt", "expert"];

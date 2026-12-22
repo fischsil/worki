@@ -4,6 +4,7 @@ use crate::State;
 use worki_core::definitions::{workflow, Expert, ExpertSpec, Workflow, WorkflowSpec};
 use worki_core::workflow_runs::WorkflowRun;
 
+use worki_core::service::Draft;
 use worki_core::Writer;
 
 use crate::activity::{track, Scope};
@@ -138,7 +139,9 @@ pub fn dismiss_workflow_run(state: State<'_, AppState>, id: String) -> CmdResult
 pub async fn draft_expert(
     state: State<'_, AppState>,
     worktree_path: PathBuf,
-    prompt: String,
+    instructions: String,
+    request: String,
+    current: String,
     writer: Writer,
 ) -> CmdResult<String> {
     let scope = Scope::worktree(&worktree_path);
@@ -147,9 +150,14 @@ pub async fn draft_expert(
         "Write an expert",
         scope,
         |_| async move {
+            let draft = Draft {
+                worktree: &worktree_path,
+                instructions: &instructions,
+                request: &request,
+            };
             state
                 .projects
-                .draft_expert(&worktree_path, &prompt, &writer)
+                .draft_expert(&draft, &current, &writer)
                 .await
                 .map_err(err)
         },
@@ -161,7 +169,9 @@ pub async fn draft_expert(
 pub async fn draft_workflow(
     state: State<'_, AppState>,
     worktree_path: PathBuf,
-    prompt: String,
+    instructions: String,
+    request: String,
+    current: Option<WorkflowSpec>,
     writer: Writer,
 ) -> CmdResult<WorkflowSpec> {
     let scope = Scope::worktree(&worktree_path);
@@ -170,9 +180,14 @@ pub async fn draft_workflow(
         "Write a workflow",
         scope,
         |_| async move {
+            let draft = Draft {
+                worktree: &worktree_path,
+                instructions: &instructions,
+                request: &request,
+            };
             state
                 .projects
-                .draft_workflow(&worktree_path, &prompt, &writer)
+                .draft_workflow(&draft, current.as_ref(), &writer)
                 .await
                 .map_err(err)
         },

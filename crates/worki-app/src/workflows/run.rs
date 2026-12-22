@@ -13,7 +13,8 @@ use worki_pty::chat::ChatSetting;
 use worki_pty::SessionInfo;
 
 use crate::jobs::launch::{apply_chat_settings, chat_profile};
-use crate::jobs::{result::RESULT_INSTRUCTION, status};
+use crate::jobs::result::RESULT_INSTRUCTION;
+use crate::jobs::status::{self, Verdict};
 use crate::rpc::{self, Data};
 use crate::sessions::start_chat;
 use crate::{err, App, AppState, CmdResult};
@@ -105,32 +106,32 @@ pub fn refresh(app: &App, state: &AppState, sessions: &[SessionInfo]) -> bool {
             changed = true;
             continue;
         }
-        let before = run.clone();
-        let mut seen = run.seen;
-        for step in run
+        let mut moved = false;
+        let ended: Vec<Verdict> = run
             .current_mut()
             .iter_mut()
             .filter(|s| s.status.is_active())
-        {
-            follow(state, step, sessions, &mut seen);
-        }
-        run.seen = seen;
+            .filter_map(|step| {
+                let was = (step.status, step.message.clone());
+                let ended = follow(state, step, sessions);
+                moved |= was != (step.status, step.message.clone());
+                ended
+            })
+            .collect();
+        run.seen = ended.iter().fold(run.seen, |seen, v| v.seen(seen));
         if run.current().iter().all(|s| !s.status.is_active()) {
             advance(app, state, run);
             changed = true;
-        } else {
-            show_active(&mut run);
-            if run != before {
-                save(state, run);
-                changed = true;
-            }
+        } else if show_active(&mut run) || moved {
+            save(state, run);
+            changed = true;
         }
     }
     changed
 }
 
-/// Takes what a step's chat does now into the step; ends it when the chat did.
-fn follow(state: &AppState, step: &mut StepRun, sessions: &[SessionInfo], seen: &mut bool) {
+/// Takes what a step's chat does now into the step; ends it when the chat did, and returns why.
+fn follow(state: &AppState, step: &mut StepRun, sessions: &[SessionInfo]) -> Option<Verdict> {
     let Some(session_id) = step.session_id.clone() else {
         end_step(
             state,
@@ -139,36 +140,41 @@ fn follow(state: &AppState, step: &mut StepRun, sessions: &[SessionInfo], seen: 
             Some(NEVER_STARTED.into()),
             None,
         );
-        return;
+        return None;
     };
     let session = sessions.iter().find(|s| s.id == session_id);
     let verdict = status::active(session);
     if verdict.status.is_active() {
         step.status = verdict.status;
         step.message = verdict.message;
-        return;
+        return None;
     }
     let output = session
         .and_then(|s| s.outcome.as_ref())
         .map(|o| o.text.clone());
-    *seen = verdict.seen(*seen);
-    end_step(state, step, verdict.status, verdict.message, output);
+    end_step(state, step, verdict.status, verdict.message.clone(), output);
     if verdict.status == RunStatus::Done {
         state.close_sessions(|s| s.id == session_id);
     }
+    Some(verdict)
 }
 
 /// The run shows a step that waits for the user first, else the first one still running.
-fn show_active(run: &mut WorkflowRun) {
+/// Returns whether that changed the run.
+fn show_active(run: &mut WorkflowRun) -> bool {
     let shown = run
         .current()
         .iter()
         .filter(|s| s.status.is_active())
         .min_by_key(|s| s.status != RunStatus::Waiting)
         .map(|s| (s.status, s.message.clone()));
-    if let Some((status, message)) = shown {
-        run.status = status;
-        run.message = message;
+    match shown {
+        Some((status, message)) if (status, &message) != (run.status, &run.message) => {
+            run.status = status;
+            run.message = message;
+            true
+        }
+        _ => false,
     }
 }
 
@@ -211,11 +217,7 @@ fn advance(app: &App, state: &AppState, mut run: WorkflowRun) -> WorkflowRun {
             } else {
                 RunStatus::Running
             };
-            let branches = match &run.plan.steps[step] {
-                Step::Parallel { steps, .. } => (0..steps.len()).map(Some).collect(),
-                _ => vec![None],
-            };
-            for branch in branches {
+            for branch in 0..run.plan.steps[step].branches().len() {
                 run.steps.push(StepRun {
                     step,
                     branch,
@@ -244,12 +246,14 @@ fn advance(app: &App, state: &AppState, mut run: WorkflowRun) -> WorkflowRun {
 /// A run that ends closes its steps' chats; a failed one keeps the last step's, for the user to
 /// look at.
 fn close_step_chats(state: &AppState, run: &WorkflowRun, keep_last: bool) {
-    let kept: HashSet<&String> = run
-        .current()
-        .iter()
-        .filter(|_| keep_last)
-        .filter_map(|s| s.session_id.as_ref())
-        .collect();
+    let kept: HashSet<&String> = if keep_last {
+        run.current()
+            .iter()
+            .filter_map(|s| s.session_id.as_ref())
+            .collect()
+    } else {
+        HashSet::new()
+    };
     let ids: HashSet<String> = run
         .steps
         .iter()

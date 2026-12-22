@@ -89,7 +89,7 @@ export function RunSteps({ run, className }: { run: WorkflowRun; className?: str
             <StatusPill run={s} />
             <span className="min-w-0 truncate">
               <span className="font-medium">
-                {stepNumber(s.step, s.branch)}. {plan ? stepTitle(plan, experts, agentName) : "Removed step"}
+                {stepNumber(s.step, run.plan.steps[s.step]?.kind === "parallel" ? s.branch : null)}. {plan ? stepTitle(plan, experts, agentName) : "Removed step"}
               </span>
               {s.attempt > 1 && <span className="text-faint"> · try {s.attempt}</span>}
               {s.message && <span className="text-muted"> · {s.message}</span>}

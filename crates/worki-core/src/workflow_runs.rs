@@ -30,9 +30,9 @@ pub struct RunPlan {
 pub struct StepRun {
     /// 0-based, in the plan.
     pub step: usize,
-    /// 0-based, in a parallel step.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub branch: Option<usize>,
+    /// 0-based, in a parallel step; 0 for other steps.
+    #[serde(default)]
+    pub branch: usize,
     pub attempt: u32,
     pub session_id: Option<String>,
     pub profile_id: Option<String>,
@@ -81,7 +81,7 @@ impl WorkflowRun {
 
     /// The step a step run runs: a branch of a parallel step, or the step itself.
     pub fn step_of(&self, ran: &StepRun) -> &Step {
-        &self.plan.steps[ran.step].branches()[ran.branch.unwrap_or(0)]
+        &self.plan.steps[ran.step].branches()[ran.branch]
     }
 
     /// The final messages of the step before the current one.
@@ -392,7 +392,7 @@ mod tests {
     fn ran(step: usize, status: RunStatus) -> StepRun {
         StepRun {
             step,
-            branch: None,
+            branch: 0,
             attempt: 1,
             session_id: None,
             profile_id: None,
@@ -474,7 +474,7 @@ mod tests {
         };
         let plan = [expert(OnFailure::Stop), parallel];
         let branch = |b, status| StepRun {
-            branch: Some(b),
+            branch: b,
             ..ran(1, status)
         };
         let mut history = vec![ran(0, Done), branch(0, Done), branch(1, Done)];
@@ -499,7 +499,7 @@ mod tests {
     #[test]
     fn the_next_step_gets_every_final_message_of_the_previous() {
         let output = |b, text: &str| StepRun {
-            branch: Some(b),
+            branch: b,
             output: Some(text.into()),
             ..ran(0, Done)
         };

@@ -8,8 +8,7 @@ import { keys, useAgentNameOf, useExperts } from "../lib/queries";
 import { plural } from "../lib/text";
 import { toast } from "../lib/toast";
 import { AgentChips, Pick } from "./AgentChips";
-import { askPrompt } from "../lib/askPrompts";
-import { ChangeWithPrompt, useWriter } from "./ChangeWithPrompt";
+import { ChangeWithPrompt, useDraftExpert } from "./ChangeWithPrompt";
 import { ExpertDialog } from "./ExpertDialog";
 import { Button, Input, Textarea } from "./ui";
 
@@ -58,8 +57,8 @@ export function ExpertsView() {
         <ChangeWithPrompt
           label="Write with a prompt"
           placeholder="An expert that reviews a change for security problems and only reports them."
-          onChange={async (request, worktreePath) => {
-            const text = await draft(request, "", worktreePath);
+          onChange={async (request) => {
+            const text = await draft(request, "");
             const created = await api.saveExpertText(null, text);
             await qc.invalidateQueries({ queryKey: keys.experts });
             setSelected(created.id);
@@ -98,13 +97,6 @@ export function ExpertsView() {
       {creating && <ExpertDialog onClose={() => setCreating(false)} onCreated={(e) => setSelected(e.id)} />}
     </div>
   );
-}
-
-/** Has the writer agent write an expert's SKILL.md: a new one when `current` is empty. */
-function useDraftExpert() {
-  const { writer, agentList } = useWriter();
-  return (request: string, current: string, worktreePath: string) =>
-    api.draftExpert(worktreePath, askPrompt("expert", { request, current: current || "(empty)", agents: agentList }), writer);
 }
 
 function ExpertDetail({ expert, onDeleted }: { expert: Expert; onDeleted: () => void }) {
@@ -174,8 +166,8 @@ function ExpertDetail({ expert, onDeleted }: { expert: Expert; onDeleted: () => 
         <span className="ml-auto" />
         <ChangeWithPrompt
           placeholder="Also check that the tests cover the change."
-          onChange={async (request, worktreePath) => {
-            const changed = await draftExpert(request, draft ?? text ?? "", worktreePath);
+          onChange={async (request) => {
+            const changed = await draftExpert(request, draft ?? text ?? "");
             if (await saveExpert(expert.id, () => api.saveExpertText(expert.id, changed))) toast(`Changed ${expert.name}`, "info");
           }}
         />

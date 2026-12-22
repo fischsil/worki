@@ -137,8 +137,8 @@ function Editor({ id, start }: { id: string | null; start: WorkflowSpec }) {
         <span className="ml-auto" />
         <ChangeWithPrompt
           placeholder="Add a reviewer after the implementer; on failure go back to it, at most twice."
-          onChange={async (request, worktreePath) => {
-            setSpec(await draftWorkflow(request, spec, worktreePath));
+          onChange={async (request) => {
+            setSpec(await draftWorkflow(request, spec));
             toast("Check the change, then save it", "info");
           }}
         />

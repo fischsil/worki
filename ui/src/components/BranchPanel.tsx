@@ -9,14 +9,13 @@ import {
   canChat,
   defaultProfileOf,
   type CommitInfo,
-  DEFAULT_WRITER_COMMAND,
   errorMessage,
+  executableOf,
   type GitOperation,
   isRemoteBranch,
   projectOfWorktree,
   type PullRequest,
   type SessionInfo,
-  type Writer,
 } from "../lib/api";
 import { keys, useAgentSettings, useBranches, useBranchLog, useProjects, useSessions } from "../lib/queries";
 import { askPrompt } from "../lib/askPrompts";
@@ -24,6 +23,7 @@ import { reviewTarget, sendReview } from "../lib/review";
 import { useAgentView, useUi } from "../lib/store";
 import { plural } from "../lib/text";
 import { toast } from "../lib/toast";
+import { useWriter } from "../lib/writer";
 import { BranchPicker } from "./BranchPicker";
 import { Button, IconButton } from "./ui";
 
@@ -37,7 +37,6 @@ export function useAgentTarget(worktreePath: string) {
   const { data: agents } = useAgentSettings();
   const activeId = useUi((s) => s.activeSession[worktreePath]);
   const setActive = useUi((s) => s.setActiveSession);
-  const writerCommand = useUi((s) => s.writerCommand);
   const agentView = useAgentView();
   const open = reviewTarget(
     sessions.filter((s) => s.worktreePath === worktreePath),
@@ -45,8 +44,7 @@ export function useAgentTarget(worktreePath: string) {
   );
   const fallback = defaultProfileOf(agents);
   const target: { title: string } | undefined = open ?? (fallback && { title: `a new ${fallback.name} tab` });
-  const command = writerCommand.trim() || DEFAULT_WRITER_COMMAND;
-  const writer: Writer = { fork: open?.id ?? null, command };
+  const writer = useWriter(open?.id ?? null);
   const ask = async (prompt: string) => {
     try {
       if (open) {
@@ -67,7 +65,7 @@ export function useAgentTarget(worktreePath: string) {
       toast(errorMessage(e));
     }
   };
-  return { target, ask, writer, writerName: command.split(/\s+/)[0] };
+  return { target, ask, writer, writerName: executableOf(writer.command) };
 }
 
 export function useRefreshGit(worktreePath: string) {

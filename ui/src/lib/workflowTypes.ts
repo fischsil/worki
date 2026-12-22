@@ -57,8 +57,8 @@ export type StepStatus = "running" | "waiting" | "done" | "failed" | "skipped";
 export interface StepRun {
   /** 0-based, in the run's plan. */
   step: number;
-  /** 0-based, in a parallel step. */
-  branch?: number | null;
+  /** 0-based, in a parallel step; 0 for other steps. */
+  branch: number;
   attempt: number;
   sessionId: string | null;
   profileId: string | null;
@@ -87,8 +87,8 @@ export interface WorkflowRun {
 /** The step a step run ran: a parallel step's branch, or the step itself. */
 export function stepOf(plan: WorkflowStep[], ran: StepRun): WorkflowStep | undefined {
   const step = plan[ran.step];
-  return step?.kind === "parallel" ? step.steps[ran.branch ?? 0] : step;
+  return step?.kind === "parallel" ? step.steps[ran.branch] : step;
 }
 
 /** "3", or "3b" for a parallel step's second step; `step` is 0-based. */
-export const stepNumber = (step: number, branch?: number | null) => `${step + 1}${branch == null ? "" : String.fromCharCode(97 + branch)}`;
+export const stepNumber = (step: number, branch: number | null = null) => `${step + 1}${branch == null ? "" : String.fromCharCode(97 + branch)}`;

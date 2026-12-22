@@ -282,14 +282,6 @@ pub fn validate(spec: &WorkflowSpec) -> Result<()> {
             if steps.iter().any(|s| s.on_failure() != OnFailure::Stop) {
                 return fail("set what happens on failure for the parallel step as a whole");
             }
-            if steps
-                .iter()
-                .filter(|s| matches!(s, Step::Prompt { .. }))
-                .count()
-                > 1
-            {
-                return fail("at most one parallel step may edit files, and a prompt step does");
-            }
         }
         if let Some(problem) = step.branches().iter().find_map(missing) {
             return fail(problem);
@@ -396,9 +388,11 @@ steps:
             "- parallel:\n  - expert: a\n  - wait_for: me",
             "- parallel:\n  - expert: a\n  - expert: b\n    on_failure: continue",
             "- parallel:\n  - expert: a\n  - parallel:\n    - expert: b\n    - expert: c",
-            "- parallel:\n  - prompt: p\n    agent: a\n    model: m\n    effort: e\n  - prompt: q\n    agent: a\n    model: m\n    effort: e",
         ] {
-            assert!(parse(&format!("name: n\nsteps:\n{bad}\n")).is_err(), "{bad}");
+            assert!(
+                parse(&format!("name: n\nsteps:\n{bad}\n")).is_err(),
+                "{bad}"
+            );
         }
     }
 

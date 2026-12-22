@@ -30,8 +30,8 @@ export function WorkflowsView() {
         <ChangeWithPrompt
           label="Write with a prompt"
           placeholder="Plan the ticket, implement it, review it and go back to the implementer when the review fails."
-          onChange={async (request, worktreePath) => {
-            const created = await api.saveWorkflow(null, await draftWorkflow(request, null, worktreePath));
+          onChange={async (request) => {
+            const created = await api.saveWorkflow(null, await draftWorkflow(request, null));
             await qc.invalidateQueries({ queryKey: keys.workflows });
             edit(created.id);
           }}

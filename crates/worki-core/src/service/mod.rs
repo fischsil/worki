@@ -25,6 +25,7 @@ mod new_project;
 mod settings;
 mod worktrees;
 
+pub use definitions::Draft;
 pub use new_project::ProjectFiles;
 
 const AGENT_SETTINGS_KEY: &str = "agents";

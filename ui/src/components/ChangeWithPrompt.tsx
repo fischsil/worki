@@ -1,38 +1,44 @@
 import { Sparkles } from "lucide-react";
 import { useState } from "react";
 
-import { api, DEFAULT_WRITER_COMMAND, errorMessage, type WorkflowSpec, type Writer } from "../lib/api";
+import { api, type WorkflowSpec, type Writer } from "../lib/api";
 import { askPrompt } from "../lib/askPrompts";
-import { useAgentSettings, useExperts, useProjects } from "../lib/queries";
+import { useProjects } from "../lib/queries";
 import { useUi } from "../lib/store";
+import { useAsyncAction } from "../lib/useAsyncAction";
+import { useWriter } from "../lib/writer";
 import { Dialog } from "./Dialog";
 import { Button, ErrorText, Textarea } from "./ui";
 
-/** Where the writer agent runs and how, as for commit messages: in the open worktree's isolation,
- * else the first project's checkout. */
-export function useWriter() {
-  const writerCommand = useUi((s) => s.writerCommand);
+/** Where the writer runs, as for commit messages: in the open worktree's isolation, else the
+ * first project's checkout. */
+function useWriterPlace(): string | null {
   const selected = useUi((s) => s.selectedWorktreePath);
   const { data: projects = [] } = useProjects();
-  const { data: agents } = useAgentSettings();
-  const writer: Writer = { command: writerCommand.trim() || DEFAULT_WRITER_COMMAND, fork: null };
-  const agentList = (agents?.profiles ?? []).map((p) => `- ${p.id}: ${p.name}`).join("\n");
-  return { worktreePath: selected ?? projects[0]?.repoPath ?? null, writer, agentList };
+  return selected ?? projects[0]?.repoPath ?? null;
+}
+
+function useDraft() {
+  const worktreePath = useWriterPlace();
+  const writer = useWriter();
+  return <T,>(draft: (worktreePath: string, writer: Writer) => Promise<T>) => {
+    if (!worktreePath) throw new Error("Add a project first");
+    return draft(worktreePath, writer);
+  };
+}
+
+/** Has the writer agent write an expert's SKILL.md: a new one when `current` is empty. */
+export function useDraftExpert() {
+  const draft = useDraft();
+  return (request: string, current: string) =>
+    draft((worktreePath, writer) => api.draftExpert(worktreePath, askPrompt("expert"), request, current, writer));
 }
 
 /** Has the writer agent write a workflow: a change of `current`, or a new one without it. */
 export function useDraftWorkflow() {
-  const { writer, agentList } = useWriter();
-  const { data: experts = [] } = useExperts();
-  return async (request: string, current: WorkflowSpec | null, worktreePath: string) => {
-    const prompt = askPrompt("workflow", {
-      request,
-      current: current ? await api.workflowYaml(current) : "(empty: write a new workflow)",
-      experts: experts.map((e) => `- ${e.id}: ${e.name} (${e.description})`).join("\n"),
-      agents: agentList,
-    });
-    return api.draftWorkflow(worktreePath, prompt, writer);
-  };
+  const draft = useDraft();
+  return (request: string, current: WorkflowSpec | null) =>
+    draft((worktreePath, writer) => api.draftWorkflow(worktreePath, askPrompt("workflow"), request, current, writer));
 }
 
 /** The same "Change with a prompt" action for experts and workflows: asks what to change, then
@@ -44,27 +50,18 @@ export function ChangeWithPrompt({
 }: {
   label?: string;
   placeholder: string;
-  onChange: (request: string, worktreePath: string) => Promise<void>;
+  onChange: (request: string) => Promise<void>;
 }) {
-  const { worktreePath } = useWriter();
+  const worktreePath = useWriterPlace();
   const [open, setOpen] = useState(false);
   const [request, setRequest] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const submit = async () => {
-    if (!worktreePath) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await onChange(request.trim(), worktreePath);
+  const { busy, error, run } = useAsyncAction();
+  const submit = () =>
+    run(async () => {
+      await onChange(request.trim());
       setOpen(false);
       setRequest("");
-    } catch (e) {
-      setError(errorMessage(e));
-    } finally {
-      setBusy(false);
-    }
-  };
+    });
 
   return (
     <>

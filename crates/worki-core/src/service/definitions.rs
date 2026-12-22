@@ -1,9 +1,11 @@
+use std::collections::HashMap;
 use std::path::Path;
 
 use super::ProjectService;
 use crate::definitions::{
     expert, workflow, Definitions, Expert, ExpertSpec, Permission, Step, Workflow, WorkflowSpec,
 };
+use crate::prompt::Part;
 use crate::{Error, Result, Writer};
 
 const EXPERT_ANSWER: &str = "Answer with only the complete SKILL.md file: its frontmatter between --- lines, then the instructions, and nothing else.";
@@ -85,33 +87,28 @@ impl ProjectService {
     pub fn check_workflow(&self, spec: &WorkflowSpec) -> Result<()> {
         workflow::validate(spec)?;
         let (experts, agents) = workflow::references(spec);
-        for id in experts {
-            self.definitions.expert(id)?;
-        }
+        let experts: HashMap<&str, Expert> = experts
+            .into_iter()
+            .map(|id| Ok((id, self.definitions.expert(id)?)))
+            .collect::<Result<_>>()?;
         self.check_agents(agents)?;
+        let edits_files = |step: &Step| match step {
+            Step::Expert { expert, .. } => {
+                experts[expert.as_str()].spec.permission != Permission::ReadOnly
+            }
+            _ => true,
+        };
         for (i, step) in spec.steps.iter().enumerate() {
-            let Step::Parallel { steps, .. } = step else {
-                continue;
-            };
-            let editors = steps.iter().filter(|s| self.edits_files(s)).count();
-            if editors > 1 {
-                return Err(Error::Definition(format!(
-                    "step {}: at most one parallel step may edit files; make the others read-only experts",
-                    i + 1
-                )));
+            if let Step::Parallel { steps, .. } = step {
+                if steps.iter().filter(|s| edits_files(s)).count() > 1 {
+                    return Err(Error::Definition(format!(
+                        "step {}: at most one parallel step may edit files; a prompt step does, so make the others read-only experts",
+                        i + 1
+                    )));
+                }
             }
         }
         Ok(())
-    }
-
-    fn edits_files(&self, step: &Step) -> bool {
-        match step {
-            Step::Expert { expert, .. } => self
-                .definitions
-                .expert(expert)
-                .is_ok_and(|e| e.spec.permission != Permission::ReadOnly),
-            _ => true,
-        }
     }
 
     pub fn save_workflow(&self, id: Option<&str>, spec: &WorkflowSpec) -> Result<Workflow> {
@@ -136,45 +133,110 @@ impl ProjectService {
     }
 
     /// Has the writer agent write or change an expert's SKILL.md, as git prompts do (ADR 0024).
+    /// `current` is empty for a new expert.
     pub async fn draft_expert(
         &self,
-        worktree: &Path,
-        prompt: &str,
+        draft: &Draft<'_>,
+        current: &str,
         writer: &Writer,
     ) -> Result<String> {
-        let (name, answer) = self
-            .write_once(
-                worktree,
-                writer,
-                crate::prompt::fill(prompt, &[], EXPERT_ANSWER),
-            )
+        let current = Part {
+            name: "current",
+            label: "Current file",
+            text: current.to_owned(),
+        };
+        let text = self
+            .draft(draft, current, EXPERT_ANSWER, writer, "SKILL.md", |t| {
+                expert::parse(t).map(drop)
+            })
             .await?;
-        let text = unfenced(&answer);
-        let spec = expert::parse(&text).map_err(|e| {
-            Error::Definition(format!("{name} didn't answer with a valid SKILL.md: {e}"))
-        })?;
-        self.check_agent(&spec.agent)?;
+        self.check_agent(&expert::parse(&text)?.agent)?;
         Ok(text)
     }
 
     /// Has the writer agent write or change a workflow; the editor shows it before it is saved.
     pub async fn draft_workflow(
         &self,
-        worktree: &Path,
-        prompt: &str,
+        draft: &Draft<'_>,
+        current: Option<&WorkflowSpec>,
         writer: &Writer,
     ) -> Result<WorkflowSpec> {
-        let (name, answer) = self
-            .write_once(
-                worktree,
-                writer,
-                crate::prompt::fill(prompt, &[], WORKFLOW_ANSWER),
-            )
+        let current = Part {
+            name: "current",
+            label: "Current workflow",
+            text: match current {
+                Some(spec) => workflow::render(spec)?,
+                None => "(empty: write a new workflow)".into(),
+            },
+        };
+        let text = self
+            .draft(draft, current, WORKFLOW_ANSWER, writer, "workflow", |t| {
+                workflow::parse(t).map(drop)
+            })
             .await?;
-        workflow::parse(&unfenced(&answer)).map_err(|e| {
-            Error::Definition(format!("{name} didn't answer with a valid workflow: {e}"))
-        })
+        workflow::parse(&text)
     }
+
+    /// Runs the writer on the user's request with the agents and experts to pick from; returns its
+    /// answer once `check` accepts it.
+    async fn draft(
+        &self,
+        draft: &Draft<'_>,
+        current: Part,
+        answer_rule: &str,
+        writer: &Writer,
+        what: &str,
+        check: impl Fn(&str) -> Result<()>,
+    ) -> Result<String> {
+        let agents = self.agent_settings()?.profiles;
+        let list = |lines: Vec<String>| match lines.is_empty() {
+            true => "(none)".to_owned(),
+            false => lines.join("\n"),
+        };
+        let parts = [
+            Part {
+                name: "request",
+                label: "The user asks",
+                text: draft.request.to_owned(),
+            },
+            current,
+            Part {
+                name: "agents",
+                label: "Agents",
+                text: list(
+                    agents
+                        .iter()
+                        .map(|a| format!("- {}: {}", a.id, a.name))
+                        .collect(),
+                ),
+            },
+            Part {
+                name: "experts",
+                label: "Experts",
+                text: list(
+                    self.experts()
+                        .iter()
+                        .map(|e| format!("- {}: {} ({})", e.id, e.spec.name, e.spec.description))
+                        .collect(),
+                ),
+            },
+        ];
+        let prompt = crate::prompt::fill(draft.instructions, &parts, answer_rule);
+        let (name, answer) = self.write_once(draft.worktree, writer, prompt).await?;
+        let text = unfenced(&answer);
+        check(&text).map_err(|e| {
+            Error::Definition(format!("{name} didn't answer with a valid {what}: {e}"))
+        })?;
+        Ok(text)
+    }
+}
+
+/// What the user asked the writer for, and where it runs.
+pub struct Draft<'a> {
+    pub worktree: &'a Path,
+    /// The prompt template from the settings.
+    pub instructions: &'a str,
+    pub request: &'a str,
 }
 
 #[cfg(test)]
