@@ -3,7 +3,7 @@ import clsx from "clsx";
 import { Check, ChevronRight, MessageSquare, Square, X } from "lucide-react";
 import { useState } from "react";
 
-import { api, errorMessage, type StepRun, stepNumber, stepOf, type WorkflowRun } from "../lib/api";
+import { api, errorMessage, type StepRun, type StepStatus, stepNumber, stepOf, type WorkflowRun } from "../lib/api";
 import { jobProjectName, useOpenChat, whenLabel } from "../lib/jobs";
 import { keys, useAgentNameOf, useExperts, useProjects, useWorkflowRuns } from "../lib/queries";
 import { toast } from "../lib/toast";
@@ -67,6 +67,7 @@ function RunRow({ run }: { run: WorkflowRun }) {
             <span className="truncate font-semibold">{run.plan.name}</span>
             <StatusPill run={run} />
           </span>
+          <StepDots run={run} />
           {run.message && <span className="truncate text-[12px] text-muted">{run.message}</span>}
         </span>
         <span className="flex max-w-[40%] shrink-0 flex-col items-end gap-0.5 text-[11px] text-muted">
@@ -76,6 +77,33 @@ function RunRow({ run }: { run: WorkflowRun }) {
       </button>
       {open && <RunSteps run={run} className="px-3 pb-3 pl-[34px]" />}
     </div>
+  );
+}
+
+const DOT: Record<StepStatus, string> = {
+  done: "bg-added",
+  running: "bg-warn animate-pulse",
+  waiting: "bg-warn",
+  failed: "bg-removed",
+  skipped: "bg-faint/40",
+};
+const WORST: StepStatus[] = ["failed", "waiting", "running", "done", "skipped"];
+
+/** One dot per step of the plan, in the colour of its latest try; parallel steps show their worst branch. */
+function StepDots({ run }: { run: WorkflowRun }) {
+  const { data: experts = [] } = useExperts();
+  const agentName = useAgentNameOf();
+  return (
+    <span className="flex items-center gap-1 py-0.5">
+      {run.plan.steps.map((step, i) => {
+        const latest = new Map(run.steps.filter((s) => s.step === i).map((s) => [s.branch, s.status]));
+        const status = WORST.find((w) => [...latest.values()].includes(w));
+        const title = `${i + 1}. ${stepTitle(step, experts, agentName)}: ${status ?? "not reached"}`;
+        return (
+          <span key={i} title={title} aria-label={title} className={clsx("size-2 rounded-full", status ? DOT[status] : "border border-faint/60")} />
+        );
+      })}
+    </span>
   );
 }
 
