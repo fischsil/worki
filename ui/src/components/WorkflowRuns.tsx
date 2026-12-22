@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { Check, ChevronRight, MessageSquare, Square, X } from "lucide-react";
 import { useState } from "react";
 
-import { api, runNeedsYou, type RunStatus, type StepRun, stepNumber, stepOf, type WorkflowRun } from "../lib/api";
+import { api, runNeedsUser, type RunStatus, type StepRun, stepNumber, stepOf, type WorkflowRun } from "../lib/api";
 import { jobProjectName, useDismissWorkflowRun, useOpenChat, whenLabel } from "../lib/jobs";
 import { useAct } from "../lib/useAct";
 import { keys, useAgentNameOf, useExperts, useProjects, useWorkflowRuns } from "../lib/queries";
@@ -22,7 +22,7 @@ export function useOpenStep() {
 
 export function WorkflowRuns() {
   const { data: runs = [] } = useWorkflowRuns();
-  const needsYou = runs.filter(runNeedsYou);
+  const needsYou = runs.filter(runNeedsUser);
   const dismiss = useDismissWorkflowRun();
   return (
     <>
@@ -56,7 +56,7 @@ export function WorkflowRuns() {
 
 function RunRow({ run }: { run: WorkflowRun }) {
   const [toggled, setOpen] = useState<boolean | null>(null);
-  const open = toggled ?? runNeedsYou(run);
+  const open = toggled ?? runNeedsUser(run);
   const { data: projects = [] } = useProjects();
   const projectName = jobProjectName(projects.find((p) => p.id === run.projectId));
   const worktree = run.worktreePath.split("/").pop();

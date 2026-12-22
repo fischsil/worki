@@ -206,6 +206,7 @@ fn advance(app: &App, state: &AppState, mut run: WorkflowRun) -> WorkflowRun {
             }
             run.status = status;
             run.message = run.steps.last().and_then(|s| s.message.clone());
+            run.seen = false;
             let run = save(state, run);
             if !waits {
                 launch_steps(app, run.clone());

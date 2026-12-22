@@ -1,4 +1,4 @@
-import { runNeedsYou, type WorkflowRun } from "../lib/api";
+import { runNeedsUser, type WorkflowRun } from "../lib/api";
 import { jobProjectName, useDismissWorkflowRun, whenLabel } from "../lib/jobs";
 import { useProjects, useWorkflowRuns } from "../lib/queries";
 import { StatusPill } from "./jobParts";
@@ -9,7 +9,7 @@ import { RunActions, StepDots, useOpenStep, waitsForYourOk } from "./WorkflowRun
 /** Workflow runs that wait for you or failed; runs a job started show with the job instead. */
 export function useWorkflowRunsNeedingYou() {
   const { data: runs = [] } = useWorkflowRuns();
-  return runs.filter((r) => r.jobRunId === null && runNeedsYou(r));
+  return runs.filter((r) => r.jobRunId === null && runNeedsUser(r));
 }
 
 /** Past and current workflow runs; workflows are written and started on a bigger screen. */
@@ -38,7 +38,7 @@ export function WorkflowRunCard({ run }: { run: WorkflowRun }) {
   const chat = [...run.steps].reverse().find((s) => s.sessionId);
   const open = () => chat && openStep(run, chat);
   return (
-    <MobileCard warn={runNeedsYou(run)} onOpen={open}>
+    <MobileCard warn={runNeedsUser(run)} onOpen={open}>
       <div className="flex min-w-0 items-center gap-2">
         <ProjectLabel name={jobProjectName(projects.find((p) => p.id === run.projectId))} />
         <span className="shrink-0 text-[12px] text-muted">{whenLabel(run.startedAt)}</span>

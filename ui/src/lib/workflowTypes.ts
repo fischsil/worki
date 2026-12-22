@@ -85,8 +85,6 @@ export interface WorkflowRun {
   seen: boolean;
 }
 
-export const runNeedsYou = (r: WorkflowRun) => r.status === "waiting" || (r.status === "failed" && !r.seen);
-
 /** The step a step run ran: a parallel step's branch, or the step itself. */
 export function stepOf(plan: WorkflowStep[], ran: StepRun): WorkflowStep | undefined {
   const step = plan[ran.step];

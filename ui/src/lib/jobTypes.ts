@@ -58,7 +58,8 @@ export interface JobOverview extends Job {
   runs: JobRun[];
 }
 
-export function runNeedsUser(run: JobRun): boolean {
+/** A job or workflow run that waits for the user or failed, and that the user hasn't opened since. */
+export function runNeedsUser(run: Pick<JobRun, "status" | "seen">): boolean {
   return !run.seen && (run.status === "waiting" || run.status === "failed");
 }
 

@@ -28,7 +28,7 @@ import {
   type Project,
   projectOfWorktree,
   type PullRequest,
-  runNeedsYou,
+  runNeedsUser,
   type Worktree,
   worktreeLabel,
 } from "../lib/api";
@@ -395,7 +395,7 @@ export function NeedsYou({ projects, shown }: { projects: Project[]; shown: Proj
     .filter((s) => s.state.kind === "running" && s.activity === "waiting")
     .map((s) => ({ s, project: projectOfWorktree(projects, s.worktreePath) }))
     .filter(({ project }) => !project || shown.includes(project));
-  const waitingRuns = runs.filter((r) => runNeedsYou(r) && isShown(r.projectId));
+  const waitingRuns = runs.filter((r) => runNeedsUser(r) && isShown(r.projectId));
   if (waiting.length === 0 && waitingRuns.length === 0) return null;
   return (
     <div className="mb-2 rounded-lg bg-warn/8 p-1">

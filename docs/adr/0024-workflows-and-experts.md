@@ -144,8 +144,9 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
 - **Run status** follows the steps: any step `waiting` → `waiting`; a step failure without
   `on_failure` → `failed`; the last step ends → `done`. A job run of a workflow job keeps no
   status of its own: the job-run queries read status, message, worktree, end and `seen` from its
-  workflow run, so there is one copy. Runs that need the user, with or without a job, show under
-  "Needs you".
+  workflow run, so there is one copy. A run needs the user by the job-run rule (ADR 0020): it waits
+  or failed, and is not `seen`. Each new step clears `seen`. Such runs, with or without a job,
+  show under "Needs you".
 - Recording source and hashes lets the UI show which copy ran, and lets a later repo source
   compare copies.
 
