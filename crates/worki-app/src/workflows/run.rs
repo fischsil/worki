@@ -185,15 +185,15 @@ fn end_step(state: &AppState, step: &mut StepRun, status: RunStatus, message: Op
 
 /// Starts the next step, or ends the run.
 fn advance(app: &App, state: &AppState, mut run: WorkflowRun) -> WorkflowRun {
-    let (status, message, keep_last) = match workflow_runs::next(&run.plan.steps, &run.steps) {
+    let next = workflow_runs::next(&run.plan.steps, &run.steps);
+    close_step_chats(state, &run, matches!(next, Next::Fail(_)));
+    let (status, message) = match next {
         Next::Done => (
             RunStatus::Done,
             run.steps.last().and_then(|s| s.message.clone()),
-            false,
         ),
-        Next::Fail(message) => (RunStatus::Failed, Some(message), true),
+        Next::Fail(message) => (RunStatus::Failed, Some(message)),
         Next::Start { step, attempt } => {
-            close_step_chats(state, &run, false);
             let waits = matches!(run.plan.steps[step], Step::WaitForMe);
             let status = if waits {
                 RunStatus::Waiting
@@ -226,7 +226,6 @@ fn advance(app: &App, state: &AppState, mut run: WorkflowRun) -> WorkflowRun {
     };
     run.status = status;
     run.message = message;
-    close_step_chats(state, &run, keep_last);
     save(state, run)
 }
 

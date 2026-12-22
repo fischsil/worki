@@ -35,6 +35,7 @@ import {
 import { useWorktreeComments } from "../lib/review";
 import { keys, useOpenPullRequests, usePullRequest, useSessions, useWorkflowRuns, useWorktreeStatus } from "../lib/queries";
 import { lastStep, useWorktreeActivity } from "../lib/activities";
+import { useDismissWorkflowRun } from "../lib/jobs";
 import { type DialogState, useUi } from "../lib/store";
 import { plural } from "../lib/text";
 import { toast } from "../lib/toast";
@@ -387,7 +388,7 @@ export function NeedsYou({ projects, shown }: { projects: Project[]; shown: Proj
 
   const { data: runs = [] } = useWorkflowRuns();
   const openPage = useUi((s) => s.openPage);
-  const qc = useQueryClient();
+  const dismissRun = useDismissWorkflowRun();
   const isShown = (projectId: string) => !projects.some((p) => p.id === projectId) || shown.some((p) => p.id === projectId);
 
   const waiting = sessions
@@ -446,12 +447,7 @@ export function NeedsYou({ projects, shown }: { projects: Project[]; shown: Proj
           {run.status === "failed" && (
             <IconButton
               label="Dismiss"
-              onClick={() =>
-                api
-                  .dismissWorkflowRun(run.id)
-                  .then(() => qc.invalidateQueries({ queryKey: keys.workflowRuns }))
-                  .catch(() => {})
-              }
+              onClick={() => dismissRun(run.id)}
               className="mt-1 mr-1 size-5 opacity-0 group-hover/need:opacity-100 pointer-coarse:opacity-100"
             >
               <X size={12} />

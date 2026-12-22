@@ -151,11 +151,12 @@ const LANE = 30;
 const CORNER = 6;
 const LABEL_WIDTH = 210;
 
+const lanes = (loops: Loop[], side: Loop["side"]) => Math.max(0, ...loops.filter((l) => l.side === side).map((l) => l.lane + 1));
+
 /** Room beside the steps for the loops' lanes, and on the right for their labels. */
 function loopRoom(loops: Loop[]) {
-  const lanes = (side: Loop["side"]) => Math.max(0, ...loops.filter((l) => l.side === side).map((l) => l.lane + 1));
   if (!loops.length) return { paddingLeft: 64, paddingRight: 64 };
-  return { paddingLeft: 32 + lanes("left") * LANE, paddingRight: 36 + lanes("right") * LANE + LABEL_WIDTH };
+  return { paddingLeft: 32 + lanes(loops, "left") * LANE, paddingRight: 36 + lanes(loops, "right") * LANE + LABEL_WIDTH };
 }
 
 /** A dashed arrow from each step that goes back on failure to the step it goes back to. */
@@ -172,8 +173,7 @@ function LoopArrows({ steps, loops }: { steps: WorkflowStep[]; loops: Loop[] }) 
       const cards = steps.flatMap((_, i) => at(i) ?? []);
       const right = Math.max(...cards.map((c) => c.right)) - box.left + 20;
       const left = Math.min(...cards.map((c) => c.left)) - box.left - 20;
-      const rightLanes = Math.max(0, ...loops.filter((l) => l.side === "right").map((l) => l.lane + 1));
-      const labelX = right + rightLanes * LANE + 16;
+      const labelX = right + lanes(loops, "right") * LANE + 16;
       setDrawn(
         loops.flatMap((loop) => {
           const a = at(loop.from);

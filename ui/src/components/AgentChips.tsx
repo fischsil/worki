@@ -10,7 +10,7 @@ import { Select } from "./ui";
 const EFFORTS = ["low", "medium", "high"];
 const PERMISSIONS: Record<ExpertPermission, string> = { "edit files": "can edit files", "read only": "can only read" };
 
-export function Pick(props: ComponentProps<"select">) {
+function Pick(props: ComponentProps<"select">) {
   return useNarrow() ? <Select {...props} className="h-8 w-full" /> : <select {...props} className={chip} />;
 }
 

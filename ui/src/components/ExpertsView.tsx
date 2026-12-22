@@ -7,6 +7,7 @@ import { api, errorMessage, type Expert, type ExpertSpec } from "../lib/api";
 import { keys, useAgentNameOf, useExperts } from "../lib/queries";
 import { plural } from "../lib/text";
 import { toast } from "../lib/toast";
+import { useAct } from "../lib/useAct";
 import { ExpertRunsWith } from "./AgentChips";
 import { ChangeWithPrompt, useDraft } from "./ChangeWithPrompt";
 import { NewExpert } from "./NewExpert";
@@ -48,14 +49,7 @@ export function ExpertsView() {
     setSelected(id);
   };
   const header = useHeaderActions();
-  const act = async (action: () => Promise<unknown>) => {
-    try {
-      await action();
-      await qc.invalidateQueries({ queryKey: keys.experts });
-    } catch (e) {
-      toast(errorMessage(e), "error");
-    }
-  };
+  const act = useAct(keys.experts);
   const duplicate = ({ id: _id, source: _source, hash: _hash, ...spec }: Expert) =>
     act(async () => setSelected((await api.saveExpert(null, { ...spec, name: `${spec.name} copy` })).id));
   const remove = (id: string) => act(() => api.deleteExpert(id));

@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { ArrowUp, Mic, Paperclip, Square, X } from "lucide-react";
-import { type SelectHTMLAttributes, useEffect, useRef, useState } from "react";
+import { type SelectHTMLAttributes, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   api,
@@ -143,7 +143,8 @@ export function Composer({
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [picked, setPicked] = useState(0);
   const { data: experts = [] } = useExperts();
-  const commands = text !== dismissed ? matchingCommands([...chat.commands, ...expertCommands(experts)], text) : [];
+  const allCommands = useMemo(() => [...chat.commands, ...expertCommands(experts)], [chat.commands, experts]);
+  const commands = text !== dismissed ? matchingCommands(allCommands, text) : [];
   const highlighted = Math.min(picked, commands.length - 1);
   const choose = (command: ChatCommand) => {
     setText(`${command.trigger} `);

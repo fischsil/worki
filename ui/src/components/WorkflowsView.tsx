@@ -3,11 +3,11 @@ import clsx from "clsx";
 import { Copy, History, MoreHorizontal, Trash2, Workflow as WorkflowIcon } from "lucide-react";
 import type { ReactNode } from "react";
 
-import { api, errorMessage, type Workflow } from "../lib/api";
+import { api, type Workflow } from "../lib/api";
 import { keys, useWorkflowRuns, useWorkflows } from "../lib/queries";
 import { NEW_WORKFLOW, useUi } from "../lib/store";
+import { useAct } from "../lib/useAct";
 import { plural } from "../lib/text";
-import { toast } from "../lib/toast";
 import { useDraft } from "./ChangeWithPrompt";
 import { Menu } from "./Menu";
 import { IconButton } from "./ui";
@@ -42,7 +42,7 @@ function RunsPage({ list }: { list: ReactNode }) {
   );
 }
 
-const ITEM = "flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left";
+const item = (current: boolean) => clsx("flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left", current ? "bg-selected" : "hover:bg-hover");
 
 function WorkflowList() {
   const { data: workflows = [] } = useWorkflows();
@@ -51,7 +51,6 @@ function WorkflowList() {
   const openPage = useUi((s) => s.openPage);
   const qc = useQueryClient();
   const draft = useDraft();
-  const item = (current: boolean) => clsx(ITEM, current ? "bg-selected" : "hover:bg-hover");
 
   return (
     <LibraryList
@@ -69,25 +68,17 @@ function WorkflowList() {
         </button>
         {editing === NEW_WORKFLOW && <NewRow noun="workflow" />}
         {workflows.map((w) => (
-          <WorkflowItem key={w.id} workflow={w} className={item(editing === w.id)} current={editing === w.id} />
+          <WorkflowItem key={w.id} workflow={w} current={editing === w.id} />
         ))}
         {workflows.length === 0 && <p className="px-2.5 py-3 text-xs text-muted">No workflows yet.</p>}
     </LibraryList>
   );
 }
 
-function WorkflowItem({ workflow, className, current }: { workflow: Workflow; className: string; current: boolean }) {
-  const qc = useQueryClient();
+function WorkflowItem({ workflow, current }: { workflow: Workflow; current: boolean }) {
   const edit = useUi((s) => s.editWorkflow);
   const openPage = useUi((s) => s.openPage);
-  const act = async (action: () => Promise<unknown>) => {
-    try {
-      await action();
-      await qc.invalidateQueries({ queryKey: keys.workflows });
-    } catch (e) {
-      toast(errorMessage(e), "error");
-    }
-  };
+  const act = useAct(keys.workflows);
   const duplicate = () =>
     act(async () => {
       const copy = await api.saveWorkflow(null, { name: `${workflow.name} copy`, steps: workflow.steps });
@@ -100,7 +91,7 @@ function WorkflowItem({ workflow, className, current }: { workflow: Workflow; cl
     });
 
   return (
-    <div role="listitem" aria-current={current} className={clsx("group", className)}>
+    <div role="listitem" aria-current={current} className={clsx("group", item(current))}>
       <button onClick={() => edit(workflow.id)} className="flex min-w-0 flex-1 flex-col text-left">
         <span className="truncate font-semibold">{workflow.name}</span>
         <span className="truncate text-[11px] text-muted">{plural(workflow.steps.length, "step")}</span>

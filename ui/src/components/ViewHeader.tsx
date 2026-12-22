@@ -1,4 +1,3 @@
-import clsx from "clsx";
 import { Plus } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { createPortal } from "react-dom";
@@ -7,11 +6,11 @@ import { ChangeWithPrompt } from "./ChangeWithPrompt";
 import { ResizablePane } from "./ResizeHandle";
 import { IconButton } from "./ui";
 
-export function ViewHeader({ icon, title, count, className, children }: { icon?: ReactNode; title?: string; count?: ReactNode; className?: string; children?: ReactNode }) {
+export function ViewHeader({ icon, title, count, children }: { icon: ReactNode; title: string; count?: ReactNode; children?: ReactNode }) {
   return (
-    <header data-tauri-drag-region className={clsx("main-view-header flex h-13 shrink-0 items-center gap-3 border-b border-line bg-bar px-5", className)}>
+    <header data-tauri-drag-region className="main-view-header flex h-13 shrink-0 items-center gap-3 border-b border-line bg-bar px-5">
       {icon}
-      {title && <h1 className="text-[14px] font-semibold">{title}</h1>}
+      <h1 className="text-[14px] font-semibold">{title}</h1>
       {count && <span className="text-xs text-muted">{count}</span>}
       {children}
     </header>

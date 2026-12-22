@@ -18,6 +18,7 @@ import { keys } from "./queries";
 import { dayAndTime, timeOfDay } from "./time";
 import { useUi } from "./store";
 import { toast } from "./toast";
+import { useAct } from "./useAct";
 
 export const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const SHORT_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -121,6 +122,11 @@ export function jobStatusText(job: JobOverview): string {
   const last = job.runs[0];
   if (last?.status === "running" || last?.status === "waiting") return last.status;
   return job.enabled && job.nextRunAt ? whenLabel(job.nextRunAt) : "paused";
+}
+
+export function useDismissWorkflowRun() {
+  const act = useAct(keys.workflowRuns, keys.jobs);
+  return (id: string) => act(() => api.dismissWorkflowRun(id));
 }
 
 export function useDismissRun() {

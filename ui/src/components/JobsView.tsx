@@ -8,7 +8,7 @@ import { useJobs, useJobTarget, useProjects } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { plural } from "../lib/text";
 import { JobSwitch, lastRunOf, NeedsYouBox, NeedsYouRow, RunDuration, StatusPill, useJobActions } from "./jobParts";
-import { JobRuns } from "./JobPanel";
+import { JobRuns } from "./JobRuns";
 import { ResizablePane } from "./ResizeHandle";
 import { Menu } from "./Menu";
 import { Button, IconButton, Input, Select } from "./ui";

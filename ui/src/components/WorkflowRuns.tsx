@@ -1,12 +1,11 @@
-import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
 import { Check, ChevronRight, MessageSquare, Square, X } from "lucide-react";
 import { useState } from "react";
 
-import { api, errorMessage, runNeedsYou, type StepRun, type StepStatus, stepNumber, stepOf, type WorkflowRun } from "../lib/api";
-import { jobProjectName, useOpenChat, whenLabel } from "../lib/jobs";
+import { api, runNeedsYou, type StepRun, type StepStatus, stepNumber, stepOf, type WorkflowRun } from "../lib/api";
+import { jobProjectName, useDismissWorkflowRun, useOpenChat, whenLabel } from "../lib/jobs";
+import { useAct } from "../lib/useAct";
 import { keys, useAgentNameOf, useExperts, useProjects, useWorkflowRuns } from "../lib/queries";
-import { toast } from "../lib/toast";
 import { NeedsYouBox, NeedsYouRow, StatusPill } from "./jobParts";
 import { stepTitle } from "./WorkflowGraph";
 import { Button, IconButton } from "./ui";
@@ -24,13 +23,19 @@ function useOpenStep() {
 export function WorkflowRuns() {
   const { data: runs = [] } = useWorkflowRuns();
   const needsYou = runs.filter(runNeedsYou);
+  const dismiss = useDismissWorkflowRun();
   return (
     <>
       {needsYou.length > 0 && (
         <NeedsYouBox>
           {needsYou.map((run) => (
             <NeedsYouRow key={run.id} name={run.plan.name} run={run}>
-              <RunActions run={run} dismiss />
+              <RunActions run={run} />
+              {run.status === "failed" && (
+                <Button small variant="ghost" onClick={() => dismiss(run.id)}>
+                  <X size={12} /> Dismiss
+                </Button>
+              )}
             </NeedsYouRow>
           ))}
         </NeedsYouBox>
@@ -152,20 +157,11 @@ export function RunSteps({ run, className }: { run: WorkflowRun; className?: str
   );
 }
 
-/** OK and stop, for the run's state, and dismiss where asked. */
-function RunActions({ run, dismiss = false }: { run: WorkflowRun; dismiss?: boolean }) {
-  const qc = useQueryClient();
+/** OK and stop, for the run's state. */
+function RunActions({ run }: { run: WorkflowRun }) {
+  const act = useAct(keys.workflowRuns, keys.jobs);
   const current = run.steps.at(-1);
   const waitsForOk = run.status === "waiting" && current && stepOf(run.plan.steps, current)?.kind === "waitForMe";
-  const act = async (action: () => Promise<unknown>) => {
-    try {
-      await action();
-      await qc.invalidateQueries({ queryKey: keys.workflowRuns });
-      await qc.invalidateQueries({ queryKey: keys.jobs });
-    } catch (e) {
-      toast(errorMessage(e), "error");
-    }
-  };
   return (
     <>
       {waitsForOk && (
@@ -176,11 +172,6 @@ function RunActions({ run, dismiss = false }: { run: WorkflowRun; dismiss?: bool
       {(run.status === "running" || run.status === "waiting") && (
         <Button small onClick={() => act(() => api.stopWorkflowRun(run.id))}>
           <Square size={11} /> Stop
-        </Button>
-      )}
-      {dismiss && run.status === "failed" && !run.seen && (
-        <Button small variant="ghost" onClick={() => act(() => api.dismissWorkflowRun(run.id))}>
-          <X size={12} /> Dismiss
         </Button>
       )}
     </>
