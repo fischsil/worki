@@ -31,7 +31,7 @@ export function WorkflowRuns() {
         <NeedsYouBox>
           {needsYou.map((run) => (
             <NeedsYouRow key={run.id} name={run.plan.name} run={run}>
-              <RunActions run={run} />
+              <RunActions run={run} dismiss />
             </NeedsYouRow>
           ))}
         </NeedsYouBox>
@@ -107,7 +107,7 @@ function StepDots({ run }: { run: WorkflowRun }) {
   );
 }
 
-/** A workflow run's steps, with its chats and the OK, stop and dismiss actions. */
+/** A workflow run's steps, with their chats and the OK and stop actions. */
 export function RunSteps({ run, className }: { run: WorkflowRun; className?: string }) {
   const { data: experts = [] } = useExperts();
   const agentName = useAgentNameOf();
@@ -118,10 +118,17 @@ export function RunSteps({ run, className }: { run: WorkflowRun; className?: str
         const plan = stepOf(run.plan.steps, s);
         return (
           <div key={i} className="flex min-h-7 items-center gap-2 text-[12px]">
+            <span
+              className={clsx(
+                "flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full px-1 text-[10px] font-semibold text-white tabular-nums",
+                DOT[s.status],
+                s.status === "skipped" && "text-muted",
+              )}
+            >
+              {stepNumber(s.step, run.plan.steps[s.step]?.kind === "parallel" ? s.branch : null)}
+            </span>
             <span className="min-w-0 flex-1 truncate">
-              <span className="font-medium">
-                {stepNumber(s.step, run.plan.steps[s.step]?.kind === "parallel" ? s.branch : null)}. {plan ? stepTitle(plan, experts, agentName) : "Removed step"}
-              </span>
+              <span className="font-medium">{plan ? stepTitle(plan, experts, agentName) : "Removed step"}</span>
               {s.attempt > 1 && <span className="text-faint"> · try {s.attempt}</span>}
               {s.message && <span className="text-muted"> · {s.message}</span>}
             </span>
@@ -143,8 +150,8 @@ export function RunSteps({ run, className }: { run: WorkflowRun; className?: str
   );
 }
 
-/** OK, stop and dismiss, for the run's state. */
-function RunActions({ run }: { run: WorkflowRun }) {
+/** OK and stop, for the run's state, and dismiss where asked. */
+function RunActions({ run, dismiss = false }: { run: WorkflowRun; dismiss?: boolean }) {
   const qc = useQueryClient();
   const current = run.steps.at(-1);
   const waitsForOk = run.status === "waiting" && current && stepOf(run.plan.steps, current)?.kind === "waitForMe";
@@ -169,7 +176,7 @@ function RunActions({ run }: { run: WorkflowRun }) {
           <Square size={11} /> Stop
         </Button>
       )}
-      {run.status === "failed" && !run.seen && (
+      {dismiss && run.status === "failed" && !run.seen && (
         <Button small variant="ghost" onClick={() => act(() => api.dismissWorkflowRun(run.id))}>
           <X size={12} /> Dismiss
         </Button>
