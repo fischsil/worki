@@ -34,5 +34,6 @@ under a "Changed" heading, or add a new ADR and mark the old one superseded.
 | [0020](0020-scheduled-jobs.md) | Scheduled jobs | worki schedules, runs are ordinary chats via `start_chat`; `jobs`/`job_runs` tables; app-only, no daemon |
 | [0022](0022-mobile-layout.md) | Mobile layout (**work in progress**) | One UI, a mobile shell below 768 px: inbox home, one screen at a time; a phone never resizes a PTY |
 | [0023](0023-new-projects.md) | New projects | A name becomes a git project in `~/worki`; only projects there can be deleted from disk, to the Trash |
+| [0024](0024-workflows-and-experts.md) | Workflows and experts (**work in progress**) | Personal YAML workflows and SKILL.md experts in `~/.worki`, found by name; each step is a chat via `start_chat` |
 
 ADRs marked **work in progress** describe uncommitted code and may still change.

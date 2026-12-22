@@ -1,0 +1,161 @@
+# 0024 — Workflows and experts
+
+Status: Proposed (**work in progress**). Nothing is built yet. Amends
+[0020](0020-scheduled-jobs.md) when accepted; 0020 stays as it is until then.
+
+## Context
+
+A job (ADR 0020) runs one prompt with one agent. Real tasks are chains: plan, implement, review,
+go back on a failed review, wait for the user, merge. Users also want the same reviewer or
+planner in every project, with its own agent, model and effort, and one job for several
+projects. A prototype of the UI is the artifact "worki jobs and workflows prototype".
+
+## Decision
+
+### Experts
+
+- **An expert is one skill with its own agent settings**: `~/.worki/experts/<id>/SKILL.md`.
+  The frontmatter has `name`, `description`, `agent` (an agent profile id), `model`, `effort`,
+  `permission` (`edit files` or `read only`) and `version`. All of them are required; the body is the
+  instructions.
+- **Ids, not names.** An expert's id is its folder name, and a workflow's id is its file name.
+  worki makes the id from the first name (a slug, numbered to be unique) and never changes it,
+  like a job's key (ADR 0020). `name:` is only what the UI shows, so renaming changes no file
+  name and no reference. Workflow steps name experts by id, and jobs name workflows by id.
+- **Experts have no scope.** Every expert is available in every project, job and workflow.
+- **worki sends the skill itself.** When a step runs an expert, worki reads the SKILL.md on the
+  host and sends its body, the step input and the previous step's result as the first message
+  through `start_chat`. Nothing is written into the user's or the project's `.claude/skills`
+  (ADR 0009), nothing goes in argv (ADR 0005), and an isolated agent does not need to read
+  `~/.worki` (ADR 0003, 0004). This works for every chat agent; agents with `canChat` false
+  can't be experts.
+- **Settings** go through the normal chat-setting path, as for jobs (ADR 0020): model and effort.
+  `edit files` adds nothing: the step runs with the permissions configured for its agent profile
+  in the global settings, as any chat does. `read only` maps to the agent's own read-only mode
+  (Claude's plan mode, Codex's read-only sandbox). See "Open" for hard enforcement.
+
+### Workflows
+
+- **A workflow is a YAML file**: `~/.worki/workflows/<id>.yaml`.
+
+  ```yaml
+  version: 1
+  name: Ship Jira ticket
+  steps:
+    - expert: planner
+      input: Take the oldest open PAY ticket in Jira.
+    - prompt: Implement plan.md in small commits.
+      agent: codex
+      model: gpt-5
+      effort: medium
+    - expert: reviewer
+      on_failure: { back_to_step: 2, max: 3 }
+    - wait_for: me
+    - expert: merger
+      on_failure: continue
+  ```
+
+  A step is an expert, a prompt with its own agent, model and effort, or `wait_for: me`. Without
+  `on_failure` a failed step stops the run. `back_to_step` runs the steps from there again, at
+  most `max` times; one more failure fails the run. Schedules are not in the YAML; they belong
+  to jobs.
+- **A workflow is checked when it is saved** (every expert and agent profile exists, every
+  `back_to_step` points to an earlier step) and again when a step starts. A step whose expert
+  or profile is gone fails with that message.
+- **Steps share the worktree, not typed data.** Each step is a new chat session in the run's
+  worktree, so it sees what the earlier steps changed. worki also gives it the previous step's
+  final message and its own optional `input`. What an expert reads and produces is part of its
+  SKILL.md or the step's prompt; the YAML has no typed inputs or outputs.
+- **A step passes or fails by the result line** (`RESULT_INSTRUCTION`, ADR 0020), which worki
+  appends to every step's first message. A step that ends without one passes.
+- **`wait_for: me`** sets the run to `waiting`, which shows under "Needs you" until the user
+  continues or stops the run.
+- **Each step runs through `start_chat`** and so through `Backend::launch` (ADR 0002). The
+  scheduler starts a step when the previous one ends; there is no second launch path. A step
+  that passes closes its chat at once, like a `done` job run; a failed or waiting step keeps it
+  open for the user.
+
+### Storage of definitions
+
+- **Personal only.** Experts and workflows live in `~/.worki`, are discovered from the folders
+  (like worktrees, ADR 0008) and are not in SQLite.
+- **One resolver** (`definitions::resolve(kind, id)`) finds an expert or a workflow by id over a
+  list of sources. Today the list has one source, `~/.worki`. References are ids, never paths. A repo source (`<repo>/.worki`) can be added later
+  without a format change.
+- Deleting a workflow that a job uses is refused, like deleting an expert that a workflow uses.
+- **`version:`** in both formats lets a later format add fields and still read old files.
+
+### Jobs
+
+- **`JobSpec` gets a target**: `Prompt { prompt, profile_id, model, effort, permission_mode }`
+  or `Workflow { id, input }`. Old spec JSON has no target field and still reads as a prompt
+  (`#[serde(untagged)]` or a default), so no data migration is needed. A workflow job has no
+  agent, permission mode or `reuse_session`; each step brings its own settings and session.
+- **A job for several projects is one `jobs` row per project**, linked by a new `group_id`
+  column (appended migration). Key, kept worktree, cascade and scheduler from 0020 stay per row.
+  The UI shows a group as one job; editing, pausing and deleting act on the whole group. Removing
+  a project deletes only its row. Projects added later are not added to existing jobs.
+
+### Runs
+
+- **Table `workflow_runs`** (appended migration): id, project, worktree, workflow id, source,
+  content hash of the workflow, status, start, end, current step and an optional `job_run_id`.
+  A run started from a worktree ("▶ Run workflow") has no job and no `job_runs` row.
+  It has `seen` and is pruned like `job_runs` (200 per workflow, 90 days).
+- **Table `workflow_steps`**: run id, step index, attempt (for `back_to_step` loops), session id,
+  expert hash, status and message.
+- **Run status** follows the steps: any step `waiting` → `waiting`; a step failure without
+  `on_failure` → `failed`; the last step ends → `done`. A job run of a workflow job takes the
+  status of its workflow run. Runs that need the user, with or without a job, show under
+  "Needs you".
+- Recording source and hashes lets the UI show which copy ran, and lets a later repo source
+  compare copies.
+
+### Creating
+
+- Experts and workflows are written by two internal skills, `worki:create-expert` and
+  `worki:create-workflow`, from a description the user types. They run with the creator agent
+  and model from the global settings (a settings key, like the git prompts). The user can edit
+  the file after.
+- **Change with a prompt** is the same action for both: one dialog asks what should change, and
+  the same skill rewrites the file. An expert's SKILL.md is saved at once; a workflow's change
+  lands in the editor, and the user checks it before saving.
+- The workflow editor shows the steps as a graph and as YAML, side by side or alone; both edit
+  the same file.
+
+### UI
+
+- **Jobs** keeps today's table. The job dialog chooses "A prompt" or "A workflow"; for a
+  workflow a dropdown replaces the prompt box and has "Create new…", which opens the editor
+  after the dialog closes. Projects are picked from a searchable list. A selected job opens a
+  side panel with its runs, which can be filtered by project; a run opens in the same panel.
+- **Workflows** below Jobs lists all workflows in a table (steps, last run); a row opens the
+  editor. A workflow can also be run in a worktree from the sidebar.
+- **Experts** lists all experts with their agent, model, effort and permission, which can be
+  changed in place, and the SKILL.md.
+
+## Consequences
+
+- Workflows run only while worki is open, like jobs.
+- An expert or workflow can't be shared with a team yet; a teammate needs their own copy.
+- Deleting an expert that a workflow uses is refused.
+- `read only` relies on the agent's own mode; a shell command can still write (see "Open").
+- A step can't hand structured data to the next one except through the worktree and its final
+  message.
+
+## Open
+
+- **Hard read-only.** Options: mount the worktree read-only for that step where the isolation
+  allows it, and fail a read-only step whose worktree changed (HEAD and `git status` through
+  `Host`). A read-only expert then needs a place for its output outside the worktree.
+- **Typed inputs and outputs** for steps, if the final message proves too loose.
+- **A repo source** for team workflows, which must bring their experts with them.
+- **`run_expert`** in worki's MCP server (ADR 0017), so an agent can call an expert.
+
+## Don't break
+
+- Every step starts through `start_chat` and `Backend::launch`; no per-agent case in the runner.
+- Never write expert skills into the user's or the project's agent settings or skill folders.
+- Find experts and workflows only through the resolver, by id. Never change an id after
+  creation.
+- Only append migrations (ADR 0008).
