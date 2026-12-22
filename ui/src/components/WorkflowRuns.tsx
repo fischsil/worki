@@ -162,19 +162,19 @@ export function waitsForYourOk(run: WorkflowRun) {
   return run.status === "waiting" && !!current && stepOf(run.plan.steps, current)?.kind === "waitForMe";
 }
 
-/** OK and stop, for the run's state. */
-function RunActions({ run }: { run: WorkflowRun }) {
+/** OK and stop, for the run's state; `large` for a phone's card. */
+export function RunActions({ run, large = false }: { run: WorkflowRun; large?: boolean }) {
   const act = useAct(keys.workflowRuns, keys.jobs);
-  const waitsForOk = waitsForYourOk(run);
+  const size = large ? { className: "flex-1" } : { small: true };
   return (
     <>
-      {waitsForOk && (
-        <Button small variant="primary" onClick={() => act(() => api.approveWorkflowRun(run.id))}>
+      {waitsForYourOk(run) && (
+        <Button {...size} variant="primary" onClick={() => act(() => api.approveWorkflowRun(run.id))}>
           <Check size={12} /> OK, continue
         </Button>
       )}
       {(run.status === "running" || run.status === "waiting") && (
-        <Button small onClick={() => act(() => api.stopWorkflowRun(run.id))}>
+        <Button {...size} onClick={() => act(() => api.stopWorkflowRun(run.id))}>
           <Square size={11} /> Stop
         </Button>
       )}

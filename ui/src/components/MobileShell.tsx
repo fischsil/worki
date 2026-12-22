@@ -80,7 +80,8 @@ function TabBar({ tab }: { tab: MobileTab }) {
   const { data: projects = [] } = useProjects();
   const selected = useUi((s) => s.selectedProjectId);
   const project = projects.find((p) => p.id === selected) ?? projects[0];
-  const waiting = sessions.filter((s) => sessionState(s) === "waiting").length + useWorkflowRunsNeedingYou().length;
+  const runsNeedingYou = useWorkflowRunsNeedingYou();
+  const waiting = sessions.filter((s) => sessionState(s) === "waiting").length + runsNeedingYou.length;
 
   return (
     <nav className="flex shrink-0 touch-none justify-around border-t border-line bg-bar pt-2 pb-safe">
