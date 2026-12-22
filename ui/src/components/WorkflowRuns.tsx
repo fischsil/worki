@@ -3,37 +3,22 @@ import clsx from "clsx";
 import { Check, ChevronRight, MessageSquare, Square, X } from "lucide-react";
 import { useState } from "react";
 
-import { api, errorMessage, type SessionInfo, type StepRun, type WorkflowRun } from "../lib/api";
-import { whenLabel } from "../lib/jobs";
-import { keys, useExperts, useProjects, useWorkflowRuns } from "../lib/queries";
-import { useUi } from "../lib/store";
+import { api, errorMessage, type StepRun, type WorkflowRun } from "../lib/api";
+import { jobProjectName, useOpenChat, whenLabel } from "../lib/jobs";
+import { keys, useAgentNameOf, useExperts, useProjects, useWorkflowRuns } from "../lib/queries";
 import { toast } from "../lib/toast";
 import { StatusPill } from "./jobParts";
-import { stepTitle, useAgentNameOf } from "./WorkflowGraph";
+import { stepTitle } from "./WorkflowGraph";
 import { Button } from "./ui";
 
 export const runNeedsYou = (r: WorkflowRun) => r.status === "waiting" || (r.status === "failed" && !r.seen);
 
 function useOpenStep() {
-  const qc = useQueryClient();
-  const select = useUi((s) => s.select);
-  const setActive = useUi((s) => s.setActiveSession);
-  return async (run: WorkflowRun, step: StepRun) => {
+  const openChat = useOpenChat();
+  return (run: WorkflowRun, step: StepRun) => {
     if (!step.sessionId || !step.profileId) return;
-    const sessions = await api.listSessions();
-    const session = sessions.find((s) => s.id === step.sessionId);
-    if (session?.state.kind !== "running") {
-      try {
-        if (session) await api.closeSession(session.id);
-        const info = await api.spawnChatSession(run.projectId, run.worktreePath, step.profileId, step.sessionId);
-        qc.setQueryData<SessionInfo[]>(keys.sessions, (old) => [...(old ?? []).filter((s) => s.id !== info.id), info]);
-      } catch (e) {
-        toast(`Couldn't reopen the step's chat: ${errorMessage(e)}`);
-      }
-    }
     if (!run.seen) api.dismissWorkflowRun(run.id).catch(() => {});
-    select(run.projectId, run.worktreePath);
-    setActive(run.worktreePath, step.sessionId);
+    return openChat({ projectId: run.projectId, worktreePath: run.worktreePath, profileId: step.profileId, sessionId: step.sessionId });
   };
 }
 
@@ -68,7 +53,7 @@ function RunRow({ run }: { run: WorkflowRun }) {
           <span className="block truncate text-[11px] text-muted">{run.message ?? ""}</span>
         </span>
         <span className="min-w-0 truncate text-[12px] text-muted">
-          {project?.name ?? "Removed project"} · {run.worktreePath.split("/").pop()}
+          {jobProjectName(project)} · {run.worktreePath.split("/").pop()}
         </span>
         <span className="text-[12px] text-muted">{whenLabel(run.startedAt)}</span>
       </button>

@@ -134,14 +134,20 @@ export function JobDialog({
   });
 
   const workflowName = workflows.find((w) => w.id === workflow)?.name ?? "";
+  const runs = (workflowId: string | null) =>
+    workflowId
+      ? { workflow: workflowId, prompt: "", profileId: "", model: null, effort: null, permissionMode: null }
+      : {
+          workflow: null,
+          prompt,
+          profileId,
+          model: model.trim() || null,
+          effort: effort.trim() || null,
+          permissionMode: permissionMode.trim() || null,
+        };
   const spec = (workflowId: string | null): JobSpec => ({
     name: name.trim() || (runsWorkflow ? workflowName : prompt.trim().split("\n")[0].slice(0, 60)),
-    prompt: runsWorkflow ? "" : prompt,
-    profileId: runsWorkflow ? "" : profileId,
-    workflow: workflowId,
-    model: runsWorkflow ? null : model.trim() || null,
-    effort: runsWorkflow ? null : effort.trim() || null,
-    permissionMode: runsWorkflow ? null : permissionMode.trim() || null,
+    ...runs(workflowId),
     schedule,
     place: place === "fresh" ? { kind: "fresh", base: base.trim() || null } : { kind: place },
     isolation: ownIsolation ? isolation : { kind: "inherit" },

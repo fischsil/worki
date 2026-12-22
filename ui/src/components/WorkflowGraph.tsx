@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { CornerUpLeft, Hand, MessageSquare, Plus, UserRound } from "lucide-react";
 
 import type { Expert, WorkflowStep } from "../lib/api";
-import { useAgentSettings } from "../lib/queries";
+import { useAgentNameOf } from "../lib/queries";
 import { useExpertLine } from "./ExpertsView";
 import { Menu } from "./Menu";
 
@@ -12,11 +12,6 @@ export function stepTitle(step: WorkflowStep, experts: Expert[], agentName: (id:
   if (step.kind === "waitForMe") return "Your OK";
   if (step.kind === "prompt") return `Prompt · ${agentName(step.agent)}`;
   return experts.find((e) => e.id === step.expert)?.name ?? step.expert;
-}
-
-export function useAgentNameOf() {
-  const { data } = useAgentSettings();
-  return (id: string) => data?.profiles.find((p) => p.id === id)?.name ?? id;
 }
 
 function failureNote(step: WorkflowStep): string | null {

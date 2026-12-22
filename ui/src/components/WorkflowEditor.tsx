@@ -3,7 +3,7 @@ import clsx from "clsx";
 import { ArrowLeft, Check, X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import { api, errorMessage, type WorkflowSpec, type WorkflowStep } from "../lib/api";
+import { api, errorMessage, promptStep, type WorkflowSpec, type WorkflowStep } from "../lib/api";
 import { keys, useAgentSettings, useExperts, useWorkflows } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { toast } from "../lib/toast";
@@ -64,7 +64,7 @@ function Editor({ id, start }: { id: string | null; start: WorkflowSpec }) {
       kind === "waitForMe"
         ? { kind }
         : kind === "prompt"
-          ? { kind, prompt: "", agent: agents?.defaultProfile ?? "claude", model: "", effort: "medium", onFailure: stop }
+          ? promptStep(agents?.defaultProfile ?? "claude")
           : { kind, expert: experts[0]?.id ?? "", input: "", onFailure: stop };
     const steps = [...spec.steps.slice(0, at), step, ...spec.steps.slice(at)].map((s, i): WorkflowStep =>
       i > at && s.kind !== "waitForMe" && s.onFailure.kind === "backTo" && s.onFailure.step > at

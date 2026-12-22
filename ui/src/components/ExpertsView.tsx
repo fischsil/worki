@@ -4,7 +4,7 @@ import { Plus, Trash2, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { api, errorMessage, type Expert, type ExpertPermission, type ExpertSpec } from "../lib/api";
-import { keys, useAgentSettings, useExperts } from "../lib/queries";
+import { keys, useAgentNameOf, useExperts } from "../lib/queries";
 import { plural } from "../lib/text";
 import { toast } from "../lib/toast";
 import { AgentChips, Pick } from "./AgentChips";
@@ -17,9 +17,9 @@ export const PERMISSIONS: { value: ExpertPermission; label: string }[] = [
 ];
 
 export function useExpertLine() {
-  const { data } = useAgentSettings();
+  const agentName = useAgentNameOf();
   return (e: Pick<Expert, "agent" | "model" | "effort" | "permission">) =>
-    `${data?.profiles.find((p) => p.id === e.agent)?.name ?? e.agent} · ${e.model} · ${e.effort} · ${e.permission}`;
+    `${agentName(e.agent)} · ${e.model} · ${e.effort} · ${e.permission}`;
 }
 
 function useSaveExpert() {
@@ -28,7 +28,7 @@ function useSaveExpert() {
     try {
       const expert = await save();
       await qc.invalidateQueries({ queryKey: keys.experts });
-      if (id) await qc.invalidateQueries({ queryKey: ["expertText", id] });
+      if (id) await qc.invalidateQueries({ queryKey: keys.expertText(id) });
       return expert;
     } catch (e) {
       toast(errorMessage(e), "error");
@@ -90,7 +90,7 @@ function ExpertDetail({ expert, onDeleted }: { expert: Expert; onDeleted: () => 
   const saveExpert = useSaveExpert();
   const [name, setName] = useState(expert.name);
   const [description, setDescription] = useState(expert.description);
-  const { data: text } = useQuery({ queryKey: ["expertText", expert.id], queryFn: () => api.expertText(expert.id) });
+  const { data: text } = useQuery({ queryKey: keys.expertText(expert.id), queryFn: () => api.expertText(expert.id) });
   const [draft, setDraft] = useState<string | null>(null);
   useEffect(() => setDraft(null), [text]);
 

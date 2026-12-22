@@ -1,5 +1,6 @@
 import { api, type Workflow } from "../lib/api";
 import { useWorkflows } from "../lib/queries";
+import { plural } from "../lib/text";
 import { Segmented } from "./Segmented";
 import { Select } from "./ui";
 
@@ -22,7 +23,7 @@ export function WorkflowPick({ value, onChange }: { value: string; onChange: (id
     <Select value={value} onChange={(e) => onChange(e.target.value)} aria-label="Workflow" className="h-9 w-full">
       {workflows.map((w) => (
         <option key={w.id} value={w.id}>
-          {w.name} · {w.steps.length} {w.steps.length === 1 ? "step" : "steps"}
+          {w.name} · {plural(w.steps.length, "step")}
         </option>
       ))}
       <option value={NEW_WORKFLOW}>Create new…</option>

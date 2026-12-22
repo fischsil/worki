@@ -45,15 +45,11 @@ fn check_id(id: &str) -> Result<()> {
 
 /// The name as a slug, numbered when it is taken. It never changes after.
 fn new_id(name: &str, fallback: &str, taken: &[String]) -> String {
-    let base = if name.chars().any(|c| c.is_ascii_alphanumeric()) {
-        crate::paths::slug(name)
-    } else {
-        fallback.to_owned()
+    let name = match name.chars().any(|c| c.is_ascii_alphanumeric()) {
+        true => name,
+        false => fallback,
     };
-    std::iter::once(base.clone())
-        .chain((2..).map(|n| format!("{base}-{n}")))
-        .find(|id| !taken.contains(id))
-        .expect("an unused number")
+    crate::jobs::unique_key(name, taken)
 }
 
 fn write(path: &Path, text: &str) -> Result<()> {

@@ -38,6 +38,16 @@ export interface Workflow extends WorkflowSpec {
   hash: string;
 }
 
+/** A new prompt step for `agent`, stopping the run when it fails. */
+export const promptStep = (agent: string, onFailure: OnFailure = { kind: "stop" }): WorkflowStep => ({
+  kind: "prompt",
+  prompt: "",
+  agent,
+  model: "",
+  effort: "medium",
+  onFailure,
+});
+
 export type StepStatus = "running" | "waiting" | "done" | "failed" | "skipped";
 
 export interface StepRun {

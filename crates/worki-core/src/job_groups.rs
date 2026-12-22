@@ -25,27 +25,18 @@ impl ProjectService {
                 .collect(),
             None => Vec::new(),
         };
+        let mut group = group.map(str::to_owned);
         let mut saved = Vec::new();
         for project_id in project_ids {
             let existing = members.iter().find(|j| &j.project_id == project_id);
-            let mut job = self.save_job(
+            let job = self.save_job(
                 existing.map(|j| j.id.as_str()),
+                group.as_deref(),
                 project_id,
                 spec.clone(),
                 enabled,
             )?;
-            let group_id = group.map_or_else(
-                || {
-                    saved
-                        .first()
-                        .map_or(job.id.clone(), |j: &Job| j.group_id.clone())
-                },
-                str::to_owned,
-            );
-            if job.group_id != group_id {
-                job.group_id = group_id;
-                self.store.put_job(&job)?;
-            }
+            group.get_or_insert_with(|| job.group_id.clone());
             saved.push(job);
         }
         let mut conversations = Vec::new();

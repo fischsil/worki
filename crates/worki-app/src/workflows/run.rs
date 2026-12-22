@@ -5,13 +5,14 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Mutex;
 
-use worki_core::definitions::{Expert, Permission, Step};
+use worki_core::definitions::{Permission, Step};
 use worki_core::jobs::RunStatus;
 use worki_core::launch::ChatAgent;
 use worki_core::workflow_runs::{self, Next, StepRun, WorkflowRun};
 use worki_pty::chat::ChatSetting;
 use worki_pty::SessionInfo;
 
+use crate::jobs::launch::{apply_chat_settings, chat_profile};
 use crate::jobs::{result::RESULT_INSTRUCTION, status};
 use crate::rpc::{self, Data};
 use crate::sessions::start_chat;
@@ -58,14 +59,17 @@ pub fn start(
     Ok(advance(app, state, run))
 }
 
+fn waits_for_me(run: &WorkflowRun) -> bool {
+    matches!(
+        run.current().map(|s| &run.plan.steps[s.step]),
+        Some(Step::WaitForMe)
+    )
+}
+
 /// Runs still active from the last time worki ran lost their step's chat when it quit.
 pub fn interrupt(state: &AppState) {
     for mut run in state.projects.active_workflow_runs().unwrap_or_default() {
-        let waiting = matches!(
-            run.current().map(|s| &run.plan.steps[s.step]),
-            Some(Step::WaitForMe)
-        );
-        if waiting {
+        if waits_for_me(&run) {
             continue;
         }
         if let Some(step) = run.current_mut() {
@@ -100,7 +104,7 @@ pub fn refresh(app: &App, state: &AppState, sessions: &[SessionInfo]) -> bool {
             changed = true;
             continue;
         };
-        if matches!(run.plan.steps[step.step], Step::WaitForMe) {
+        if waits_for_me(&run) {
             continue;
         }
         let Some(session_id) = step.session_id.clone() else {
@@ -132,6 +136,7 @@ pub fn refresh(app: &App, state: &AppState, sessions: &[SessionInfo]) -> bool {
         let output = session
             .and_then(|s| s.outcome.as_ref())
             .map(|o| o.text.clone());
+        run.seen = verdict.seen(run.seen);
         end_step(state, &mut run, verdict.status, verdict.message, output);
         if verdict.status == RunStatus::Done {
             state.close_sessions(|s| s.id == session_id);
@@ -255,56 +260,61 @@ struct Started {
     warnings: Vec<String>,
 }
 
-struct Agent {
+/// What a step's chat gets: its agent and settings, and the message that starts it.
+struct Task {
     profile: String,
     model: String,
     effort: String,
     read_only: bool,
+    body: String,
+    input: String,
+    expert_hash: Option<String>,
 }
 
-async fn start_step(state: &AppState, run: &WorkflowRun) -> Result<Started, String> {
-    let current = run.current().ok_or("The run has no step to start")?;
-    let step = &run.plan.steps[current.step];
-    let expert = match step {
-        Step::Expert { expert, .. } => {
-            Some(state.projects.definitions().expert(expert).map_err(err)?)
+fn task(state: &AppState, step: &Step) -> Result<Task, String> {
+    match step {
+        Step::Expert { expert, input, .. } => {
+            let e = state.projects.definitions().expert(expert).map_err(err)?;
+            Ok(Task {
+                profile: e.spec.agent,
+                model: e.spec.model,
+                effort: e.spec.effort,
+                read_only: e.spec.permission == Permission::ReadOnly,
+                body: e.spec.instructions,
+                input: input.clone(),
+                expert_hash: Some(e.hash),
+            })
         }
-        _ => None,
-    };
-    let agent = match (step, &expert) {
-        (_, Some(e)) => Agent {
-            profile: e.spec.agent.clone(),
-            model: e.spec.model.clone(),
-            effort: e.spec.effort.clone(),
-            read_only: e.spec.permission == Permission::ReadOnly,
-        },
-        (
-            Step::Prompt {
-                agent,
-                model,
-                effort,
-                ..
-            },
-            None,
-        ) => Agent {
+        Step::Prompt {
+            prompt,
+            agent,
+            model,
+            effort,
+            ..
+        } => Ok(Task {
             profile: agent.clone(),
             model: model.clone(),
             effort: effort.clone(),
             read_only: false,
-        },
-        _ => return Err("This step needs no agent".into()),
-    };
-    let settings = state.projects.agent_settings().map_err(err)?;
-    let profile = settings
-        .profile(&agent.profile)
-        .cloned()
-        .ok_or_else(|| format!("There is no agent \"{}\" in the settings", agent.profile))?;
-    ChatAgent::of(&profile).ok_or_else(|| {
-        format!(
-            "{} can't run as a chat, so it can't run a workflow step",
+            body: prompt.clone(),
+            input: String::new(),
+            expert_hash: None,
+        }),
+        Step::WaitForMe => Err("This step needs no agent".into()),
+    }
+}
+
+async fn start_step(state: &AppState, run: &WorkflowRun) -> Result<Started, String> {
+    let current = run.current().ok_or("The run has no step to start")?;
+    let task = task(state, &run.plan.steps[current.step])?;
+    let profile = chat_profile(state, &task.profile, "a workflow step")?;
+    // Only Claude's chat refuses a permission mode it doesn't have; others would run with write access.
+    if task.read_only && ChatAgent::of(&profile) != Some(ChatAgent::Claude) {
+        return Err(format!(
+            "{} has no read-only mode worki can set, so it can't run a read-only expert",
             profile.name
-        )
-    })?;
+        ));
+    }
     let info = start_chat(
         state,
         run.project_id.clone(),
@@ -313,74 +323,50 @@ async fn start_step(state: &AppState, run: &WorkflowRun) -> Result<Started, Stri
         None,
     )
     .await?;
-    let warnings = apply_settings(state, &info.id, &agent, &profile.name)?;
+    if task.read_only {
+        let mode = ChatSetting::PermissionMode(READ_ONLY_MODE.into());
+        if let Err(e) = state.sessions.change_setting(&info.id, &mode) {
+            state.close_sessions(|s| s.id == info.id);
+            return Err(format!("The read-only mode was not set: {e}"));
+        }
+    }
+    let warnings = apply_chat_settings(
+        state,
+        &info.id,
+        [
+            ("Model", Some(ChatSetting::Model(task.model.clone()))),
+            ("Effort", Some(ChatSetting::Effort(task.effort.clone()))),
+        ],
+    );
     let previous = run
         .steps
         .iter()
         .rev()
         .nth(1)
         .and_then(|s| s.output.as_deref());
-    let message = prompt(run, step, expert.as_ref(), previous);
     state
         .sessions
-        .send_message(&info.id, &message, &[])
+        .send_message(&info.id, &prompt(run, &task, previous), &[])
         .map_err(err)?;
     Ok(Started {
         session_id: info.id,
         profile_id: profile.id,
-        expert_hash: expert.map(|e| e.hash),
+        expert_hash: task.expert_hash,
         warnings,
     })
 }
 
-fn apply_settings(
-    state: &AppState,
-    session: &str,
-    agent: &Agent,
-    name: &str,
-) -> Result<Vec<String>, String> {
-    if agent.read_only {
-        let mode = ChatSetting::PermissionMode(READ_ONLY_MODE.into());
-        if state.sessions.change_setting(session, &mode).is_err() {
-            state.close_sessions(|s| s.id == session);
-            return Err(format!(
-                "{name} has no read-only mode, so it can't run a read-only expert"
-            ));
-        }
-    }
-    Ok([
-        ("Model", ChatSetting::Model(agent.model.clone())),
-        ("Effort", ChatSetting::Effort(agent.effort.clone())),
-    ]
-    .into_iter()
-    .filter_map(|(label, setting)| {
-        let e = state.sessions.change_setting(session, &setting).err()?;
-        Some(format!("{label} not set: {e}"))
-    })
-    .collect())
-}
-
 /// The step's first message: the expert's instructions or the prompt, the run's and the step's
 /// input, the previous step's final message, then the result line every step must end with.
-fn prompt(
-    run: &WorkflowRun,
-    step: &Step,
-    expert: Option<&Expert>,
-    previous: Option<&str>,
-) -> String {
-    let (body, input) = match (step, expert) {
-        (Step::Expert { input, .. }, Some(e)) => (e.spec.instructions.as_str(), input.as_str()),
-        (Step::Prompt { prompt, .. }, _) => (prompt.as_str(), ""),
-        _ => ("", ""),
-    };
-    let mut parts = vec![body.trim().to_owned()];
-    let task: Vec<&str> = [run.plan.input.as_str(), input]
+fn prompt(run: &WorkflowRun, task: &Task, previous: Option<&str>) -> String {
+    let mut parts = vec![task.body.trim().to_owned()];
+    let input: Vec<&str> = [run.plan.input.as_str(), task.input.as_str()]
         .into_iter()
         .map(str::trim)
         .filter(|t| !t.is_empty())
         .collect();
-    if !task.is_empty() {
-        parts.push(format!("## Your task\n\n{}", task.join("\n\n")));
+    if !input.is_empty() {
+        parts.push(format!("## Your task\n\n{}", input.join("\n\n")));
     }
     if let Some(previous) = previous.map(str::trim).filter(|p| !p.is_empty()) {
         parts.push(format!("## The previous step ended with\n\n{previous}"));
@@ -392,13 +378,7 @@ fn prompt(
 /// The user's OK for a `wait_for: me` step: the run goes on.
 pub fn approve(app: &App, state: &AppState, id: &str) -> CmdResult<WorkflowRun> {
     let mut run = state.projects.workflow_run(id).map_err(err)?;
-    let waits = matches!(
-        run.current()
-            .filter(|s| s.status.is_active())
-            .map(|s| &run.plan.steps[s.step]),
-        Some(Step::WaitForMe)
-    );
-    if !waits {
+    if !waits_for_me(&run) || !run.status.is_active() {
         return Err("The run isn't waiting for your OK".into());
     }
     end_step(

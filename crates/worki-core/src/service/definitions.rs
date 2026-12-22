@@ -16,9 +16,14 @@ impl ProjectService {
     }
 
     fn check_agent(&self, agent: &str) -> Result<()> {
-        match self.agent_settings()?.profile(agent) {
-            Some(_) => Ok(()),
-            None => Err(Error::Definition(format!(
+        self.check_agents([agent])
+    }
+
+    fn check_agents<'a>(&self, agents: impl IntoIterator<Item = &'a str>) -> Result<()> {
+        let settings = self.agent_settings()?;
+        match agents.into_iter().find(|a| settings.profile(a).is_none()) {
+            None => Ok(()),
+            Some(agent) => Err(Error::Definition(format!(
                 "there is no agent \"{agent}\" in the settings"
             ))),
         }
@@ -65,10 +70,7 @@ impl ProjectService {
         for id in experts {
             self.definitions.expert(id)?;
         }
-        for agent in agents {
-            self.check_agent(agent)?;
-        }
-        Ok(())
+        self.check_agents(agents)
     }
 
     pub fn save_workflow(&self, id: Option<&str>, spec: &WorkflowSpec) -> Result<Workflow> {

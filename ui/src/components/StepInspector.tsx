@@ -1,6 +1,7 @@
 import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 
-import type { Expert, OnFailure, WorkflowSpec, WorkflowStep } from "../lib/api";
+import { type Expert, type OnFailure, promptStep, type WorkflowSpec, type WorkflowStep } from "../lib/api";
+import { useAgentSettings } from "../lib/queries";
 import { AgentChips } from "./AgentChips";
 import { useExpertLine } from "./ExpertsView";
 import { Button, Field, Input, Select, Textarea } from "./ui";
@@ -37,6 +38,7 @@ export function StepInspector({
   onChange: (spec: WorkflowSpec) => void;
 }) {
   const line = useExpertLine();
+  const { data: agents } = useAgentSettings();
   const step = spec.steps[index];
   if (index < 0 || !step)
     return (
@@ -59,7 +61,7 @@ export function StepInspector({
   const pick = (value: string) => {
     const onFailure = step.kind === "waitForMe" ? ({ kind: "stop" } as OnFailure) : step.onFailure;
     if (value === "waitForMe") set({ kind: "waitForMe" });
-    else if (value === "prompt") set({ kind: "prompt", prompt: "", agent: "claude", model: "", effort: "medium", onFailure });
+    else if (value === "prompt") set(promptStep(agents?.defaultProfile ?? "claude", onFailure));
     else set({ kind: "expert", expert: value.slice(2), input: step.kind === "expert" ? step.input : "", onFailure });
   };
   const expert = step.kind === "expert" ? experts.find((e) => e.id === step.expert) : undefined;

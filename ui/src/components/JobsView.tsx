@@ -162,7 +162,7 @@ function JobRow({
               <span className="truncate text-[11px] text-muted">{place}</span>
             </span>
             <span className="flex min-w-0 flex-col">
-              <span className="truncate">{target.agent}</span>
+              <span className="truncate">{target.name}</span>
               <span className="truncate text-[11px] text-muted">{target.detail}</span>
             </span>
             <span className="truncate text-muted">{scheduleLabel(job.schedule)}</span>

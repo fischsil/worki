@@ -10,7 +10,7 @@ use crate::rpc::{self, Data};
 use crate::sessions::discard_conversations;
 use crate::{err, AppState, CmdResult};
 
-mod launch;
+pub(crate) mod launch;
 pub(crate) mod result;
 pub(crate) mod status;
 
@@ -86,7 +86,7 @@ async fn tick(app: &App) {
     changed |= refresh_continued_runs(app, state, &sessions);
     close_ended_chats(app, state, &sessions);
     if crate::workflows::run::refresh(app, state, &sessions) {
-        rpc::changed(app, &[Data::WorkflowRuns]);
+        rpc::changed(app, &[Data::WorkflowRuns, Data::Jobs]);
     }
     match state.projects.take_due_jobs(jobs::now()) {
         Ok(due) => {
@@ -120,10 +120,7 @@ async fn tick(app: &App) {
 /// its session id, so "Open session" can resume the chat.
 fn interrupt_runs(app: &App) {
     let state = app.state::<AppState>();
-    for run in state.projects.active_job_runs().unwrap_or_default() {
-        if runs_a_workflow(state, &run) {
-            continue;
-        }
+    for run in state.projects.active_chat_job_runs().unwrap_or_default() {
         let message = match run.session_id {
             Some(_) => "worki was closed during the run",
             None => NEVER_STARTED,
@@ -135,7 +132,7 @@ fn interrupt_runs(app: &App) {
 /// Moves active runs on from what their sessions do now.
 fn refresh_runs(app: &App, state: &AppState, sessions: &[SessionInfo]) -> bool {
     let runs = app.state::<JobRuns>();
-    let active = match state.projects.active_job_runs() {
+    let active = match state.projects.active_chat_job_runs() {
         Ok(active) => active,
         Err(e) => {
             tracing::warn!("reading active job runs: {e:#}");
@@ -147,9 +144,6 @@ fn refresh_runs(app: &App, state: &AppState, sessions: &[SessionInfo]) -> bool {
     }
     let mut changed = false;
     for run in active {
-        if runs_a_workflow(state, &run) {
-            continue;
-        }
         let Some(session_id) = run.session_id.clone() else {
             if !lock(&runs.starting).contains(&run.id) {
                 finish(state, run, RunStatus::Failed, Some(NEVER_STARTED.into()));
@@ -203,11 +197,6 @@ fn refresh_runs(app: &App, state: &AppState, sessions: &[SessionInfo]) -> bool {
         }
     }
     changed
-}
-
-/// The workflow run moves such a job run on (ADR 0024).
-fn runs_a_workflow(state: &AppState, run: &JobRun) -> bool {
-    matches!(state.projects.workflow_run_of_job_run(&run.id), Ok(Some(_)))
 }
 
 fn handled(runs: &JobRuns, s: &SessionInfo) {

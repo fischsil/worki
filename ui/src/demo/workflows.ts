@@ -113,17 +113,16 @@ export function handleWorkflows(cmd: string, args: Record<string, any>): unknown
       runs = [run, ...runs];
       return run;
     }
-    case "approve_workflow_run":
-    case "stop_workflow_run":
-    case "dismiss_workflow_run": {
+    case "approve_workflow_run": {
       const run = runs.find((r) => r.id === args.id);
-      if (!run) return null;
-      if (cmd === "approve_workflow_run") Object.assign(run.steps.at(-1), { status: "done", message: "You said OK" }) && run.steps.push(stepRun(4, "running", null));
-      if (cmd === "stop_workflow_run") Object.assign(run, { status: "failed", message: "You stopped the run", seen: true });
-      if (cmd === "dismiss_workflow_run") run.seen = true;
-      if (cmd === "approve_workflow_run") Object.assign(run, { status: "running", message: null, seen: true });
-      return run;
+      Object.assign(run.steps.at(-1), { status: "done", message: "You said OK" });
+      run.steps.push(stepRun(4, "running", null));
+      return Object.assign(run, { status: "running", message: null, seen: true });
     }
+    case "stop_workflow_run":
+      return Object.assign(runs.find((r) => r.id === args.id), { status: "failed", message: "You stopped the run", seen: true });
+    case "dismiss_workflow_run":
+      return Object.assign(runs.find((r) => r.id === args.id), { seen: true });
     case "list_experts":
       return experts;
     case "expert_text":

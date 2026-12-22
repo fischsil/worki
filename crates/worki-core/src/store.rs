@@ -98,6 +98,11 @@ const MIGRATIONS: &[&str] = &[
     r#"
     ALTER TABLE jobs ADD COLUMN group_id TEXT;
 "#,
+    r#"
+    ALTER TABLE workflow_runs ADD COLUMN workflow_id TEXT;
+    UPDATE workflow_runs SET workflow_id = json_extract(plan, '$.workflowId');
+    CREATE INDEX workflow_runs_by_workflow ON workflow_runs (workflow_id, started_at);
+"#,
 ];
 
 const SELECT_JOB: &str =
@@ -297,6 +302,16 @@ impl Store {
         )
     }
 
+    pub fn active_chat_job_runs(&self) -> Result<Vec<JobRun>> {
+        self.query_runs(
+            &format!(
+                "{SELECT_RUN} WHERE status IN ('running', 'waiting')
+                 AND NOT EXISTS (SELECT 1 FROM workflow_runs w WHERE w.job_run_id = job_runs.id)"
+            ),
+            [],
+        )
+    }
+
     /// Failed or waiting runs the user hasn't opened or dismissed, newest first.
     pub fn runs_needing_user(&self, job_id: &str) -> Result<Vec<JobRun>> {
         self.query_runs(
@@ -420,7 +435,10 @@ impl Store {
     }
 }
 
-fn json_column<T: serde::de::DeserializeOwned>(r: &Row, i: usize) -> rusqlite::Result<Option<T>> {
+pub(crate) fn json_column<T: serde::de::DeserializeOwned>(
+    r: &Row,
+    i: usize,
+) -> rusqlite::Result<Option<T>> {
     let Some(text) = r.get::<_, Option<String>>(i)? else {
         return Ok(None);
     };

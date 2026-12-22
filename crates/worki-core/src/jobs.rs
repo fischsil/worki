@@ -11,8 +11,8 @@ use crate::{
 /// A run due longer ago than this counts as missed while worki was closed.
 const GRACE_SECS: i64 = 5 * 60;
 const RECENT_RUNS: usize = 5;
-const KEEP_RUNS: usize = 200;
-const KEEP_RUN_SECS: i64 = 90 * 24 * 60 * 60;
+pub(crate) const KEEP_RUNS: usize = 200;
+pub(crate) const KEEP_RUN_SECS: i64 = 90 * 24 * 60 * 60;
 const MIN_INTERVAL_MINUTES: u32 = 1;
 const MAX_MESSAGE_CHARS: usize = 300;
 
@@ -218,7 +218,7 @@ pub fn branch_prefix(job: &Job) -> String {
 }
 
 /// The job name as a branch-safe key, numbered when another job of the project has it.
-fn unique_key(name: &str, taken: &[String]) -> String {
+pub(crate) fn unique_key(name: &str, taken: &[String]) -> String {
     let base = crate::paths::slug(name);
     std::iter::once(base.clone())
         .chain((2..).map(|n| format!("{base}-{n}")))
@@ -334,9 +334,11 @@ impl ProjectService {
     }
 
     /// Creates a job when `id` is `None`, else changes it; either way it is next due from now.
+    /// Saves the job; a new one joins `group`, or is its own group without one.
     pub fn save_job(
         &self,
         id: Option<&str>,
+        group: Option<&str>,
         project_id: &str,
         spec: JobSpec,
         enabled: bool,
@@ -386,24 +388,20 @@ impl ProjectService {
                     ..old
                 }
             }
-            None => Job {
-                group_id: String::new(),
-                id: uuid::Uuid::new_v4().to_string(),
-                key: unique_key(&spec.name, &taken),
-                project_id: project_id.into(),
-                spec,
-                enabled,
-                next_run_at,
-                worktree_path: None,
-                created_at: now(),
-            },
-        };
-        let job = Job {
-            group_id: match job.group_id.as_str() {
-                "" => job.id.clone(),
-                _ => job.group_id,
-            },
-            ..job
+            None => {
+                let id = uuid::Uuid::new_v4().to_string();
+                Job {
+                    group_id: group.map_or_else(|| id.clone(), str::to_owned),
+                    id,
+                    key: unique_key(&spec.name, &taken),
+                    project_id: project_id.into(),
+                    spec,
+                    enabled,
+                    next_run_at,
+                    worktree_path: None,
+                    created_at: now(),
+                }
+            }
         };
         self.store.put_job(&job)?;
         Ok(job)
@@ -417,12 +415,11 @@ impl ProjectService {
             .into_iter()
             .filter_map(|run| run_conversation(&job, run))
             .collect();
-        if job.spec.workflow.is_some() {
-            for run in self.store.job_runs(id, KEEP_RUNS)? {
-                if let Some(run) = self.workflow_run_of_job_run(&run.id)? {
-                    conversations.extend(run.step_conversations());
-                }
-            }
+        for run in self.store.workflow_runs_where(
+            "WHERE job_run_id IN (SELECT id FROM job_runs WHERE job_id = ?1)",
+            [id],
+        )? {
+            conversations.extend(run.step_conversations());
         }
         let conversations = distinct(conversations);
         self.store.delete_job(id)?;
@@ -452,7 +449,7 @@ impl ProjectService {
 
     pub fn set_job_enabled(&self, id: &str, enabled: bool) -> Result<Job> {
         let job = self.job(id)?;
-        self.save_job(Some(id), &job.project_id.clone(), job.spec, enabled)
+        self.save_job(Some(id), None, &job.project_id.clone(), job.spec, enabled)
     }
 
     /// Jobs due at `now`, each moved on to its next run so it is not due twice.
@@ -516,6 +513,11 @@ impl ProjectService {
         self.store.active_job_runs()
     }
 
+    /// Active runs that are a chat; a workflow job's runs follow their workflow run instead.
+    pub fn active_chat_job_runs(&self) -> Result<Vec<JobRun>> {
+        self.store.active_chat_job_runs()
+    }
+
     pub fn update_job_run(&self, mut run: JobRun) -> Result<JobRun> {
         if !run.status.is_active() && run.finished_at.is_none() {
             run.finished_at = Some(now());
@@ -526,9 +528,7 @@ impl ProjectService {
     }
 
     pub fn dismiss_job_run(&self, id: &str) -> Result<()> {
-        if let Some(run) = self.workflow_run_of_job_run(id)? {
-            self.dismiss_workflow_run(&run.id)?;
-        }
+        self.store.dismiss_workflow_run(id)?;
         let run = self.job_run(id)?;
         self.store.put_job_run(&JobRun { seen: true, ..run })
     }
@@ -758,13 +758,17 @@ mod tests {
             reuse_session: true,
             ..job(None, true).spec
         };
-        assert!(service.save_job(None, "p", spec.clone(), true).is_err());
-        assert!(service.save_job(None, "f", spec.clone(), true).is_ok());
+        assert!(service
+            .save_job(None, None, "p", spec.clone(), true)
+            .is_err());
+        assert!(service
+            .save_job(None, None, "f", spec.clone(), true)
+            .is_ok());
         let same = JobSpec {
             place: Place::Same,
             ..spec
         };
-        assert!(service.save_job(None, "p", same, true).is_ok());
+        assert!(service.save_job(None, None, "p", same, true).is_ok());
     }
 
     #[test]

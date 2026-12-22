@@ -6,13 +6,10 @@ use rusqlite::{params, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
 use crate::definitions::{OnFailure, Step, Workflow};
-use crate::jobs::{now, short_message, JobRun, RunStatus};
-use crate::store::Store;
+use crate::jobs::{now, short_message, RunStatus, KEEP_RUNS, KEEP_RUN_SECS};
+use crate::store::{json_column, Store};
 use crate::Conversation;
 use crate::{Error, ProjectService, Result};
-
-const KEEP_RUNS: usize = 200;
-const KEEP_RUN_SECS: i64 = 90 * 24 * 60 * 60;
 
 /// What a run started from: the workflow as it was then, so changing the file doesn't change it.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -136,20 +133,24 @@ fn start(plan: &[Step], ran: &[StepRun], step: usize) -> Next {
 
 const SELECT: &str = "SELECT id, project_id, job_run_id, worktree_path, plan, status, message, steps, started_at, finished_at, seen FROM workflow_runs";
 
+fn json<T: serde::de::DeserializeOwned>(r: &Row, i: usize) -> rusqlite::Result<T> {
+    json_column(r, i)?.ok_or(rusqlite::Error::InvalidColumnType(
+        i,
+        "json".into(),
+        rusqlite::types::Type::Null,
+    ))
+}
+
 fn row_to_run(r: &Row) -> rusqlite::Result<WorkflowRun> {
-    let json = |i: usize| -> rusqlite::Result<String> { r.get(i) };
-    let parse = |i: usize, e: serde_json::Error| {
-        rusqlite::Error::FromSqlConversionFailure(i, rusqlite::types::Type::Text, Box::new(e))
-    };
     Ok(WorkflowRun {
         id: r.get(0)?,
         project_id: r.get(1)?,
         job_run_id: r.get(2)?,
         worktree_path: PathBuf::from(r.get::<_, String>(3)?),
-        plan: serde_json::from_str(&json(4)?).map_err(|e| parse(4, e))?,
+        plan: json(r, 4)?,
         status: RunStatus::parse(&r.get::<_, String>(5)?),
         message: r.get(6)?,
-        steps: serde_json::from_str(&json(7)?).map_err(|e| parse(7, e))?,
+        steps: json(r, 7)?,
         started_at: r.get(8)?,
         finished_at: r.get(9)?,
         seen: r.get(10)?,
@@ -157,32 +158,59 @@ fn row_to_run(r: &Row) -> rusqlite::Result<WorkflowRun> {
 }
 
 impl Store {
-    pub fn put_workflow_run(&self, run: &WorkflowRun) -> Result<()> {
-        let plan = serde_json::to_string(&run.plan).map_err(|e| Error::Job(e.to_string()))?;
-        let steps = serde_json::to_string(&run.steps).map_err(|e| Error::Job(e.to_string()))?;
+    fn insert_workflow_run(&self, run: &WorkflowRun) -> Result<()> {
         self.conn().execute(
-            "INSERT INTO workflow_runs (id, project_id, job_run_id, worktree_path, plan, status, message, steps, started_at, finished_at, seen)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
-             ON CONFLICT(id) DO UPDATE SET status = excluded.status, message = excluded.message,
-             steps = excluded.steps, finished_at = excluded.finished_at, seen = excluded.seen",
+            "INSERT INTO workflow_runs (id, project_id, job_run_id, worktree_path, plan, status, message, steps, started_at, finished_at, seen, workflow_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
             params![
                 run.id,
                 run.project_id,
                 run.job_run_id,
                 run.worktree_path.to_string_lossy(),
-                plan,
+                serde_json::to_string(&run.plan)?,
                 run.status.as_str(),
                 run.message,
-                steps,
+                serde_json::to_string(&run.steps)?,
                 run.started_at,
                 run.finished_at,
                 run.seen,
+                run.plan.workflow_id,
             ],
         )?;
         Ok(())
     }
 
-    fn workflow_runs_where(
+    /// Saves the run's state, and shows it on the job run it is, if any.
+    fn update_workflow_run_state(&self, run: &WorkflowRun) -> Result<()> {
+        let conn = self.conn();
+        conn.execute(
+            "UPDATE workflow_runs SET status = ?2, message = ?3, steps = ?4, finished_at = ?5, seen = ?6 WHERE id = ?1",
+            params![
+                run.id,
+                run.status.as_str(),
+                run.message,
+                serde_json::to_string(&run.steps)?,
+                run.finished_at,
+                run.seen,
+            ],
+        )?;
+        if let Some(job_run) = &run.job_run_id {
+            conn.execute(
+                "UPDATE job_runs SET status = ?2, message = ?3, worktree_path = ?4, finished_at = ?5, seen = ?6 WHERE id = ?1",
+                params![
+                    job_run,
+                    run.status.as_str(),
+                    run.message,
+                    run.worktree_path.to_string_lossy(),
+                    run.finished_at,
+                    run.seen,
+                ],
+            )?;
+        }
+        Ok(())
+    }
+
+    pub(crate) fn workflow_runs_where(
         &self,
         filter: &str,
         args: impl rusqlite::Params,
@@ -195,23 +223,32 @@ impl Store {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    pub fn get_workflow_run(&self, id: &str) -> Result<WorkflowRun> {
+    fn get_workflow_run(&self, id: &str) -> Result<WorkflowRun> {
         self.conn()
             .query_row(&format!("{SELECT} WHERE id = ?1"), [id], row_to_run)
             .optional()?
             .ok_or_else(|| Error::Job(format!("there is no workflow run {id}")))
     }
 
-    pub fn delete_workflow_runs_before(
-        &self,
-        workflow_id: &str,
-        keep: usize,
-        since: i64,
-    ) -> Result<()> {
+    /// Marks the run seen, with the job run it is: by the run's id or by that job run's id.
+    pub(crate) fn dismiss_workflow_run(&self, id: &str) -> Result<()> {
+        let conn = self.conn();
+        conn.execute(
+            "UPDATE workflow_runs SET seen = 1 WHERE id = ?1 OR job_run_id = ?1",
+            [id],
+        )?;
+        conn.execute(
+            "UPDATE job_runs SET seen = 1 WHERE id IN (SELECT job_run_id FROM workflow_runs WHERE id = ?1)",
+            [id],
+        )?;
+        Ok(())
+    }
+
+    fn prune_workflow_runs(&self, workflow_id: &str, keep: usize, since: i64) -> Result<()> {
         self.conn().execute(
-            "DELETE FROM workflow_runs WHERE json_extract(plan, '$.workflowId') = ?1
+            "DELETE FROM workflow_runs WHERE workflow_id = ?1
              AND status NOT IN ('running', 'waiting') AND (started_at < ?3 OR id NOT IN (
-                SELECT id FROM workflow_runs WHERE json_extract(plan, '$.workflowId') = ?1
+                SELECT id FROM workflow_runs WHERE workflow_id = ?1
                 ORDER BY started_at DESC, rowid DESC LIMIT ?2))",
             params![workflow_id, keep, since],
         )?;
@@ -250,9 +287,9 @@ impl ProjectService {
             finished_at: None,
             seen: false,
         };
-        self.store.put_workflow_run(&run)?;
+        self.store.insert_workflow_run(&run)?;
         self.store
-            .delete_workflow_runs_before(&workflow.id, KEEP_RUNS, now() - KEEP_RUN_SECS)?;
+            .prune_workflow_runs(&workflow.id, KEEP_RUNS, now() - KEEP_RUN_SECS)?;
         Ok(run)
     }
 
@@ -298,32 +335,12 @@ impl ProjectService {
                 step.finished_at = Some(now());
             }
         }
-        self.store.put_workflow_run(&run)?;
-        self.mirror_on_job_run(&run)?;
+        self.store.update_workflow_run_state(&run)?;
         Ok(run)
     }
 
-    /// A job's run of a workflow shows the workflow run's state.
-    fn mirror_on_job_run(&self, run: &WorkflowRun) -> Result<()> {
-        let Some(id) = &run.job_run_id else {
-            return Ok(());
-        };
-        let job_run = self.job_run(id)?;
-        self.update_job_run(JobRun {
-            status: run.status,
-            message: run.message.clone(),
-            worktree_path: Some(run.worktree_path.clone()),
-            seen: run.seen,
-            ..job_run
-        })?;
-        Ok(())
-    }
-
     pub fn dismiss_workflow_run(&self, id: &str) -> Result<()> {
-        let run = self.workflow_run(id)?;
-        let run = WorkflowRun { seen: true, ..run };
-        self.store.put_workflow_run(&run)?;
-        self.mirror_on_job_run(&run)
+        self.store.dismiss_workflow_run(id)
     }
 }
 
@@ -442,11 +459,11 @@ mod tests {
             finished_at: None,
             seen: false,
         };
-        store.put_workflow_run(&run).unwrap();
+        store.insert_workflow_run(&run).unwrap();
         run.status = RunStatus::Done;
-        store.put_workflow_run(&run).unwrap();
+        store.update_workflow_run_state(&run).unwrap();
         assert_eq!(store.get_workflow_run("w").unwrap(), run);
-        store.delete_workflow_runs_before("ship", 0, 10).unwrap();
+        store.prune_workflow_runs("ship", 0, 10).unwrap();
         assert!(store.get_workflow_run("w").is_err());
     }
 }

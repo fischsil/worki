@@ -4,9 +4,9 @@ import { useState } from "react";
 
 import { type JobOverview, type JobRun, runNeedsUser } from "../lib/api";
 import { type JobGroup, jobProjectName, placeLabel, scheduleLabel, useDismissRun, useOpenRun, whenLabel } from "../lib/jobs";
-import { useAllRunsOf, useJobTarget, useJobWorkflowRun, useProjects } from "../lib/queries";
+import { useJobTarget, useJobWorkflowRun, useProjects } from "../lib/queries";
 import { useUi } from "../lib/store";
-import { RunDuration, StatusPill, useJobActions } from "./jobParts";
+import { RunDuration, StatusPill, useJobActions, useRuns } from "./jobParts";
 import { RunSteps } from "./WorkflowRuns";
 import { Button, IconButton, Select } from "./ui";
 
@@ -18,7 +18,7 @@ export function JobPanel({ group, onClose }: { group: JobGroup; onClose: () => v
   const { toggle, run } = useJobActions(group);
   const [project, setProject] = useState("");
   const [openRun, setOpenRun] = useState<string | null>(null);
-  const { runs, all, showAll } = useGroupRuns(group);
+  const { runs, all, showAll } = useRuns(group);
   const memberOf = (r: JobRun) => group.members.find((m) => m.id === r.jobId) ?? group;
   const shown = runs.filter((r) => !project || memberOf(r).projectId === project);
   const opened = runs.find((r) => r.id === openRun);
@@ -43,8 +43,8 @@ export function JobPanel({ group, onClose }: { group: JobGroup; onClose: () => v
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
           <p className="line-clamp-4 text-xs text-muted">{target.text}</p>
           <dl className="grid grid-cols-[80px_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs">
-            <dt className="text-faint">{group.workflow ? "Workflow" : "Agent"}</dt>
-            <dd className="truncate">{group.workflow ? target.agent : `${target.agent} · ${target.detail}`}</dd>
+            <dt className="text-faint">{target.label}</dt>
+            <dd className="truncate">{target.line}</dd>
             <dt className="text-faint">Runs</dt>
             <dd className="truncate">{scheduleLabel(group.schedule)}</dd>
             <dt className="text-faint">Works in</dt>
@@ -102,16 +102,6 @@ export function JobPanel({ group, onClose }: { group: JobGroup; onClose: () => v
       )}
     </aside>
   );
-}
-
-function useGroupRuns(group: JobGroup) {
-  const [wanted, setWanted] = useState(false);
-  const data = useAllRunsOf(
-    group.members.map((m) => m.id),
-    wanted,
-  );
-  const all = wanted && !!data;
-  return { runs: all ? data : group.runs, all, showAll: () => setWanted(true) };
 }
 
 function RunDetail({ job, run, projectName }: { job: JobOverview; run: JobRun; projectName: string }) {

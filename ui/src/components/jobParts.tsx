@@ -5,7 +5,7 @@ import { useState } from "react";
 import { api, errorMessage, type JobOverview, type JobRun } from "../lib/api";
 import { membersOf, STATUS_CLASS, STATUS_LABEL } from "../lib/jobs";
 import { ask as confirm } from "../lib/native";
-import { keys, useAllJobRuns } from "../lib/queries";
+import { keys, useAllRunsOf } from "../lib/queries";
 import { elapsed, useNow } from "../lib/time";
 import { toast } from "../lib/toast";
 import { Switch } from "./ui";
@@ -51,7 +51,10 @@ export function JobSwitch({ job }: { job: JobOverview }) {
 /** A job's latest runs, and all that worki keeps once asked for. */
 export function useRuns(job: JobOverview) {
   const [wanted, setWanted] = useState(false);
-  const { data } = useAllJobRuns(job.id, wanted);
+  const data = useAllRunsOf(
+    membersOf(job).map((m) => m.id),
+    wanted,
+  );
   const all = wanted && !!data;
   return { runs: all ? data : job.runs, all, showAll: () => setWanted(true) };
 }

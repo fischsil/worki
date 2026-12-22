@@ -1,10 +1,10 @@
-import clsx from "clsx";
-import { Check, Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Search } from "lucide-react";
+import { useRef, useState } from "react";
 
 import type { Project } from "../lib/api";
 import { chip } from "./ChipInput";
-import { Input } from "./ui";
+import { below, FloatingPanel, useAnchor } from "./Floating";
+import { Checkbox, Input } from "./ui";
 
 export function projectsLabel(projects: Project[], ids: string[]): string {
   if (ids.length === 0) return "pick projects";
@@ -31,26 +31,13 @@ function ProjectList({
         <Search size={13} className="absolute top-2 left-2 text-faint" />
         <Input autoFocus className="pl-7" placeholder="Search projects" value={query} onChange={(e) => setQuery(e.target.value)} />
       </div>
-      <div className="flex max-h-56 flex-col overflow-y-auto">
+      <div className="flex max-h-56 flex-col gap-1 overflow-y-auto px-1 py-1">
         {shown.map((p) => (
-          <button
-            key={p.id}
-            type="button"
-            className="flex items-center gap-2 rounded px-2 py-1.5 text-left text-[13px] hover:bg-hover"
-            onClick={() => toggle(p.id)}
-          >
-            <span
-              className={clsx(
-                "flex size-4 shrink-0 items-center justify-center rounded border",
-                value.includes(p.id) ? "border-accent bg-accent text-white" : "border-line",
-              )}
-            >
-              {value.includes(p.id) && <Check size={11} />}
-            </span>
-            <span className="truncate">{p.name}</span>
-          </button>
+          <Checkbox key={p.id} checked={value.includes(p.id)} onChange={() => toggle(p.id)}>
+            <span className="truncate text-[13px]">{p.name}</span>
+          </Checkbox>
         ))}
-        {shown.length === 0 && <p className="px-2 py-2 text-xs text-muted">No project matches.</p>}
+        {shown.length === 0 && <p className="py-1 text-xs text-muted">No project matches.</p>}
       </div>
       <p className="px-1 text-[11px] text-faint">The job runs in each project on its own.</p>
     </div>
@@ -69,34 +56,26 @@ export function ProjectsPick({
   onChange: (ids: string[]) => void;
   inline?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLSpanElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const close = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener("mousedown", close);
-    return () => document.removeEventListener("mousedown", close);
-  }, [open]);
-
+  const ref = useRef<HTMLButtonElement>(null);
+  const { anchor, toggle, close } = useAnchor(ref);
   if (inline) return <ProjectList projects={projects} value={value} onChange={onChange} />;
   return (
-    <span ref={ref} className="relative inline-block">
+    <>
       <button
+        ref={ref}
         type="button"
         className={chip}
         aria-label="Projects"
         title={value.map((id) => projects.find((p) => p.id === id)?.name).join(", ")}
-        onClick={() => setOpen(!open)}
+        onClick={toggle}
       >
         {projectsLabel(projects, value)}
       </button>
-      {open && (
-        <div className="absolute top-full left-0 z-50 mt-1 w-64 rounded-lg border border-line bg-panel p-2 text-[13px] leading-normal shadow-lg">
+      {anchor && (
+        <FloatingPanel owner={ref} place={below(anchor, "start")} onClose={close} className="w-64 rounded-lg border border-line bg-elevated p-2 text-[13px] leading-normal shadow-xl">
           <ProjectList projects={projects} value={value} onChange={onChange} />
-        </div>
+        </FloatingPanel>
       )}
-    </span>
+    </>
   );
 }

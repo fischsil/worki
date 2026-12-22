@@ -128,28 +128,48 @@ export function useDismissRun() {
   return (id: string) => api.dismissJobRun(id).then(() => qc.invalidateQueries({ queryKey: keys.jobs }));
 }
 
-/** Shows the run's session, reopening its chat when it was closed; the run then no longer needs the user. */
-export function useOpenRun() {
+export interface Chat {
+  projectId: string;
+  worktreePath: string;
+  profileId: string;
+  sessionId: string;
+}
+
+/** Shows a run's chat, reopening it when it was closed. */
+export function useOpenChat() {
   const qc = useQueryClient();
   const select = useUi((s) => s.select);
   const setActive = useUi((s) => s.setActiveSession);
+  return async ({ projectId, worktreePath, profileId, sessionId }: Chat) => {
+    const sessions = await api.listSessions();
+    const session = sessions.find((s) => s.id === sessionId);
+    if (session?.state.kind !== "running") {
+      try {
+        if (session) await api.closeSession(session.id);
+        const info = await api.spawnChatSession(projectId, worktreePath, profileId, sessionId);
+        qc.setQueryData<SessionInfo[]>(keys.sessions, (old) => [...(old ?? []).filter((s) => s.id !== info.id), info]);
+      } catch (e) {
+        toast(`Couldn't reopen the chat: ${errorMessage(e)}`);
+      }
+    }
+    select(projectId, worktreePath);
+    setActive(worktreePath, sessionId);
+  };
+}
+
+/** Shows the run's session; the run then no longer needs the user. */
+export function useOpenRun() {
+  const select = useUi((s) => s.select);
   const dismiss = useDismissRun();
+  const openChat = useOpenChat();
   return async (job: Job, run: JobRun) => {
     if (!run.worktreePath) return;
     if (runNeedsUser(run)) dismiss(run.id).catch(() => {});
-    const sessions = await api.listSessions();
-    const session = sessions.find((s) => s.id === run.sessionId);
-    if (run.sessionId && session?.state.kind !== "running") {
-      try {
-        if (session) await api.closeSession(session.id);
-        const info = await api.spawnChatSession(job.projectId, run.worktreePath, job.profileId, run.sessionId);
-        qc.setQueryData<SessionInfo[]>(keys.sessions, (old) => [...(old ?? []).filter((s) => s.id !== info.id), info]);
-      } catch (e) {
-        toast(`Couldn't reopen the run's chat: ${errorMessage(e)}`);
-      }
+    if (run.sessionId) {
+      await openChat({ projectId: job.projectId, worktreePath: run.worktreePath, profileId: job.profileId, sessionId: run.sessionId });
+    } else {
+      select(job.projectId, run.worktreePath);
     }
-    select(job.projectId, run.worktreePath);
-    if (run.sessionId) setActive(run.worktreePath, run.sessionId);
   };
 }
 

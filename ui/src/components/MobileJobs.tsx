@@ -181,7 +181,7 @@ function JobScreen({ job, project }: { job: JobOverview; project: Project | unde
           <Fact label="Schedule">{scheduleLabel(job.schedule)}</Fact>
           {job.enabled && job.nextRunAt && <Fact label="Next run">{whenLabel(job.nextRunAt)}</Fact>}
           <Fact label="Works in">{placeLabel(job, project)}</Fact>
-          <Fact label={job.workflow ? "Workflow" : "Agent"}>{job.workflow ? target.agent : [target.agent, target.detail].join(" · ")}</Fact>
+          <Fact label={target.label}>{target.line}</Fact>
         </dl>
         <Button variant="primary" className="shrink-0" disabled={run.isPending} onClick={() => run.mutate()}>
           <Play size={16} /> Run now

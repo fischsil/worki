@@ -31,8 +31,9 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
   can't be experts.
 - **Settings** go through the normal chat-setting path, as for jobs (ADR 0020): model and effort.
   `edit files` adds nothing: the step runs with the permissions configured for its agent profile
-  in the global settings, as any chat does. `read only` sets the agent's `plan` permission mode; an agent without one (Codex today) fails
-  the step at its start, so a read-only expert never runs with write access. See "Open" for hard
+  in the global settings, as any chat does. `read only` sets Claude's `plan` permission mode, and the step fails if the chat refuses
+  it. Other agents fail the step at its start: Codex has no such mode, and an ACP agent takes a
+  mode it doesn't know without an error, so a read-only expert never runs with write access. See "Open" for hard
   enforcement.
 
 ### Workflows
@@ -104,7 +105,8 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
 ### Runs
 
 - **Table `workflow_runs`** (appended migration, `crates/worki-core/src/workflow_runs.rs`): id,
-  project, worktree, an optional `job_run_id`, status, message, start, end and `seen`. `plan` is
+  project, worktree, workflow id (indexed, for pruning), an optional `job_run_id`, status,
+  message, start, end and `seen`. `plan` is
   the workflow as it was at the start (id, name, source, hash, steps, input), so changing the
   file doesn't change a running run. `steps` is the JSON list of step runs: step index, attempt
   (for `back_to_step` loops), session id, agent profile, expert hash, status, message and the

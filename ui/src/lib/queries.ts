@@ -11,7 +11,6 @@ import {
   isGit,
   type JobOverview,
   type JobSpec,
-  type JobRun,
   liveRuns,
   type LiveChat,
   type Project,
@@ -65,6 +64,7 @@ export const keys = {
   experts: ["experts"] as const,
   workflows: ["workflows"] as const,
   workflowRuns: ["workflowRuns"] as const,
+  expertText: (id: string) => ["expertText", id] as const,
   jobRuns: (jobId: string) => ["jobs", jobId, "runs"] as const,
 };
 
@@ -95,12 +95,6 @@ export function useJobs() {
 }
 
 /** Every run of a job that worki keeps, once `enabled`. */
-export function useAllJobRuns(jobId: string, enabled: boolean) {
-  const chats = useLiveChats();
-  const select = useCallback((runs: JobRun[]) => liveRuns(runs, chats), [chats]);
-  return useQuery({ queryKey: keys.jobRuns(jobId), queryFn: () => api.jobRuns(jobId), enabled, select });
-}
-
 /** The runs of several jobs, newest first: all that worki keeps once `enabled`, else none. */
 export function useAllRunsOf(jobIds: string[], enabled: boolean) {
   const chats = useLiveChats();
@@ -259,20 +253,23 @@ export function useAgentCommand(profileId: string | null): string | undefined {
   return data;
 }
 
-export function useAgentName(profileId: string): string {
+/** Looks up an agent profile's name; an unknown id shows as itself. */
+export function useAgentNameOf() {
   const { data } = useAgentSettings();
-  return data?.profiles.find((p) => p.id === profileId)?.name ?? profileId;
+  return (profileId: string) => data?.profiles.find((p) => p.id === profileId)?.name ?? profileId;
 }
 
-/** What a job runs, for lists: its agent and prompt, or its workflow. */
+/** What a job runs, for lists: its agent and settings, or its workflow; `text` describes it. */
 export function useJobTarget(job: JobSpec) {
-  const agent = useAgentName(job.profileId);
+  const agentName = useAgentNameOf();
   const { data: workflows } = useWorkflows();
   if (!job.workflow) {
-    return { agent, detail: [job.model ?? "default", job.effort].filter(Boolean).join(" · "), text: job.prompt };
+    const settings = [job.model ?? "default", job.effort].filter(Boolean).join(" · ");
+    const name = agentName(job.profileId);
+    return { label: "Agent", name, detail: settings, line: `${name} · ${settings}`, text: job.prompt };
   }
   const name = workflows?.find((w) => w.id === job.workflow)?.name ?? "Removed workflow";
-  return { agent: name, detail: "workflow", text: `Runs the workflow ${name}.` };
+  return { label: "Workflow", name, detail: "workflow", line: name, text: `Runs the workflow ${name}.` };
 }
 
 /** Runs a change to the agent settings, showing it busy and its error, then reloads them. */
