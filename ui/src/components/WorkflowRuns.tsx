@@ -3,7 +3,7 @@ import clsx from "clsx";
 import { Check, ChevronRight, MessageSquare, Square, X } from "lucide-react";
 import { useState } from "react";
 
-import { api, errorMessage, type StepRun, type StepStatus, stepNumber, stepOf, type WorkflowRun } from "../lib/api";
+import { api, errorMessage, runNeedsYou, type StepRun, type StepStatus, stepNumber, stepOf, type WorkflowRun } from "../lib/api";
 import { jobProjectName, useOpenChat, whenLabel } from "../lib/jobs";
 import { keys, useAgentNameOf, useExperts, useProjects, useWorkflowRuns } from "../lib/queries";
 import { toast } from "../lib/toast";
@@ -11,7 +11,6 @@ import { NeedsYouBox, NeedsYouRow, StatusPill } from "./jobParts";
 import { stepTitle } from "./WorkflowGraph";
 import { Button, IconButton } from "./ui";
 
-export const runNeedsYou = (r: WorkflowRun) => r.status === "waiting" || (r.status === "failed" && !r.seen);
 
 function useOpenStep() {
   const openChat = useOpenChat();

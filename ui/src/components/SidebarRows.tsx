@@ -28,11 +28,12 @@ import {
   type Project,
   projectOfWorktree,
   type PullRequest,
+  runNeedsYou,
   type Worktree,
   worktreeLabel,
 } from "../lib/api";
 import { useWorktreeComments } from "../lib/review";
-import { keys, useOpenPullRequests, usePullRequest, useSessions, useWorktreeStatus } from "../lib/queries";
+import { keys, useOpenPullRequests, usePullRequest, useSessions, useWorkflowRuns, useWorktreeStatus } from "../lib/queries";
 import { lastStep, useWorktreeActivity } from "../lib/activities";
 import { type DialogState, useUi } from "../lib/store";
 import { plural } from "../lib/text";
@@ -384,11 +385,17 @@ export function NeedsYou({ projects, shown }: { projects: Project[]; shown: Proj
   const select = useUi((s) => s.select);
   const setActive = useUi((s) => s.setActiveSession);
 
+  const { data: runs = [] } = useWorkflowRuns();
+  const openPage = useUi((s) => s.openPage);
+  const qc = useQueryClient();
+  const isShown = (projectId: string) => !projects.some((p) => p.id === projectId) || shown.some((p) => p.id === projectId);
+
   const waiting = sessions
     .filter((s) => s.state.kind === "running" && s.activity === "waiting")
     .map((s) => ({ s, project: projectOfWorktree(projects, s.worktreePath) }))
     .filter(({ project }) => !project || shown.includes(project));
-  if (waiting.length === 0) return null;
+  const waitingRuns = runs.filter((r) => runNeedsYou(r) && isShown(r.projectId));
+  if (waiting.length === 0 && waitingRuns.length === 0) return null;
   return (
     <div className="mb-2 rounded-lg bg-warn/8 p-1">
       <div
@@ -422,6 +429,34 @@ export function NeedsYou({ projects, shown }: { projects: Project[]; shown: Proj
           >
             <X size={12} />
           </IconButton>
+        </div>
+      ))}
+      {waitingRuns.map((run) => (
+        <div key={run.id} className="group/need flex items-start rounded-md hover:bg-hover">
+          <button
+            onClick={() => openPage("workflows")}
+            title={run.message ?? `${run.plan.name} is waiting for you`}
+            className="flex min-w-0 flex-1 flex-col px-2 py-1 text-left"
+          >
+            <span className="truncate fs-sidebar">
+              {run.plan.name} <span className="text-faint">· {run.status === "failed" ? "failed" : "workflow"}</span>
+            </span>
+            {run.message && <span className="truncate fs-sidebar-xs text-muted">{run.message}</span>}
+          </button>
+          {run.status === "failed" && (
+            <IconButton
+              label="Dismiss"
+              onClick={() =>
+                api
+                  .dismissWorkflowRun(run.id)
+                  .then(() => qc.invalidateQueries({ queryKey: keys.workflowRuns }))
+                  .catch(() => {})
+              }
+              className="mt-1 mr-1 size-5 opacity-0 group-hover/need:opacity-100 pointer-coarse:opacity-100"
+            >
+              <X size={12} />
+            </IconButton>
+          )}
         </div>
       ))}
     </div>
