@@ -153,7 +153,7 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
   prompts; they take the user's request, the current file, and the agents (and experts) to pick
   from. worki checks the answer: a SKILL.md must parse and name a known agent, a workflow must
   parse. The user can edit the file after.
-- **Change with a prompt** is the same action for both, with the same button: one dialog asks
+- **Change with an agent** is the same action for both, with the same button: one dialog asks
   what should change. An expert's SKILL.md is saved at once; a workflow's change lands in the
   editor, and the user checks it before saving. "Create with agent" on the Experts and Workflows
   screens makes a new one the same way; a new workflow is saved, then opens in the editor.

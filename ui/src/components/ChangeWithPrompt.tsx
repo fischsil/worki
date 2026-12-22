@@ -33,10 +33,10 @@ export function useDraft() {
   };
 }
 
-/** The same "Change with a prompt" action for experts and workflows: asks what to change, then
+/** The same "Change with an agent" action for experts and workflows: asks what to change, then
  * hands it to `onChange`, which has the writer agent do it. */
 export function ChangeWithPrompt({
-  label = "Change with a prompt",
+  label = "Change with an agent",
   placeholder,
   onChange,
 }: {
