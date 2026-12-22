@@ -10,6 +10,7 @@ import {
   type IsolationSettings,
   isGit,
   type JobOverview,
+  type JobSpec,
   type JobRun,
   liveRuns,
   type LiveChat,
@@ -243,6 +244,17 @@ export function useAgentCommand(profileId: string | null): string | undefined {
 export function useAgentName(profileId: string): string {
   const { data } = useAgentSettings();
   return data?.profiles.find((p) => p.id === profileId)?.name ?? profileId;
+}
+
+/** What a job runs, for lists: its agent and prompt, or its workflow. */
+export function useJobTarget(job: JobSpec) {
+  const agent = useAgentName(job.profileId);
+  const { data: workflows } = useWorkflows();
+  if (!job.workflow) {
+    return { agent, detail: [job.model ?? "default", job.effort].filter(Boolean).join(" · "), text: job.prompt };
+  }
+  const name = workflows?.find((w) => w.id === job.workflow)?.name ?? "Removed workflow";
+  return { agent: name, detail: "workflow", text: `Runs the workflow ${name}.` };
 }
 
 /** Runs a change to the agent settings, showing it busy and its error, then reloads them. */

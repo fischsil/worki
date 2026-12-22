@@ -13,6 +13,8 @@ export interface JobSpec {
   name: string;
   prompt: string;
   profileId: string;
+  /** The id of the workflow the job runs, in place of a prompt and an agent. */
+  workflow?: string | null;
   model: string | null;
   effort: string | null;
   permissionMode: string | null;

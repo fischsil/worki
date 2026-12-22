@@ -4,7 +4,7 @@ import { useState } from "react";
 
 import { type JobOverview, type JobRun, type Project, runNeedsUser } from "../lib/api";
 import { byNextRun, jobProjectName, placeLabel, runsNeedingUser, scheduleLabel, useDismissRun, useOpenRun, whenLabel } from "../lib/jobs";
-import { useAgentName, useJobs, useProjects } from "../lib/queries";
+import { useJobs, useJobTarget, useProjects } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { plural } from "../lib/text";
 import { JobSwitch, lastRunOf, RunDuration, StatusPill, useJobActions, useRuns } from "./jobParts";
@@ -127,7 +127,7 @@ function JobRow({
   onToggle: () => void;
 }) {
   const openDialog = useUi((s) => s.openDialog);
-  const agent = useAgentName(job.profileId);
+  const target = useJobTarget(job);
   const last = lastRunOf(job);
   const { toggle, run, remove } = useJobActions(job);
 
@@ -145,10 +145,8 @@ function JobRow({
           <span className="truncate text-[11px] text-muted">{placeLabel(job, project)}</span>
         </span>
         <span className="flex min-w-0 flex-col">
-          <span className="truncate">{agent}</span>
-          <span className="truncate text-[11px] text-muted">
-            {[job.model ?? "default", job.effort].filter(Boolean).join(" · ")}
-          </span>
+          <span className="truncate">{target.agent}</span>
+          <span className="truncate text-[11px] text-muted">{target.detail}</span>
         </span>
         <span className="truncate text-muted">{scheduleLabel(job.schedule)}</span>
         <span className="truncate text-muted">{job.enabled && job.nextRunAt ? whenLabel(job.nextRunAt) : "—"}</span>
@@ -189,9 +187,10 @@ function JobRow({
 function Runs({ job, onRun }: { job: JobOverview; onRun: () => void }) {
   const openDialog = useUi((s) => s.openDialog);
   const { runs, all, showAll } = useRuns(job);
+  const target = useJobTarget(job);
   return (
     <div className="mx-3 mb-3 flex flex-col gap-1 rounded-md border border-line bg-panel p-3">
-      <p className="mb-1 line-clamp-2 text-xs text-muted">{job.prompt}</p>
+      <p className="mb-1 line-clamp-2 text-xs text-muted">{target.text}</p>
       {runs.length === 0 && <p className="text-xs text-faint">No runs yet.</p>}
       {runs.map((run) => (
         <RunRow key={run.id} job={job} run={run} />

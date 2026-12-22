@@ -21,6 +21,7 @@ import {
   useBranches,
   useJobs,
   useProjects,
+  useWorkflows,
 } from "../lib/queries";
 import { useNarrow } from "../lib/narrow";
 import { useUi } from "../lib/store";
@@ -32,6 +33,7 @@ import { WorkspaceIsolation } from "./WorkspaceIsolation";
 import { WorktreeEnvironmentDialog } from "./WorktreeIsolation";
 import { Button, Checkbox, ErrorText, Field, fieldClass, Input, Select, Textarea, WarnText } from "./ui";
 import { Dialog } from "./Dialog";
+import { createWorkflowFor, NEW_WORKFLOW, type Target, TargetChoice, WorkflowPick } from "./JobTarget";
 
 type When = "interval" | "daily" | "weekdays" | "weekly";
 const INTERVALS = [1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 480, 720];
@@ -65,6 +67,8 @@ export function JobDialog({
   const { data: jobs = [] } = useJobs();
   const { data: agents } = useAgentSettings();
   const agentOptions = useUi((s) => s.agentOptions);
+  const editWorkflow = useUi((s) => s.editWorkflow);
+  const { data: workflows = [] } = useWorkflows();
   const existing = jobs.find((j) => j.id === jobId);
   const start: JobSpec = existing ?? {
     name: "",
@@ -93,6 +97,9 @@ export function JobDialog({
   const [base, setBase] = useState(start.place.kind === "fresh" ? (start.place.base ?? "") : "");
   const [name, setName] = useState(start.name);
   const [prompt, setPrompt] = useState(start.prompt);
+  const [target, setTarget] = useState<Target>(start.workflow ? "workflow" : "prompt");
+  const [workflow, setWorkflow] = useState(start.workflow ?? workflows[0]?.id ?? NEW_WORKFLOW);
+  const runsWorkflow = target === "workflow";
   const [catchUp, setCatchUp] = useState(start.catchUp);
   const [reuseSession, setReuseSession] = useState(start.reuseSession);
   const [isolation, setIsolation] = useState<ProjectIsolation>(start.isolation);
@@ -104,7 +111,7 @@ export function JobDialog({
   const git = !!chosen && isGit(chosen);
   const keptPath = (git && place === "same" && existing?.worktreePath) || undefined;
   const canReuse = !git || place !== "fresh";
-  const reusing = canReuse && reuseSession;
+  const reusing = canReuse && reuseSession && !runsWorkflow;
   const ownIsolation = git && !chosen.remote && place !== "main" && !keptPath;
   const profiles = agents?.profiles ?? [];
   const options = agentOptions[profileId];
@@ -119,13 +126,15 @@ export function JobDialog({
     placeholderData: (previous) => previous,
   });
 
-  const spec = (): JobSpec => ({
-    name: name.trim() || prompt.trim().split("\n")[0].slice(0, 60),
-    prompt,
-    profileId,
-    model: model.trim() || null,
-    effort: effort.trim() || null,
-    permissionMode: permissionMode.trim() || null,
+  const workflowName = workflows.find((w) => w.id === workflow)?.name ?? "";
+  const spec = (workflowId: string | null): JobSpec => ({
+    name: name.trim() || (runsWorkflow ? workflowName : prompt.trim().split("\n")[0].slice(0, 60)),
+    prompt: runsWorkflow ? "" : prompt,
+    profileId: runsWorkflow ? "" : profileId,
+    workflow: workflowId,
+    model: runsWorkflow ? null : model.trim() || null,
+    effort: runsWorkflow ? null : effort.trim() || null,
+    permissionMode: runsWorkflow ? null : permissionMode.trim() || null,
     schedule,
     place: place === "fresh" ? { kind: "fresh", base: base.trim() || null } : { kind: place },
     isolation: ownIsolation ? isolation : { kind: "inherit" },
@@ -135,14 +144,20 @@ export function JobDialog({
 
   const save = useMutation({
     mutationFn: async (runNow: boolean) => {
-      const job = await api.saveJob(existing?.id ?? null, project, spec(), existing?.enabled ?? true);
+      const created = runsWorkflow && workflow === NEW_WORKFLOW ? await createWorkflowFor(name) : null;
+      const workflowId = runsWorkflow ? (created?.id ?? workflow) : null;
+      const job = await api.saveJob(existing?.id ?? null, project, spec(workflowId), existing?.enabled ?? true);
       if (runNow) await api.runJobNow(job.id);
-      return job;
+      return created;
     },
-    onSuccess: (_, runNow) => {
+    onSuccess: (created, runNow) => {
       qc.invalidateQueries({ queryKey: keys.jobs });
       if (runNow) toast("The job started. It shows under Jobs.", "info");
       onClose();
+      if (created) {
+        qc.invalidateQueries({ queryKey: keys.workflows });
+        editWorkflow(created.id);
+      }
     },
     onError: (e) => setError(errorMessage(e)),
   });
@@ -219,7 +234,9 @@ export function JobDialog({
       <option value="main">the main checkout</option>
     </Pick>
   );
-  const promptField = (
+  const promptField = runsWorkflow ? (
+    <WorkflowPick value={workflow} onChange={setWorkflow} />
+  ) : (
     <Textarea
       className="font-sans text-[13px] pointer-coarse:text-[16px]"
       rows={narrow ? 5 : 3}
@@ -250,7 +267,10 @@ export function JobDialog({
     >
       {narrow ? (
         <>
-          <Field label="What to do">{promptField}</Field>
+          <Field label="What to do">
+            <TargetChoice value={target} onChange={setTarget} />
+            {promptField}
+          </Field>
           <Field label="Project">{projectPicker}</Field>
           {git && <Field label="Works in">{placePicker}</Field>}
           <div className="grid grid-cols-2 gap-3">
@@ -259,14 +279,19 @@ export function JobDialog({
             {when === "weekly" && <Field label="Day">{dayPicker}</Field>}
             {when !== "interval" && <Field label="At">{timePicker}</Field>}
           </div>
-          <Field label="Agent">{agentPicker}</Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Model">{modelPicker}</Field>
-            <Field label="Effort">{effortPicker}</Field>
-          </div>
+          {!runsWorkflow && (
+            <>
+              <Field label="Agent">{agentPicker}</Field>
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Model">{modelPicker}</Field>
+                <Field label="Effort">{effortPicker}</Field>
+              </div>
+            </>
+          )}
         </>
       ) : (
         <>
+          <TargetChoice value={target} onChange={setTarget} />
           <div className="text-[15px] leading-[2.2]">
             {whenPicker}{" "}
             {when === "interval" && minutesPicker}
@@ -277,11 +302,15 @@ export function JobDialog({
                 {timePicker}
               </>
             )}
-            {", "}
-            {agentPicker}{" "}
-            {modelPicker}{" "}
-            {effortPicker}
-            {" works in "}
+            {runsWorkflow ? (
+              " in "
+            ) : (
+              <>
+                {", "}
+                {agentPicker} {modelPicker} {effortPicker}
+                {" works in "}
+              </>
+            )}
             {projectPicker}
             {git && (
               <>
@@ -289,7 +318,7 @@ export function JobDialog({
                 {placePicker}
               </>
             )}
-            {", on:"}
+            {runsWorkflow ? ", runs:" : ", on:"}
           </div>
           {promptField}
         </>
@@ -312,20 +341,22 @@ export function JobDialog({
       </button>
       {more && (
         <div className="flex flex-col gap-3 rounded-lg border border-line p-3">
-          <Field label="Name" note="Shown in the list of jobs. Empty uses the prompt's first line.">
+          <Field label="Name" note={`Shown in the list of jobs. Empty uses ${runsWorkflow ? "the workflow's name" : "the prompt's first line"}.`}>
             <Input value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
           {git && chosen && place === "fresh" && <BaseField project={chosen} base={base} onChange={setBase} />}
-          <Field label="Permission mode" note="Empty asks before risky tools; the run then waits for you.">
-            <ChipInput
-              value={permissionMode}
-              onChange={setPermissionMode}
-              placeholder="default"
-              label="Permission mode"
-              options={(options?.permissionModes ?? []).map((value) => ({ value }))}
-              className={clsx(fieldClass, "h-8 w-full")}
-            />
-          </Field>
+          {!runsWorkflow && (
+            <Field label="Permission mode" note="Empty asks before risky tools; the run then waits for you.">
+              <ChipInput
+                value={permissionMode}
+                onChange={setPermissionMode}
+                placeholder="default"
+                label="Permission mode"
+                options={(options?.permissionModes ?? []).map((value) => ({ value }))}
+                className={clsx(fieldClass, "h-8 w-full")}
+              />
+            </Field>
+          )}
           {ownIsolation && chosen && <IsolationField project={chosen} value={isolation} onChange={setIsolation} />}
           {!ownIsolation && chosen && !chosen.remote && (
             <WorkspaceIsolation project={chosen} path={keptPath} onChange={setChangingIsolation} />
@@ -333,14 +364,16 @@ export function JobDialog({
           <Checkbox checked={catchUp} onChange={setCatchUp}>
             Run once at start when worki was closed at run time
           </Checkbox>
-          <Checkbox
-            checked={reusing}
-            onChange={setReuseSession}
-            disabled={!canReuse}
-            hint={!canReuse && "A fresh worktree has no last session. Pick the same worktree or the main checkout."}
-          >
-            Continue the last run's session instead of starting a new one
-          </Checkbox>
+          {!runsWorkflow && (
+            <Checkbox
+              checked={reusing}
+              onChange={setReuseSession}
+              disabled={!canReuse}
+              hint={!canReuse && "A fresh worktree has no last session. Pick the same worktree or the main checkout."}
+            >
+              Continue the last run's session instead of starting a new one
+            </Checkbox>
+          )}
         </div>
       )}
       {error && <ErrorText>{error}</ErrorText>}

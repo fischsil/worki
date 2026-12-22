@@ -77,6 +77,18 @@ impl ProjectService {
     }
 
     pub fn delete_workflow(&self, id: &str) -> Result<()> {
+        let users: Vec<String> = self
+            .jobs()?
+            .into_iter()
+            .filter(|j| j.spec.workflow.as_deref() == Some(id))
+            .map(|j| j.spec.name)
+            .collect();
+        if !users.is_empty() {
+            return Err(Error::Definition(format!(
+                "the workflow is in use by the jobs {}; change or delete them first",
+                users.join(", ")
+            )));
+        }
         self.definitions.delete_workflow(id)
     }
 }

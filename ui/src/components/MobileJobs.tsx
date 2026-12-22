@@ -4,7 +4,7 @@ import { type ReactNode, useEffect, useState } from "react";
 
 import { type JobOverview, type JobRun, type Project, runNeedsUser } from "../lib/api";
 import { byNextRun, jobProjectName, placeLabel, runsNeedingUser, scheduleLabel, useDismissRun, useOpenRun, whenLabel } from "../lib/jobs";
-import { useAgentName, useJobs, useProjects } from "../lib/queries";
+import { useJobs, useJobTarget, useProjects } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { JobSwitch, lastRunOf, RunDuration, StatusPill, useJobActions, useRuns } from "./jobParts";
 import { BackButton, MobileCard, MobilePage, MobileSection } from "./MobileCards";
@@ -144,7 +144,7 @@ function JobScreen({ job, project }: { job: JobOverview; project: Project | unde
   const { run, remove } = useJobActions(job);
   const { runs, all, showAll } = useRuns(job);
   const [fullPrompt, setFullPrompt] = useState(false);
-  const agent = useAgentName(job.profileId);
+  const target = useJobTarget(job);
 
   return (
     <div className="flex h-full flex-col">
@@ -171,7 +171,7 @@ function JobScreen({ job, project }: { job: JobOverview; project: Project | unde
           className="rounded-xl border border-line bg-panel p-3 text-left"
         >
           <span className={clsx("text-[14px] leading-relaxed whitespace-pre-wrap", !fullPrompt && "line-clamp-5")}>
-            {job.prompt}
+            {target.text}
           </span>
         </button>
         <dl className="flex flex-col divide-y divide-line rounded-xl border border-line bg-panel px-3">
@@ -181,7 +181,7 @@ function JobScreen({ job, project }: { job: JobOverview; project: Project | unde
           <Fact label="Schedule">{scheduleLabel(job.schedule)}</Fact>
           {job.enabled && job.nextRunAt && <Fact label="Next run">{whenLabel(job.nextRunAt)}</Fact>}
           <Fact label="Works in">{placeLabel(job, project)}</Fact>
-          <Fact label="Agent">{[agent, job.model, job.effort].filter(Boolean).join(" · ")}</Fact>
+          <Fact label={job.workflow ? "Workflow" : "Agent"}>{job.workflow ? target.agent : [target.agent, target.detail].join(" · ")}</Fact>
         </dl>
         <Button variant="primary" className="shrink-0" disabled={run.isPending} onClick={() => run.mutate()}>
           <Play size={16} /> Run now

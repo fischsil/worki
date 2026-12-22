@@ -6,8 +6,9 @@ use rusqlite::{params, OptionalExtension, Row};
 use serde::{Deserialize, Serialize};
 
 use crate::definitions::{OnFailure, Step, Workflow};
-use crate::jobs::{now, short_message, RunStatus};
+use crate::jobs::{now, short_message, JobRun, RunStatus};
 use crate::store::Store;
+use crate::Conversation;
 use crate::{Error, ProjectService, Result};
 
 const KEEP_RUNS: usize = 200;
@@ -68,6 +69,17 @@ impl WorkflowRun {
 
     pub fn current_mut(&mut self) -> Option<&mut StepRun> {
         self.steps.last_mut()
+    }
+
+    pub fn step_conversations(&self) -> impl Iterator<Item = Conversation> + '_ {
+        self.steps.iter().filter_map(|step| {
+            Some(Conversation {
+                session_id: step.session_id.clone()?,
+                project_id: self.project_id.clone(),
+                worktree: self.worktree_path.clone(),
+                profile_id: step.profile_id.clone()?,
+            })
+        })
     }
 }
 
@@ -287,13 +299,31 @@ impl ProjectService {
             }
         }
         self.store.put_workflow_run(&run)?;
+        self.mirror_on_job_run(&run)?;
         Ok(run)
+    }
+
+    /// A job's run of a workflow shows the workflow run's state.
+    fn mirror_on_job_run(&self, run: &WorkflowRun) -> Result<()> {
+        let Some(id) = &run.job_run_id else {
+            return Ok(());
+        };
+        let job_run = self.job_run(id)?;
+        self.update_job_run(JobRun {
+            status: run.status,
+            message: run.message.clone(),
+            worktree_path: Some(run.worktree_path.clone()),
+            seen: run.seen,
+            ..job_run
+        })?;
+        Ok(())
     }
 
     pub fn dismiss_workflow_run(&self, id: &str) -> Result<()> {
         let run = self.workflow_run(id)?;
-        self.store
-            .put_workflow_run(&WorkflowRun { seen: true, ..run })
+        let run = WorkflowRun { seen: true, ..run };
+        self.store.put_workflow_run(&run)?;
+        self.mirror_on_job_run(&run)
     }
 }
 

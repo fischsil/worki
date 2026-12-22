@@ -94,6 +94,9 @@ let jobs: any[] = [
   { id: "audit", key: "audit", projectId: "payments-api", ...jobSpec("Nightly audit", "Audit the dependencies for known vulnerabilities and report them.", "claude", { kind: "days", days: [0, 1, 2, 3, 4, 5, 6], at: "02:00" }, { kind: "main" }),
     enabled: false, nextRunAt: null, worktreePath: null, createdAt: now - 5 * 24 * HOUR,
     runs: [jobRun("a1", "audit", 15 * HOUR, "done", null)] },
+  { id: "ship", key: "ship", projectId: "acme-web", ...jobSpec("Ship the next ticket", "", "", weekdays, { kind: "fresh", base: null }), workflow: "ship-ticket",
+    enabled: true, nextRunAt: now + 20 * HOUR, worktreePath: null, createdAt: now - 3 * 24 * HOUR,
+    runs: [jobRun("w1", "ship", 40 * 60, "waiting", "Waits for your OK", login)] },
 ];
 
 function handle(cmd: string, args: Record<string, any>): unknown {

@@ -54,8 +54,13 @@ pub enum Place {
 #[serde(rename_all = "camelCase")]
 pub struct JobSpec {
     pub name: String,
+    #[serde(default)]
     pub prompt: String,
+    #[serde(default)]
     pub profile_id: String,
+    /// The id of the workflow the job runs, in place of a prompt and an agent (ADR 0024).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub workflow: Option<String>,
     #[serde(default)]
     pub model: Option<String>,
     #[serde(default)]
@@ -223,8 +228,18 @@ pub fn validate(spec: &JobSpec) -> Result<()> {
     if spec.name.trim().is_empty() {
         return invalid("give the job a name");
     }
-    if spec.prompt.trim().is_empty() {
-        return invalid("write what the agent should do");
+    match &spec.workflow {
+        Some(id) if id.trim().is_empty() => return invalid("pick a workflow"),
+        Some(_) if spec.reuse_session => {
+            return invalid("a workflow job starts new chats; it can't go on with the last one")
+        }
+        Some(_) if spec.permission_mode.is_some() => {
+            return invalid("a workflow's steps take their permissions from their agents")
+        }
+        Some(_) => {}
+        None if spec.prompt.trim().is_empty() => return invalid("write what the agent should do"),
+        None if spec.profile_id.trim().is_empty() => return invalid("pick an agent"),
+        None => {}
     }
     match &spec.schedule {
         Schedule::Interval { minutes } if *minutes < MIN_INTERVAL_MINUTES => {
@@ -385,13 +400,20 @@ impl ProjectService {
 
     pub fn delete_job(&self, id: &str) -> Result<Vec<Conversation>> {
         let job = self.job(id)?;
-        let conversations = distinct(
-            self.store
-                .job_runs_with_sessions(id)?
-                .into_iter()
-                .filter_map(|run| run_conversation(&job, run))
-                .collect(),
-        );
+        let mut conversations: Vec<Conversation> = self
+            .store
+            .job_runs_with_sessions(id)?
+            .into_iter()
+            .filter_map(|run| run_conversation(&job, run))
+            .collect();
+        if job.spec.workflow.is_some() {
+            for run in self.store.job_runs(id, KEEP_RUNS)? {
+                if let Some(run) = self.workflow_run_of_job_run(&run.id)? {
+                    conversations.extend(run.step_conversations());
+                }
+            }
+        }
+        let conversations = distinct(conversations);
         self.store.delete_job(id)?;
         Ok(conversations)
     }
@@ -412,14 +434,7 @@ impl ProjectService {
             conversations.extend(run_conversation(&jobs[&run.job_id], run));
         }
         for run in self.workflow_runs_in(worktree)? {
-            conversations.extend(run.steps.into_iter().filter_map(|step| {
-                Some(Conversation {
-                    session_id: step.session_id?,
-                    project_id: run.project_id.clone(),
-                    worktree: run.worktree_path.clone(),
-                    profile_id: step.profile_id?,
-                })
-            }));
+            conversations.extend(run.step_conversations());
         }
         Ok(distinct(conversations))
     }
@@ -500,6 +515,9 @@ impl ProjectService {
     }
 
     pub fn dismiss_job_run(&self, id: &str) -> Result<()> {
+        if let Some(run) = self.workflow_run_of_job_run(id)? {
+            self.dismiss_workflow_run(&run.id)?;
+        }
         let run = self.job_run(id)?;
         self.store.put_job_run(&JobRun { seen: true, ..run })
     }
@@ -536,6 +554,7 @@ mod tests {
                 name: "n".into(),
                 prompt: "p".into(),
                 profile_id: "claude".into(),
+                workflow: None,
                 model: None,
                 effort: None,
                 permission_mode: None,
@@ -550,6 +569,29 @@ mod tests {
             worktree_path: None,
             created_at: 0,
         }
+    }
+
+    #[test]
+    fn a_job_runs_a_prompt_or_a_workflow() {
+        let prompt = job(None, false).spec;
+        assert!(validate(&prompt).is_ok());
+        let workflow = JobSpec {
+            prompt: String::new(),
+            profile_id: String::new(),
+            workflow: Some("ship".into()),
+            ..prompt.clone()
+        };
+        assert!(validate(&workflow).is_ok());
+        assert!(validate(&JobSpec {
+            reuse_session: true,
+            ..workflow
+        })
+        .is_err());
+        assert!(validate(&JobSpec {
+            prompt: " ".into(),
+            ..prompt
+        })
+        .is_err());
     }
 
     #[test]

@@ -90,10 +90,10 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
 
 ### Jobs
 
-- **`JobSpec` gets a target**: `Prompt { prompt, profile_id, model, effort, permission_mode }`
-  or `Workflow { id, input }`. Old spec JSON has no target field and still reads as a prompt
-  (`#[serde(untagged)]` or a default), so no data migration is needed. A workflow job has no
-  agent, permission mode or `reuse_session`; each step brings its own settings and session.
+- **`JobSpec` gets an optional `workflow`** (a workflow id). With it, `prompt` and `profile_id`
+  are empty; both now default, so old spec JSON reads as before and needs no data migration.
+  Validation wants a prompt and an agent, or a workflow. A workflow job has no model, effort,
+  permission mode or `reuse_session`; each step brings its own settings and session.
 - **A job for several projects is one `jobs` row per project**, linked by a new `group_id`
   column (appended migration). Key, kept worktree, cascade and scheduler from 0020 stay per row.
   The UI shows a group as one job; editing, pausing and deleting act on the whole group. Removing
@@ -137,8 +137,8 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
 ### UI
 
 - **Jobs** keeps today's table. The job dialog chooses "A prompt" or "A workflow"; for a
-  workflow a dropdown replaces the prompt box and has "Create new…", which opens the editor
-  after the dialog closes. Projects are picked from a searchable list. A selected job opens a
+  workflow a dropdown replaces the prompt box and has "Create new…": saving the job creates a
+  workflow with one "Wait for my OK" step, and the editor opens on it after the dialog closes. Projects are picked from a searchable list. A selected job opens a
   side panel with its runs, which can be filtered by project; a run opens in the same panel.
 - **Workflows** below Jobs lists all workflows in a table (steps, last run); a row opens the
   editor. A workflow can also be run in a worktree from the sidebar.
