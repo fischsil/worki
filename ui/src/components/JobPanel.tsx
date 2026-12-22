@@ -44,7 +44,7 @@ export function JobRuns({ group }: { group: JobGroup }) {
         <RunDetail job={memberOf(opened)} run={opened} projectName={projectName(memberOf(opened))} />
       ) : (
         <>
-          <div className="flex flex-col divide-y divide-line rounded-md border border-line">
+          <div className="flex flex-col divide-y divide-line overflow-hidden rounded-md border border-line">
             {shown.map((r) => (
               <button
                 key={r.id}

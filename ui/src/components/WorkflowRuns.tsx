@@ -38,7 +38,7 @@ export function WorkflowRuns() {
       {runs.length > 0 && (
         <section className="flex flex-col gap-2">
           <h2 className="text-[12px] font-semibold text-muted">Runs</h2>
-          <div className="flex flex-col divide-y divide-line rounded-lg border border-line">
+          <div className="flex flex-col divide-y divide-line overflow-hidden rounded-lg border border-line">
             {runs.map((run) => (
               <RunRow key={run.id} run={run} />
             ))}
