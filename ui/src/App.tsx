@@ -8,6 +8,7 @@ import { CommandPalette } from "./components/CommandPalette";
 import { JobDialog } from "./components/JobDialog";
 import { JobsView } from "./components/JobsView";
 import { ExpertsView } from "./components/ExpertsView";
+import { RunWorkflowDialog } from "./components/RunWorkflowDialog";
 import { WorkflowEditor } from "./components/WorkflowEditor";
 import { WorkflowsView } from "./components/WorkflowsView";
 import { MobileNewDialog } from "./components/MobileNewDialog";
@@ -191,6 +192,9 @@ export function App() {
           <NewProjectDialog onClose={closeDialog} />
         ))}
       {dialog?.kind === "addRemoteProject" && <AddRemoteProjectDialog onClose={closeDialog} />}
+      {dialog?.kind === "runWorkflow" && (
+        <RunWorkflowDialog projectId={dialog.projectId} path={dialog.path} onClose={closeDialog} />
+      )}
       {dialog?.kind === "job" && (
         <JobDialog jobId={dialog.jobId} projectId={dialog.projectId} onClose={closeDialog} />
       )}

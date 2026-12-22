@@ -8,6 +8,7 @@ import { useUi } from "../lib/store";
 import { plural } from "../lib/text";
 import { toast } from "../lib/toast";
 import { Menu } from "./Menu";
+import { WorkflowRuns } from "./WorkflowRuns";
 import { Button, IconButton } from "./ui";
 
 const ROW = "grid grid-cols-[minmax(0,2fr)_80px_minmax(0,1fr)_28px] items-center gap-3 px-3 py-2";
@@ -45,6 +46,7 @@ export function WorkflowsView() {
             ))}
           </div>
         )}
+        <WorkflowRuns />
       </div>
     </div>
   );

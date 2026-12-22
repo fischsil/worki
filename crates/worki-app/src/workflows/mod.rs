@@ -1,7 +1,12 @@
+use std::path::PathBuf;
+
 use crate::State;
 use worki_core::definitions::{workflow, Expert, ExpertSpec, Workflow, WorkflowSpec};
+use worki_core::workflow_runs::WorkflowRun;
 
 use crate::{err, AppState, CmdResult};
+
+pub(crate) mod run;
 
 #[worki_macros::command]
 pub fn list_experts(state: State<'_, AppState>) -> Vec<Expert> {
@@ -74,4 +79,43 @@ pub fn workflow_yaml(spec: WorkflowSpec) -> CmdResult<String> {
 #[worki_macros::command]
 pub fn parse_workflow_yaml(text: String) -> CmdResult<WorkflowSpec> {
     workflow::parse(&text).map_err(err)
+}
+
+#[worki_macros::command]
+pub fn list_workflow_runs(state: State<'_, AppState>) -> CmdResult<Vec<WorkflowRun>> {
+    state.projects.workflow_runs().map_err(err)
+}
+
+#[worki_macros::command(changes(WorkflowRuns))]
+pub fn run_workflow(
+    state: State<'_, AppState>,
+    project_id: String,
+    worktree_path: PathBuf,
+    workflow_id: String,
+    input: String,
+) -> CmdResult<WorkflowRun> {
+    run::start(
+        &state.app,
+        state,
+        &project_id,
+        &worktree_path,
+        &workflow_id,
+        &input,
+        None,
+    )
+}
+
+#[worki_macros::command(changes(WorkflowRuns, Jobs))]
+pub fn approve_workflow_run(state: State<'_, AppState>, id: String) -> CmdResult<WorkflowRun> {
+    run::approve(&state.app, state, &id)
+}
+
+#[worki_macros::command(changes(WorkflowRuns, Jobs))]
+pub fn stop_workflow_run(state: State<'_, AppState>, id: String) -> CmdResult<WorkflowRun> {
+    run::stop(state, &id)
+}
+
+#[worki_macros::command(changes(WorkflowRuns))]
+pub fn dismiss_workflow_run(state: State<'_, AppState>, id: String) -> CmdResult<()> {
+    state.projects.dismiss_workflow_run(&id).map_err(err)
 }

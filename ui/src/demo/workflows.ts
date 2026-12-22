@@ -85,8 +85,43 @@ function fromYaml(text: string): WorkflowSpec {
   return { name, steps };
 }
 
+const minutesAgo = (m: number) => Math.floor(Date.now() / 1000) - m * 60;
+const stepRun = (step: number, status: string, message: string | null, sessionId: string | null = null, attempt = 1) => ({
+  step, attempt, sessionId, profileId: sessionId ? "claude" : null, expertHash: null, status, message,
+  startedAt: minutesAgo(40 - step * 5), finishedAt: status === "running" || status === "waiting" ? null : minutesAgo(36 - step * 5),
+});
+
+let runs: any[] = [
+  { id: "run-1", projectId: "acme-web", jobRunId: null, worktreePath: "/Users/dev/acme-web/fix/login-race",
+    plan: { workflowId: "ship-ticket", name: "Ship a ticket", source: "personal", hash: "a", steps: workflows[0].steps, input: "ACME-142" },
+    status: "waiting", message: "Waits for your OK",
+    steps: [stepRun(0, "done", "Plan written"), stepRun(1, "done", "3 commits"), stepRun(2, "failed", "Missing a test for the retry", "s-rev"), stepRun(1, "done", "Added the test", null, 2), stepRun(2, "done", "Looks good", null, 2), stepRun(3, "waiting", "Waits for your OK")],
+    startedAt: minutesAgo(40), finishedAt: null, seen: false },
+];
+
 export function handleWorkflows(cmd: string, args: Record<string, any>): unknown {
   switch (cmd) {
+    case "list_workflow_runs":
+      return runs;
+    case "run_workflow": {
+      const workflow = workflows.find((w) => w.id === args.workflowId)!;
+      const run = { id: `run-${Date.now()}`, projectId: args.projectId, jobRunId: null, worktreePath: args.worktreePath,
+        plan: { workflowId: workflow.id, name: workflow.name, source: "personal", hash: workflow.hash, steps: workflow.steps, input: args.input },
+        status: "running", message: null, steps: [stepRun(0, "running", null)], startedAt: minutesAgo(0), finishedAt: null, seen: false };
+      runs = [run, ...runs];
+      return run;
+    }
+    case "approve_workflow_run":
+    case "stop_workflow_run":
+    case "dismiss_workflow_run": {
+      const run = runs.find((r) => r.id === args.id);
+      if (!run) return null;
+      if (cmd === "approve_workflow_run") Object.assign(run.steps.at(-1), { status: "done", message: "You said OK" }) && run.steps.push(stepRun(4, "running", null));
+      if (cmd === "stop_workflow_run") Object.assign(run, { status: "failed", message: "You stopped the run", seen: true });
+      if (cmd === "dismiss_workflow_run") run.seen = true;
+      if (cmd === "approve_workflow_run") Object.assign(run, { status: "running", message: null, seen: true });
+      return run;
+    }
     case "list_experts":
       return experts;
     case "expert_text":

@@ -37,3 +37,33 @@ export interface Workflow extends WorkflowSpec {
   source: string;
   hash: string;
 }
+
+export type StepStatus = "running" | "waiting" | "done" | "failed" | "skipped";
+
+export interface StepRun {
+  /** 0-based, in the run's plan. */
+  step: number;
+  attempt: number;
+  sessionId: string | null;
+  profileId: string | null;
+  expertHash: string | null;
+  status: StepStatus;
+  message: string | null;
+  startedAt: number;
+  finishedAt: number | null;
+}
+
+export interface WorkflowRun {
+  id: string;
+  projectId: string;
+  jobRunId: string | null;
+  worktreePath: string;
+  /** The workflow as it was when the run started. */
+  plan: { workflowId: string; name: string; source: string; hash: string; steps: WorkflowStep[]; input: string };
+  status: StepStatus;
+  message: string | null;
+  steps: StepRun[];
+  startedAt: number;
+  finishedAt: number | null;
+  seen: boolean;
+}

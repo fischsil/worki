@@ -1,5 +1,5 @@
 import type { Job, JobOverview, JobRun, JobSchedule, JobSpec } from "./jobTypes";
-import type { Expert, ExpertSpec, Workflow, WorkflowSpec } from "./workflowTypes";
+import type { Expert, ExpertSpec, Workflow, WorkflowRun, WorkflowSpec } from "./workflowTypes";
 import { call, Channel } from "./transport";
 import { isContainer, projectIsolation } from "./projectTypes";
 import type {
@@ -389,6 +389,12 @@ export const api = {
   deleteWorkflow: (id: string) => call<void>("delete_workflow", { id }),
   workflowYaml: (spec: WorkflowSpec) => call<string>("workflow_yaml", { spec }),
   parseWorkflowYaml: (text: string) => call<WorkflowSpec>("parse_workflow_yaml", { text }),
+  listWorkflowRuns: () => call<WorkflowRun[]>("list_workflow_runs"),
+  runWorkflow: (projectId: string, worktreePath: string, workflowId: string, input: string) =>
+    call<WorkflowRun>("run_workflow", { projectId, worktreePath, workflowId, input }),
+  approveWorkflowRun: (id: string) => call<WorkflowRun>("approve_workflow_run", { id }),
+  stopWorkflowRun: (id: string) => call<WorkflowRun>("stop_workflow_run", { id }),
+  dismissWorkflowRun: (id: string) => call<void>("dismiss_workflow_run", { id }),
 
   listSessions: () => call<SessionInfo[]>("list_sessions"),
   /** Starts an agent as a chat; `attachSession` then streams one `ChatEvent` as JSON per line. */

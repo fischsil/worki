@@ -31,6 +31,7 @@ pub enum Data {
     SnapshotCleanup,
     SshHosts,
     SshPassword,
+    WorkflowRuns,
     Workflows,
     WorktreeIsolation,
     Worktrees,

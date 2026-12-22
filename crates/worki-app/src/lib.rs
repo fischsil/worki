@@ -168,6 +168,7 @@ pub fn start() -> anyhow::Result<App> {
     app.manage(sessions::AccountChecks::default());
     app.manage(snippets::Snippets::default());
     app.manage(jobs::JobRuns::default());
+    app.manage(workflows::run::Starting::default());
     app.manage(push::Push::default());
     app.manage(AppState {
         projects: Arc::new(projects),
@@ -367,6 +368,11 @@ worki_macros::commands![
     workflows::delete_workflow,
     workflows::workflow_yaml,
     workflows::parse_workflow_yaml,
+    workflows::list_workflow_runs,
+    workflows::run_workflow,
+    workflows::approve_workflow_run,
+    workflows::stop_workflow_run,
+    workflows::dismiss_workflow_run,
     push::push_key,
     push::subscribe_push,
     push::unsubscribe_push,

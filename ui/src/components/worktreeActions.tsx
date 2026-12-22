@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { canReveal, revealItemInDir } from "../lib/native";
-import { Copy, FolderOpen, Trash2 } from "lucide-react";
+import { Copy, FolderOpen, Play, Trash2 } from "lucide-react";
 
 import type { Project, Worktree } from "../lib/api";
 import { type DialogState, useUi } from "../lib/store";
@@ -14,6 +14,11 @@ export function worktreeActions(
   openDialog: (d: DialogState) => void,
 ) {
   return [
+    {
+      label: "Run a workflow…",
+      icon: <Play size={13} />,
+      onSelect: () => openDialog({ kind: "runWorkflow", projectId: project.id, path: worktree.path }),
+    },
     ...(project.remote || !canReveal()
       ? []
       : [{ label: platform.revealLabel, icon: <FolderOpen size={13} />, onSelect: () => revealItemInDir(worktree.path) }]),

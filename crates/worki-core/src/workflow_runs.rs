@@ -1,0 +1,422 @@
+//! Runs of a workflow: its steps run one after another in one worktree (ADR 0024).
+
+use std::path::{Path, PathBuf};
+
+use rusqlite::{params, OptionalExtension, Row};
+use serde::{Deserialize, Serialize};
+
+use crate::definitions::{OnFailure, Step, Workflow};
+use crate::jobs::{now, short_message, RunStatus};
+use crate::store::Store;
+use crate::{Error, ProjectService, Result};
+
+const KEEP_RUNS: usize = 200;
+const KEEP_RUN_SECS: i64 = 90 * 24 * 60 * 60;
+
+/// What a run started from: the workflow as it was then, so changing the file doesn't change it.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RunPlan {
+    pub workflow_id: String,
+    pub name: String,
+    pub source: String,
+    pub hash: String,
+    pub steps: Vec<Step>,
+    /// Given to every step.
+    pub input: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct StepRun {
+    /// 0-based, in the plan.
+    pub step: usize,
+    pub attempt: u32,
+    pub session_id: Option<String>,
+    pub profile_id: Option<String>,
+    pub expert_hash: Option<String>,
+    pub status: RunStatus,
+    pub message: Option<String>,
+    /// The agent's final message, for the next step.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub output: Option<String>,
+    pub started_at: i64,
+    pub finished_at: Option<i64>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkflowRun {
+    pub id: String,
+    pub project_id: String,
+    /// The job run this is, when a job started it.
+    pub job_run_id: Option<String>,
+    pub worktree_path: PathBuf,
+    pub plan: RunPlan,
+    pub status: RunStatus,
+    pub message: Option<String>,
+    pub steps: Vec<StepRun>,
+    pub started_at: i64,
+    pub finished_at: Option<i64>,
+    pub seen: bool,
+}
+
+impl WorkflowRun {
+    pub fn current(&self) -> Option<&StepRun> {
+        self.steps.last()
+    }
+
+    pub fn current_mut(&mut self) -> Option<&mut StepRun> {
+        self.steps.last_mut()
+    }
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Next {
+    Start { step: usize, attempt: u32 },
+    Done,
+    Fail(String),
+}
+
+/// What comes after the last step that ended; the first step when none ran yet.
+pub fn next(plan: &[Step], ran: &[StepRun]) -> Next {
+    let Some(last) = ran.last() else {
+        return start(plan, ran, 0);
+    };
+    let following = || match last.step + 1 {
+        n if n >= plan.len() => Next::Done,
+        n => start(plan, ran, n),
+    };
+    if last.status != RunStatus::Failed {
+        return following();
+    }
+    let reason = last
+        .message
+        .clone()
+        .unwrap_or_else(|| "The step failed".into());
+    match plan[last.step].on_failure() {
+        OnFailure::Stop => Next::Fail(format!("Step {}: {reason}", last.step + 1)),
+        OnFailure::Continue => following(),
+        OnFailure::BackTo { step, max } => {
+            let failures = ran
+                .iter()
+                .filter(|r| r.step == last.step && r.status == RunStatus::Failed)
+                .count();
+            if failures as u32 > max {
+                Next::Fail(format!(
+                    "Step {} still failed after going back {max} times: {reason}",
+                    last.step + 1
+                ))
+            } else {
+                start(plan, ran, step - 1)
+            }
+        }
+    }
+}
+
+fn start(plan: &[Step], ran: &[StepRun], step: usize) -> Next {
+    if plan.is_empty() {
+        return Next::Done;
+    }
+    let attempt = ran.iter().filter(|r| r.step == step).count() as u32 + 1;
+    Next::Start { step, attempt }
+}
+
+const SELECT: &str = "SELECT id, project_id, job_run_id, worktree_path, plan, status, message, steps, started_at, finished_at, seen FROM workflow_runs";
+
+fn row_to_run(r: &Row) -> rusqlite::Result<WorkflowRun> {
+    let json = |i: usize| -> rusqlite::Result<String> { r.get(i) };
+    let parse = |i: usize, e: serde_json::Error| {
+        rusqlite::Error::FromSqlConversionFailure(i, rusqlite::types::Type::Text, Box::new(e))
+    };
+    Ok(WorkflowRun {
+        id: r.get(0)?,
+        project_id: r.get(1)?,
+        job_run_id: r.get(2)?,
+        worktree_path: PathBuf::from(r.get::<_, String>(3)?),
+        plan: serde_json::from_str(&json(4)?).map_err(|e| parse(4, e))?,
+        status: RunStatus::parse(&r.get::<_, String>(5)?),
+        message: r.get(6)?,
+        steps: serde_json::from_str(&json(7)?).map_err(|e| parse(7, e))?,
+        started_at: r.get(8)?,
+        finished_at: r.get(9)?,
+        seen: r.get(10)?,
+    })
+}
+
+impl Store {
+    pub fn put_workflow_run(&self, run: &WorkflowRun) -> Result<()> {
+        let plan = serde_json::to_string(&run.plan).map_err(|e| Error::Job(e.to_string()))?;
+        let steps = serde_json::to_string(&run.steps).map_err(|e| Error::Job(e.to_string()))?;
+        self.conn().execute(
+            "INSERT INTO workflow_runs (id, project_id, job_run_id, worktree_path, plan, status, message, steps, started_at, finished_at, seen)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)
+             ON CONFLICT(id) DO UPDATE SET status = excluded.status, message = excluded.message,
+             steps = excluded.steps, finished_at = excluded.finished_at, seen = excluded.seen",
+            params![
+                run.id,
+                run.project_id,
+                run.job_run_id,
+                run.worktree_path.to_string_lossy(),
+                plan,
+                run.status.as_str(),
+                run.message,
+                steps,
+                run.started_at,
+                run.finished_at,
+                run.seen,
+            ],
+        )?;
+        Ok(())
+    }
+
+    fn workflow_runs_where(
+        &self,
+        filter: &str,
+        args: impl rusqlite::Params,
+    ) -> Result<Vec<WorkflowRun>> {
+        let conn = self.conn();
+        let mut stmt = conn.prepare(&format!(
+            "{SELECT} {filter} ORDER BY started_at DESC, rowid DESC"
+        ))?;
+        let rows = stmt.query_map(args, row_to_run)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    pub fn get_workflow_run(&self, id: &str) -> Result<WorkflowRun> {
+        self.conn()
+            .query_row(&format!("{SELECT} WHERE id = ?1"), [id], row_to_run)
+            .optional()?
+            .ok_or_else(|| Error::Job(format!("there is no workflow run {id}")))
+    }
+
+    pub fn delete_workflow_runs_before(
+        &self,
+        workflow_id: &str,
+        keep: usize,
+        since: i64,
+    ) -> Result<()> {
+        self.conn().execute(
+            "DELETE FROM workflow_runs WHERE json_extract(plan, '$.workflowId') = ?1
+             AND status NOT IN ('running', 'waiting') AND (started_at < ?3 OR id NOT IN (
+                SELECT id FROM workflow_runs WHERE json_extract(plan, '$.workflowId') = ?1
+                ORDER BY started_at DESC, rowid DESC LIMIT ?2))",
+            params![workflow_id, keep, since],
+        )?;
+        Ok(())
+    }
+}
+
+impl ProjectService {
+    /// Records a run of `workflow` in `worktree`; the runner starts its first step.
+    pub fn start_workflow_run(
+        &self,
+        project_id: &str,
+        worktree: &Path,
+        workflow: &Workflow,
+        input: &str,
+        job_run_id: Option<&str>,
+    ) -> Result<WorkflowRun> {
+        self.check_workflow(&workflow.spec)?;
+        let run = WorkflowRun {
+            id: uuid::Uuid::new_v4().to_string(),
+            project_id: project_id.into(),
+            job_run_id: job_run_id.map(str::to_owned),
+            worktree_path: worktree.into(),
+            plan: RunPlan {
+                workflow_id: workflow.id.clone(),
+                name: workflow.spec.name.clone(),
+                source: workflow.source.clone(),
+                hash: workflow.hash.clone(),
+                steps: workflow.spec.steps.clone(),
+                input: input.trim().into(),
+            },
+            status: RunStatus::Running,
+            message: None,
+            steps: Vec::new(),
+            started_at: now(),
+            finished_at: None,
+            seen: false,
+        };
+        self.store.put_workflow_run(&run)?;
+        self.store
+            .delete_workflow_runs_before(&workflow.id, KEEP_RUNS, now() - KEEP_RUN_SECS)?;
+        Ok(run)
+    }
+
+    pub fn workflow_run(&self, id: &str) -> Result<WorkflowRun> {
+        self.store.get_workflow_run(id)
+    }
+
+    /// The latest runs, newest first, and older ones that are active or still need the user.
+    pub fn workflow_runs(&self) -> Result<Vec<WorkflowRun>> {
+        self.store.workflow_runs_where(
+            "WHERE status IN ('running', 'waiting') OR (status = 'failed' AND seen = 0)
+             OR id IN (SELECT id FROM workflow_runs ORDER BY started_at DESC LIMIT 50)",
+            [],
+        )
+    }
+
+    pub fn active_workflow_runs(&self) -> Result<Vec<WorkflowRun>> {
+        self.store
+            .workflow_runs_where("WHERE status IN ('running', 'waiting')", [])
+    }
+
+    pub fn workflow_runs_in(&self, worktree: &Path) -> Result<Vec<WorkflowRun>> {
+        self.store
+            .workflow_runs_where("WHERE worktree_path = ?1", [worktree.to_string_lossy()])
+    }
+
+    pub fn workflow_run_of_job_run(&self, job_run_id: &str) -> Result<Option<WorkflowRun>> {
+        Ok(self
+            .store
+            .workflow_runs_where("WHERE job_run_id = ?1", [job_run_id])?
+            .into_iter()
+            .next())
+    }
+
+    pub fn update_workflow_run(&self, mut run: WorkflowRun) -> Result<WorkflowRun> {
+        if !run.status.is_active() && run.finished_at.is_none() {
+            run.finished_at = Some(now());
+        }
+        run.message = short_message(run.message);
+        for step in &mut run.steps {
+            step.message = short_message(step.message.take());
+            if !step.status.is_active() && step.finished_at.is_none() {
+                step.finished_at = Some(now());
+            }
+        }
+        self.store.put_workflow_run(&run)?;
+        Ok(run)
+    }
+
+    pub fn dismiss_workflow_run(&self, id: &str) -> Result<()> {
+        let run = self.workflow_run(id)?;
+        self.store
+            .put_workflow_run(&WorkflowRun { seen: true, ..run })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::definitions::Step;
+
+    fn expert(on_failure: OnFailure) -> Step {
+        Step::Expert {
+            expert: "e".into(),
+            input: String::new(),
+            on_failure,
+        }
+    }
+
+    fn ran(step: usize, status: RunStatus) -> StepRun {
+        StepRun {
+            step,
+            attempt: 1,
+            session_id: None,
+            profile_id: None,
+            expert_hash: None,
+            status,
+            message: Some("why".into()),
+            output: None,
+            started_at: 0,
+            finished_at: None,
+        }
+    }
+
+    use RunStatus::{Done, Failed};
+
+    #[test]
+    fn steps_run_in_order_until_the_last() {
+        let plan = [expert(OnFailure::Stop), Step::WaitForMe];
+        assert_eq!(
+            next(&plan, &[]),
+            Next::Start {
+                step: 0,
+                attempt: 1
+            }
+        );
+        assert_eq!(
+            next(&plan, &[ran(0, Done)]),
+            Next::Start {
+                step: 1,
+                attempt: 1
+            }
+        );
+        assert_eq!(next(&plan, &[ran(0, Done), ran(1, Done)]), Next::Done);
+        assert_eq!(next(&[], &[]), Next::Done);
+    }
+
+    #[test]
+    fn a_failure_stops_or_continues() {
+        let plan = [expert(OnFailure::Stop), expert(OnFailure::Continue)];
+        assert_eq!(
+            next(&plan, &[ran(0, Failed)]),
+            Next::Fail("Step 1: why".into())
+        );
+        assert_eq!(next(&plan, &[ran(0, Done), ran(1, Failed)]), Next::Done);
+    }
+
+    #[test]
+    fn going_back_stops_after_max() {
+        let plan = [
+            expert(OnFailure::Stop),
+            expert(OnFailure::BackTo { step: 1, max: 2 }),
+        ];
+        let mut history = vec![ran(0, Done), ran(1, Failed)];
+        assert_eq!(
+            next(&plan, &history),
+            Next::Start {
+                step: 0,
+                attempt: 2
+            }
+        );
+        history.extend([ran(0, Done), ran(1, Failed)]);
+        assert_eq!(
+            next(&plan, &history),
+            Next::Start {
+                step: 0,
+                attempt: 3
+            }
+        );
+        history.extend([ran(0, Done), ran(1, Failed)]);
+        assert!(
+            matches!(next(&plan, &history), Next::Fail(m) if m.contains("after going back 2 times"))
+        );
+    }
+
+    #[test]
+    fn runs_are_stored() {
+        let store = Store::in_memory().unwrap();
+        store
+            .insert_project(&crate::store::tests::project("p", "/r"))
+            .unwrap();
+        let mut run = WorkflowRun {
+            id: "w".into(),
+            project_id: "p".into(),
+            job_run_id: None,
+            worktree_path: "/r".into(),
+            plan: RunPlan {
+                workflow_id: "ship".into(),
+                name: "Ship".into(),
+                source: "personal".into(),
+                hash: "h".into(),
+                steps: vec![Step::WaitForMe],
+                input: String::new(),
+            },
+            status: RunStatus::Running,
+            message: None,
+            steps: vec![ran(0, RunStatus::Waiting)],
+            started_at: 1,
+            finished_at: None,
+            seen: false,
+        };
+        store.put_workflow_run(&run).unwrap();
+        run.status = RunStatus::Done;
+        store.put_workflow_run(&run).unwrap();
+        assert_eq!(store.get_workflow_run("w").unwrap(), run);
+        store.delete_workflow_runs_before("ship", 0, 10).unwrap();
+        assert!(store.get_workflow_run("w").is_err());
+    }
+}

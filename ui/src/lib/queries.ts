@@ -63,6 +63,7 @@ export const keys = {
   jobs: ["jobs"] as const,
   experts: ["experts"] as const,
   workflows: ["workflows"] as const,
+  workflowRuns: ["workflowRuns"] as const,
   jobRuns: (jobId: string) => ["jobs", jobId, "runs"] as const,
 };
 
@@ -78,6 +79,7 @@ const NO_CHATS: LiveChat[] = [];
 
 export const useExperts = () => useQuery({ queryKey: keys.experts, queryFn: api.listExperts });
 export const useWorkflows = () => useQuery({ queryKey: keys.workflows, queryFn: api.listWorkflows });
+export const useWorkflowRuns = () => useQuery({ queryKey: keys.workflowRuns, queryFn: api.listWorkflowRuns });
 
 export function useJobs() {
   const chats = useLiveChats();

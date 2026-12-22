@@ -15,8 +15,8 @@ use crate::rpc::{self, Data};
 use crate::sessions::{discard_conversations, start_chat};
 use crate::{err, AppState, CmdResult};
 
-mod result;
-mod status;
+pub(crate) mod result;
+pub(crate) mod status;
 
 use result::RESULT_INSTRUCTION;
 
@@ -75,6 +75,7 @@ impl From<&str> for RunError {
 pub fn start_scheduler(app: App) {
     crate::runtime::spawn(async move {
         interrupt_runs(&app);
+        crate::workflows::run::interrupt(app.state::<AppState>());
         loop {
             tick(&app).await;
             tokio::time::sleep(TICK).await;
@@ -88,6 +89,9 @@ async fn tick(app: &App) {
     let mut changed = refresh_runs(app, state, &sessions);
     changed |= refresh_continued_runs(app, state, &sessions);
     close_ended_chats(app, state, &sessions);
+    if crate::workflows::run::refresh(app, state, &sessions) {
+        rpc::changed(app, &[Data::WorkflowRuns]);
+    }
     match state.projects.take_due_jobs(jobs::now()) {
         Ok(due) => {
             for (job, due) in due {

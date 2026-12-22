@@ -16,6 +16,7 @@ pub mod service;
 pub mod setup;
 pub mod store;
 pub mod trace;
+pub mod workflow_runs;
 
 pub use error::{Error, Result};
 pub use host::Host;

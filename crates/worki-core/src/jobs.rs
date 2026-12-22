@@ -411,6 +411,16 @@ impl ProjectService {
             }
             conversations.extend(run_conversation(&jobs[&run.job_id], run));
         }
+        for run in self.workflow_runs_in(worktree)? {
+            conversations.extend(run.steps.into_iter().filter_map(|step| {
+                Some(Conversation {
+                    session_id: step.session_id?,
+                    project_id: run.project_id.clone(),
+                    worktree: run.worktree_path.clone(),
+                    profile_id: step.profile_id?,
+                })
+            }));
+        }
         Ok(distinct(conversations))
     }
 

@@ -31,8 +31,9 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
   can't be experts.
 - **Settings** go through the normal chat-setting path, as for jobs (ADR 0020): model and effort.
   `edit files` adds nothing: the step runs with the permissions configured for its agent profile
-  in the global settings, as any chat does. `read only` maps to the agent's own read-only mode
-  (Claude's plan mode, Codex's read-only sandbox). See "Open" for hard enforcement.
+  in the global settings, as any chat does. `read only` sets the agent's `plan` permission mode; an agent without one (Codex today) fails
+  the step at its start, so a read-only expert never runs with write access. See "Open" for hard
+  enforcement.
 
 ### Workflows
 
@@ -100,12 +101,20 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
 
 ### Runs
 
-- **Table `workflow_runs`** (appended migration): id, project, worktree, workflow id, source,
-  content hash of the workflow, status, start, end, current step and an optional `job_run_id`.
-  A run started from a worktree ("▶ Run workflow") has no job and no `job_runs` row.
-  It has `seen` and is pruned like `job_runs` (200 per workflow, 90 days).
-- **Table `workflow_steps`**: run id, step index, attempt (for `back_to_step` loops), session id,
-  expert hash, status and message.
+- **Table `workflow_runs`** (appended migration, `crates/worki-core/src/workflow_runs.rs`): id,
+  project, worktree, an optional `job_run_id`, status, message, start, end and `seen`. `plan` is
+  the workflow as it was at the start (id, name, source, hash, steps, input), so changing the
+  file doesn't change a running run. `steps` is the JSON list of step runs: step index, attempt
+  (for `back_to_step` loops), session id, agent profile, expert hash, status, message and the
+  agent's final message for the next step. A run started from a worktree ("Run a workflow…")
+  has no job and no `job_runs` row. Runs are pruned like `job_runs` (200 per workflow, 90 days).
+- **The runner** (`crates/worki-app/src/workflows/run.rs`) works in the jobs' 10 s tick: it reads
+  each step's status from its chat with the same rules as a job run (ADR 0020), and the pure
+  `workflow_runs::next` decides the next step. A step's first message is the expert's
+  instructions or the prompt, the run's and the step's input, the previous step's final message,
+  and the result line. Runs active when worki quit fail at start, except one waiting for the
+  user's OK. A step's chat is forgotten when it ends, so worki doesn't reopen it at start; a
+  removed worktree deletes its steps' chats too.
 - **Run status** follows the steps: any step `waiting` → `waiting`; a step failure without
   `on_failure` → `failed`; the last step ends → `done`. A job run of a workflow job takes the
   status of its workflow run. Runs that need the user, with or without a job, show under

@@ -64,7 +64,7 @@ export function RunDuration({ run, className }: { run: JobRun; className?: strin
   );
 }
 
-export function StatusPill({ run }: { run: JobRun }) {
+export function StatusPill({ run }: { run: Pick<JobRun, "status"> }) {
   return (
     <span className={clsx("rounded-full px-2 py-0.5 text-[11px] whitespace-nowrap", STATUS_CLASS[run.status])}>
       {STATUS_LABEL[run.status]}

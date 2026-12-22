@@ -78,6 +78,23 @@ const MIGRATIONS: &[&str] = &[
     r#"
     CREATE INDEX job_runs_by_session ON job_runs (session_id);
 "#,
+    r#"
+    CREATE TABLE workflow_runs (
+        id            TEXT PRIMARY KEY,
+        project_id    TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        job_run_id    TEXT REFERENCES job_runs(id) ON DELETE CASCADE,
+        worktree_path TEXT NOT NULL,
+        plan          TEXT NOT NULL,
+        status        TEXT NOT NULL,
+        message       TEXT,
+        steps         TEXT NOT NULL,
+        started_at    INTEGER NOT NULL,
+        finished_at   INTEGER,
+        seen          INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX workflow_runs_active ON workflow_runs (status) WHERE status IN ('running', 'waiting');
+    CREATE INDEX workflow_runs_by_job_run ON workflow_runs (job_run_id);
+"#,
 ];
 
 const SELECT_JOB: &str =
@@ -116,7 +133,7 @@ impl Store {
         })
     }
 
-    fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
+    pub(crate) fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
         self.conn.lock().unwrap_or_else(|e| e.into_inner())
     }
 
