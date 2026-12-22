@@ -199,13 +199,22 @@ impl Drop for Signout {
 /// A file of the built UI by its path, such as `assets/index.js`.
 pub type UiFiles = Arc<dyn Fn(&str) -> Option<Cow<'static, [u8]>> + Send + Sync>;
 
-pub const BROWSER_PORT: u16 = 7340;
+/// A dev build listens on its own port, so it runs next to the installed app.
+pub const BROWSER_PORT: u16 = if cfg!(debug_assertions) { 7341 } else { 7340 };
 
 /// Where browsers reach worki: `worki-server`'s default, and the desktop app's browser access.
-pub const BROWSER_ADDRESS: &str = "127.0.0.1:7340";
+pub const BROWSER_ADDRESS: &str = if cfg!(debug_assertions) {
+    "127.0.0.1:7341"
+} else {
+    "127.0.0.1:7340"
+};
 
 /// The desktop app's browser access when other computers may connect too.
-pub const BROWSER_REMOTE_ADDRESS: &str = "0.0.0.0:7340";
+pub const BROWSER_REMOTE_ADDRESS: &str = if cfg!(debug_assertions) {
+    "0.0.0.0:7341"
+} else {
+    "0.0.0.0:7340"
+};
 
 fn browser_token_path() -> std::path::PathBuf {
     worki_core::paths::data_dir().join("server-token")
@@ -522,6 +531,13 @@ fn call(dispatch: &Dispatch, conn: &Conn, mut call: Value) {
 mod tests {
     use super::*;
     use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+
+    #[test]
+    fn browser_addresses_use_the_browser_port() {
+        for address in [BROWSER_ADDRESS, BROWSER_REMOTE_ADDRESS] {
+            assert!(address.ends_with(&format!(":{BROWSER_PORT}")), "{address}");
+        }
+    }
 
     async fn start() -> (String, String, Events) {
         let token = new_token();
