@@ -15,7 +15,7 @@ PROFILES=$(mktemp -d)
 trap 'kill "$VITE" 2>/dev/null; rm -rf "$PROFILES"' EXIT
 until curl -sf "http://localhost:$PORT/demo.html" >/dev/null; do sleep 0.3; done
 
-scenes=${*:-hero start main chat agents terminal branch isolation settings accounts activity jobs phone-main phone-chat phone-jobs}
+scenes=${*:-hero start main chat agents terminal branch isolation settings accounts activity jobs workflows experts phone-main phone-chat phone-jobs}
 for scene in $scenes; do
   # A fresh profile for every scene: what one scene saves would change the next.
   PROFILE="$PROFILES/$scene"

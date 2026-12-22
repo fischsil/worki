@@ -72,7 +72,7 @@ computer, and shows all your agents side by side.
 ## On your phone
 
 <p align="center">
-  <img src="docs/screenshots/phone-main.png" alt="The phone inbox: one agent that needs permission, a job run waiting, and two agents running" width="260">
+  <img src="docs/screenshots/phone-main.png" alt="The phone inbox: one agent that needs permission, a workflow waiting for an OK, and two agents running" width="260">
   <img src="docs/screenshots/phone-chat.png" alt="A Claude Code chat on a phone, with a chart and a permission request" width="260">
   <img src="docs/screenshots/phone-jobs.png" alt="The Jobs page on a phone, one card per job" width="260">
 </p>
@@ -91,17 +91,21 @@ phone it switches to a layout of its own:
 tailnet. To install worki as an app, the page needs HTTPS: `tailscale serve --bg 7340` gives it a
 `https://<computer>.<tailnet>.ts.net` address, and then remote connections can stay off.
 
-## Scheduled jobs
+## Workflows, experts and jobs
 
 <p align="center">
-  <img src="docs/screenshots/jobs.png" alt="The Jobs page: three jobs with their agent, schedule, next run and last run, one open with its recent runs" width="900">
+  <img src="docs/screenshots/workflows.png" alt="A workflow with five steps: a planner, an implementer, a reviewer that goes back to step 2 when it fails, a wait for your OK, and a merger" width="900">
 </p>
 
-Give an agent a prompt and a schedule: update the dependencies every weekday, fix flaky tests
-every four hours. Each run works in the worktree the job keeps, a fresh worktree, or the main
-checkout, in its isolation. A run can continue the last run's conversation, so the agent keeps
-what it learned. The Jobs page shows every run and how long it took, and a run that waits for
-you shows under **Needs you**. Jobs run while worki is open.
+- **Experts.** An expert is one skill with its own agent, model, effort and permission, such as
+  a read-only reviewer on Opus. Any agent can ask an expert for help.
+- **Workflows.** Chain experts and prompts into steps: run some in parallel, wait for your OK,
+  and on a failure stop, continue or go back to an earlier step. Draw it, write it in YAML, or
+  let an agent write it.
+- **Scheduled jobs.** Run a prompt or a workflow on a schedule, in one or more projects: update
+  the dependencies every weekday, fix flaky tests every four hours. Jobs run while worki is open.
+
+A run that waits for you or fails shows under **Needs you**, on your computer and on your phone.
 
 ## Several accounts per agent
 

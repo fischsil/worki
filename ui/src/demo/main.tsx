@@ -454,6 +454,11 @@ if (scene === "jobs") {
   if (phone) useUi.getState().setMobileTab("jobs");
   else useUi.getState().openJobs("flaky");
 }
+if (scene === "workflows") {
+  if (phone) useUi.getState().setMobileTab("workflows");
+  else useUi.getState().editWorkflow("ship-ticket");
+}
+if (scene === "experts") useUi.getState().openPage("experts");
 if (phone && scene === "chat") {
   const open = () => {
     if (document.querySelector("nav")) useUi.getState().select("acme-web", checkout);

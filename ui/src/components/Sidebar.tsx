@@ -51,7 +51,7 @@ export function Sidebar() {
     >
       <ResizeHandle panel="sidebar" edge="right" />
       <div data-tauri-drag-region className="flex h-13 shrink-0 items-center justify-end px-3">
-        {import.meta.env.DEV && (
+        {import.meta.env.DEV && import.meta.env.MODE !== "demo" && (
           <span className="pointer-events-none rounded bg-warn/15 px-1.5 py-0.5 fs-sidebar-xs font-semibold text-warn uppercase">
             dev
           </span>
