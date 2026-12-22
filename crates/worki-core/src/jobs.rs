@@ -535,7 +535,7 @@ impl ProjectService {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use chrono::{FixedOffset, NaiveDate, Utc};
 
     use super::*;
@@ -699,7 +699,7 @@ mod tests {
         }
     }
 
-    fn service_with_job() -> ProjectService {
+    pub(crate) fn service_with_job() -> ProjectService {
         let service = ProjectService::new(crate::store::Store::in_memory().unwrap());
         service
             .store

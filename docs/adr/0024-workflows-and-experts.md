@@ -142,8 +142,9 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
   user's OK. A step's chat is forgotten when it ends, so worki doesn't reopen it at start; a
   removed worktree deletes its steps' chats too.
 - **Run status** follows the steps: any step `waiting` → `waiting`; a step failure without
-  `on_failure` → `failed`; the last step ends → `done`. A job run of a workflow job takes the
-  status of its workflow run. Runs that need the user, with or without a job, show under
+  `on_failure` → `failed`; the last step ends → `done`. A job run of a workflow job keeps no
+  status of its own: the job-run queries read status, message, worktree, end and `seen` from its
+  workflow run, so there is one copy. Runs that need the user, with or without a job, show under
   "Needs you".
 - Recording source and hashes lets the UI show which copy ran, and lets a later repo source
   compare copies.

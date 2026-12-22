@@ -190,7 +190,6 @@ fn row_to_run(r: &Row) -> rusqlite::Result<WorkflowRun> {
 }
 
 impl Store {
-    /// Saves the run, and shows its state on the job run it is, if any.
     fn put_workflow_run(&self, run: &WorkflowRun) -> Result<()> {
         let conn = self.conn();
         conn.execute(
@@ -213,19 +212,6 @@ impl Store {
                 run.plan.workflow_id,
             ],
         )?;
-        if let Some(job_run) = &run.job_run_id {
-            conn.execute(
-                "UPDATE job_runs SET status = ?2, message = ?3, worktree_path = ?4, finished_at = ?5, seen = ?6 WHERE id = ?1",
-                params![
-                    job_run,
-                    run.status.as_str(),
-                    run.message,
-                    run.worktree_path.to_string_lossy(),
-                    run.finished_at,
-                    run.seen,
-                ],
-            )?;
-        }
         Ok(())
     }
 
@@ -248,15 +234,10 @@ impl Store {
             .ok_or_else(|| Error::Job(format!("there is no workflow run {id}")))
     }
 
-    /// Marks the run seen, with the job run it is: by the run's id or by that job run's id.
+    /// Marks the run seen: by its id or by its job run's id.
     pub(crate) fn dismiss_workflow_run(&self, id: &str) -> Result<()> {
-        let conn = self.conn();
-        conn.execute(
+        self.conn().execute(
             "UPDATE workflow_runs SET seen = 1 WHERE id = ?1 OR job_run_id = ?1",
-            [id],
-        )?;
-        conn.execute(
-            "UPDATE job_runs SET seen = 1 WHERE id IN (SELECT job_run_id FROM workflow_runs WHERE id = ?1)",
             [id],
         )?;
         Ok(())
@@ -508,5 +489,28 @@ mod tests {
         assert_eq!(store.get_workflow_run("w").unwrap(), run);
         store.prune_workflow_runs("ship", 0, 10).unwrap();
         assert!(store.get_workflow_run("w").is_err());
+    }
+
+    #[test]
+    fn a_workflow_jobs_run_shows_its_workflow_run() {
+        let service = crate::jobs::tests::service_with_job();
+        let job_run = service.add_job_run("j", RunStatus::Running, None).unwrap();
+        let mut run = WorkflowRun {
+            job_run_id: Some(job_run.id.clone()),
+            ..stored_run()
+        };
+        service.store.put_workflow_run(&run).unwrap();
+        run.status = RunStatus::Failed;
+        run.message = Some("Step 1: why".into());
+        run.finished_at = Some(5);
+        service.store.put_workflow_run(&run).unwrap();
+
+        let shown = service.job_runs("j").unwrap().remove(0);
+        assert_eq!(shown.status, RunStatus::Failed);
+        assert_eq!(shown.message.as_deref(), Some("Step 1: why"));
+        assert_eq!(shown.worktree_path.as_deref(), Some(Path::new("/r")));
+        assert!(service.active_job_runs().unwrap().is_empty());
+        service.store.dismiss_workflow_run(&job_run.id).unwrap();
+        assert!(service.job_runs("j").unwrap()[0].seen);
     }
 }
