@@ -1,5 +1,6 @@
 //! Apps a worktree can be opened in ("Open in VS Code", "Open in IntelliJ IDEA", …).
 
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,8 @@ pub struct OpenerApp {
 pub struct OpenerSettings {
     pub apps: Vec<OpenerApp>,
     pub default_app: Option<String>,
+    #[serde(default)]
+    pub project_defaults: BTreeMap<String, String>,
 }
 
 fn slug(name: &str) -> String {

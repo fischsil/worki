@@ -68,7 +68,7 @@ export function CommandPalette({ onClose }: { onClose: () => void }) {
   const project = projects[projectIndex];
   const worktree = worktreeLists[projectIndex]?.data?.find((w) => w.path === selectedWorktree);
   const shellLabel = environmentShellLabel(useEffectiveIsolation(project, worktree));
-  const opener = defaultOpener(openers);
+  const opener = defaultOpener(openers, project?.id);
 
   const items = useMemo<Item[]>(() => {
     const out: Item[] = [];

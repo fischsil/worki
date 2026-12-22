@@ -34,6 +34,7 @@ import { toast } from "../lib/toast";
 import { AgentsPanel } from "./AgentsPanel";
 import { DoctorPanel } from "./DoctorPanel";
 import { IsolationPicker } from "./IsolationPicker";
+import { ProjectOpenInField } from "./OpenInSettings";
 import { ProjectAccounts } from "./ProjectAccount";
 import { RemoveProjectDialog } from "./RemoveProjectDialog";
 import { parseRemote, RemoteFields, remoteForm } from "./RemoteFields";
@@ -219,6 +220,7 @@ export function ProjectSettingsDialog({ project, onClose }: { project: Project; 
                     </Field>
                   </>
                 )}
+                <ProjectOpenInField projectId={project.id} />
                 {environment && (
                   <DelegationField
                     projectId={project.id}

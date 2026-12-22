@@ -119,7 +119,7 @@ export function handleFixture(cmd: string, args: Record<string, any>): unknown {
     case "worktree_isolation":
       return { choice: { kind: "inherit" }, effective: isolation };
     case "opener_settings":
-      return { apps, defaultApp: "vscode" };
+      return { apps, defaultApp: "vscode", projectDefaults: {} };
     case "app_icon":
       return null;
     case "compare_base":

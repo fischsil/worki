@@ -76,13 +76,15 @@ export interface OpenerApp {
   path: string;
 }
 
-export function defaultOpener(settings: OpenerSettings | undefined): OpenerApp | undefined {
-  return settings?.apps.find((a) => a.id === settings.defaultApp) ?? settings?.apps[0];
+export function defaultOpener(settings: OpenerSettings | undefined, projectId?: string): OpenerApp | undefined {
+  const find = (id: string | null | undefined) => settings?.apps.find((a) => a.id === id);
+  return find(projectId && settings?.projectDefaults[projectId]) ?? find(settings?.defaultApp) ?? settings?.apps[0];
 }
 
 export interface OpenerSettings {
   apps: OpenerApp[];
   defaultApp: string | null;
+  projectDefaults: Record<string, string>;
 }
 
 export interface AgentStatus {

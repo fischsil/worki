@@ -90,6 +90,20 @@ export function useAllJobRuns(jobId: string, enabled: boolean) {
 export const useOpenerSettings = () =>
   useQuery({ queryKey: keys.openers, queryFn: api.openerSettings, enabled: offers("open_in_app") });
 
+export function useSetProjectOpener(projectId: string) {
+  const qc = useQueryClient();
+  const { data: settings } = useOpenerSettings();
+  return useMutation({
+    mutationFn: async (appId: string | null) => {
+      if (!settings) throw new Error("The settings haven't loaded yet.");
+      const { [projectId]: _, ...projectDefaults } = settings.projectDefaults;
+      await api.saveOpenerSettings({ ...settings, projectDefaults: appId ? { ...projectDefaults, [projectId]: appId } : projectDefaults });
+    },
+    onError: (e) => toast(`Couldn't save the app: ${errorMessage(e)}`),
+    onSettled: () => qc.invalidateQueries({ queryKey: keys.openers }),
+  });
+}
+
 export const useAppIcon = (app: string) =>
   useQuery({ queryKey: keys.appIcon(app), queryFn: () => api.appIcon(app), staleTime: Infinity });
 

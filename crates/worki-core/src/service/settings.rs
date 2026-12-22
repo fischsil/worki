@@ -12,7 +12,11 @@ impl ProjectService {
         }
         let apps = openers::detect_installed();
         let default_app = apps.first().map(|a| a.id.clone());
-        let settings = OpenerSettings { apps, default_app };
+        let settings = OpenerSettings {
+            apps,
+            default_app,
+            ..Default::default()
+        };
         self.save_opener_settings(&settings)?;
         Ok(settings)
     }

@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { ChevronRight, MoreHorizontal, Plus, RefreshCw, Server } from "lucide-react";
+import { ChevronRight, MoreHorizontal, Plus, RefreshCw, Server, Settings2 } from "lucide-react";
 
 import { isGit, type Project, type Worktree, worktreeLabel } from "../lib/api";
 import { lastStep } from "../lib/activities";
@@ -100,7 +100,10 @@ function ProjectCard({ project }: { project: Project }) {
               <MoreHorizontal size={20} />
             </IconButton>
           )}
-          items={projectActions(project, openDialog, () => fetchProject.mutate(project), fetching)}
+          items={[
+            ...projectActions(project, openDialog, () => fetchProject.mutate(project), fetching),
+            { label: "Project settings…", icon: <Settings2 size={13} />, onSelect: () => openDialog({ kind: "projectSettings", projectId: project.id }) },
+          ]}
         />
       </div>
       {open && (

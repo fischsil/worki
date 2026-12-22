@@ -3,11 +3,12 @@ import { open } from "../lib/native";
 import { Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 
-import { api, errorMessage, type OpenerSettings } from "../lib/api";
-import { keys, useOpenerSettings } from "../lib/queries";
+import { api, defaultOpener, errorMessage, type OpenerSettings } from "../lib/api";
+import { keys, useOpenerSettings, useSetProjectOpener } from "../lib/queries";
 import { AppIcon } from "./OpenInMenu";
-import { Button, ErrorText, IconButton, SettingsSection } from "./ui";
+import { Button, ErrorText, Field, IconButton, Select, SettingsSection } from "./ui";
 import { platform } from "../lib/platform";
+import { offers } from "../lib/transport";
 
 /** Apps worktrees can be opened in. Changes are saved immediately. */
 export function OpenInSettings() {
@@ -36,7 +37,7 @@ export function OpenInSettings() {
     try {
       const app = await api.openerAppFromPath(path);
       if (settings.apps.some((a) => a.path === app.path)) return;
-      await save({ apps: [...settings.apps, app], defaultApp: settings.defaultApp ?? app.id });
+      await save({ ...settings, apps: [...settings.apps, app], defaultApp: settings.defaultApp ?? app.id });
     } catch (e) {
       setError(errorMessage(e));
     }
@@ -47,7 +48,7 @@ export function OpenInSettings() {
   return (
     <SettingsSection
       title="Open in"
-      info="Apps listed in the worktree header to open the worktree with. The default app is the main button. Apps run as you, not as the agent user."
+      info="Apps listed in the worktree header to open the worktree with. The main button opens the app last picked in that project, else the default app. Apps run as you, not as the agent user."
     >
       <div className="flex flex-col gap-3">
         <div className="flex flex-col gap-1">
@@ -74,7 +75,7 @@ export function OpenInSettings() {
                 onClick={() => {
                   const apps = settings.apps.filter((a) => a.id !== app.id);
                   const defaultApp = settings.defaultApp === app.id ? (apps[0]?.id ?? null) : settings.defaultApp;
-                  save({ apps, defaultApp });
+                  save({ ...settings, apps, defaultApp });
                 }}
               >
                 <Trash2 size={13} />
@@ -90,5 +91,26 @@ export function OpenInSettings() {
         <ErrorText>{error}</ErrorText>
       </div>
     </SettingsSection>
+  );
+}
+
+export function ProjectOpenInField({ projectId }: { projectId: string }) {
+  const { data: settings } = useOpenerSettings();
+  const setProjectOpener = useSetProjectOpener(projectId);
+  if (!settings || !offers("open_in_app")) return null;
+
+  const fallback = defaultOpener(settings);
+
+  return (
+    <Field label="Open in" hint="The app the worktree header's Open button uses in this project. Picking another app from its menu changes it too.">
+      <Select className="h-8 text-[13px]" value={settings.projectDefaults[projectId] ?? ""} onChange={(e) => setProjectOpener.mutate(e.target.value || null)}>
+        <option value="">{fallback ? `Default app (${fallback.name})` : "Default app"}</option>
+        {settings.apps.map((app) => (
+          <option key={app.id} value={app.id}>
+            {app.name}
+          </option>
+        ))}
+      </Select>
+    </Field>
   );
 }

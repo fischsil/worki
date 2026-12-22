@@ -10,6 +10,7 @@ import {
   RefreshCw,
   Server,
   Settings,
+  Settings2,
 } from "lucide-react";
 import { useMemo, useState } from "react";
 
@@ -236,6 +237,9 @@ function ProjectNode({
               <Plus size={14} />
             </IconButton>
           )}
+          <IconButton label="Project settings" onClick={() => openDialog({ kind: "projectSettings", projectId: project.id })}>
+            <Settings2 size={14} />
+          </IconButton>
           <Menu
             trigger={(toggle) => (
               <IconButton label="Project actions" onClick={toggle}>

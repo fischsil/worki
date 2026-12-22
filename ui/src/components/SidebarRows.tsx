@@ -10,14 +10,12 @@ import {
   Folder,
   FolderOpen,
   GitBranch,
-  GitBranchPlus,
   GitPullRequest,
   House,
   LoaderCircle,
   MessageSquare,
   Pencil,
   RefreshCw,
-  Settings2,
   X,
 } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -44,7 +42,7 @@ import { PrStateIcon } from "./PrSection";
 import { Hint, IconButton } from "./ui";
 import { ContextMenu } from "./Menu";
 import { worktreeActions } from "./worktreeActions";
-import { kbd, platform } from "../lib/platform";
+import { platform } from "../lib/platform";
 
 /** Pull requests with a worktree show as one; the others are greyed out until clicked. */
 function PullRequestSection({
@@ -307,17 +305,11 @@ export function projectActions(
   fetching: boolean,
 ) {
   return [
-    ...(isGit(project)
-      ? [
-          { label: "New worktree…", icon: <GitBranchPlus size={13} />, detail: kbd("⌘⇧N"), onSelect: () => openDialog({ kind: "newWorktree", projectId: project.id }) },
-          ...(fetching ? [] : [{ label: "Fetch from remote", icon: <RefreshCw size={13} />, onSelect: fetch }]),
-        ]
-      : []),
+    ...(isGit(project) && !fetching ? [{ label: "Fetch from remote", icon: <RefreshCw size={13} />, onSelect: fetch }] : []),
     ...(project.remote || !canReveal()
       ? []
       : [{ label: platform.revealLabel, icon: <FolderOpen size={13} />, onSelect: () => revealItemInDir(project.repoPath) }]),
     { label: "Schedule job…", icon: <Clock size={13} />, onSelect: () => openDialog({ kind: "job", jobId: null, projectId: project.id }) },
-    { label: "Project settings…", icon: <Settings2 size={13} />, onSelect: () => openDialog({ kind: "projectSettings", projectId: project.id }) },
   ];
 }
 

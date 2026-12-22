@@ -278,6 +278,14 @@ impl ProjectService {
         }
         self.store
             .set_setting(PROJECT_ENVIRONMENTS_KEY, &environments)?;
+        if let Some(mut openers) = self
+            .store
+            .get_setting::<OpenerSettings>(OPENER_SETTINGS_KEY)?
+        {
+            if openers.project_defaults.remove(id).is_some() {
+                self.save_opener_settings(&openers)?;
+            }
+        }
         let own = paths::project_dir(id);
         if own.exists() {
             std::fs::remove_dir_all(&own)?;

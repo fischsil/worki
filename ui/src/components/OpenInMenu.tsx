@@ -2,7 +2,7 @@ import { AppWindow, ChevronDown, Settings2 } from "lucide-react";
 import { useRef } from "react";
 
 import { api, defaultOpener, errorMessage, type OpenerApp } from "../lib/api";
-import { useAppIcon, useOpenerSettings } from "../lib/queries";
+import { useAppIcon, useOpenerSettings, useSetProjectOpener } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { toast } from "../lib/toast";
 import { offers } from "../lib/transport";
@@ -19,21 +19,26 @@ export function AppIcon({ app, size = 16 }: { app: OpenerApp; size?: number }) {
 }
 
 /**
- * Split button: opens the worktree in the default app, with `file` (relative to it) open in
- * editors; the arrow lists all configured apps.
+ * Split button: opens the worktree in the project's default app, with `file` (relative to it)
+ * open in editors; the arrow lists all configured apps, and the one picked becomes the default.
  */
-export function OpenInMenu({ path, file }: { path: string; file?: string | null }) {
-  return offers("open_in_app") ? <AppOpenInMenu path={path} file={file} /> : <RemoteOpenInMenu path={path} />;
+export function OpenInMenu({ projectId, path, file }: { projectId: string; path: string; file?: string | null }) {
+  return offers("open_in_app") ? (
+    <AppOpenInMenu projectId={projectId} path={path} file={file} />
+  ) : (
+    <RemoteOpenInMenu path={path} />
+  );
 }
 
-function AppOpenInMenu({ path, file }: { path: string; file?: string | null }) {
+function AppOpenInMenu({ projectId, path, file }: { projectId: string; path: string; file?: string | null }) {
   const { data: settings } = useOpenerSettings();
+  const setProjectOpener = useSetProjectOpener(projectId);
   const openDialog = useUi((s) => s.openDialog);
   const ref = useRef<HTMLDivElement>(null);
   const { anchor, toggle, close } = useAnchor(ref);
 
   const apps = settings?.apps ?? [];
-  const primary = defaultOpener(settings);
+  const primary = defaultOpener(settings, projectId);
 
   async function openWith(app: OpenerApp) {
     close();
@@ -42,6 +47,11 @@ function AppOpenInMenu({ path, file }: { path: string; file?: string | null }) {
     } catch (e) {
       toast(`Couldn't open in ${app.name}: ${errorMessage(e)}`);
     }
+  }
+
+  function pick(app: OpenerApp) {
+    openWith(app);
+    if (app.id !== primary?.id) setProjectOpener.mutate(app.id);
   }
 
   return (
@@ -72,7 +82,7 @@ function AppOpenInMenu({ path, file }: { path: string; file?: string | null }) {
           {apps.map((app) => (
             <button
               key={app.id}
-              onClick={() => openWith(app)}
+              onClick={() => pick(app)}
               className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[13px] hover:bg-accent hover:text-accent-fg"
             >
               <AppIcon app={app} />
