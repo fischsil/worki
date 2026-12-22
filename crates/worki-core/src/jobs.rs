@@ -87,6 +87,9 @@ fn yes() -> bool {
 #[serde(rename_all = "camelCase")]
 pub struct Job {
     pub id: String,
+    /// One job for several projects is a job per project with the same group, the first one's
+    /// id (ADR 0024). A job on its own is its own group.
+    pub group_id: String,
     /// Unique in its project and kept when the job is renamed; names the job's branches.
     pub key: String,
     pub project_id: String,
@@ -384,6 +387,7 @@ impl ProjectService {
                 }
             }
             None => Job {
+                group_id: String::new(),
                 id: uuid::Uuid::new_v4().to_string(),
                 key: unique_key(&spec.name, &taken),
                 project_id: project_id.into(),
@@ -393,6 +397,13 @@ impl ProjectService {
                 worktree_path: None,
                 created_at: now(),
             },
+        };
+        let job = Job {
+            group_id: match job.group_id.as_str() {
+                "" => job.id.clone(),
+                _ => job.group_id,
+            },
+            ..job
         };
         self.store.put_job(&job)?;
         Ok(job)
@@ -547,6 +558,7 @@ mod tests {
 
     fn job(next: Option<i64>, catch_up: bool) -> Job {
         Job {
+            group_id: "j".into(),
             id: "j".into(),
             key: "n".into(),
             project_id: "p".into(),
@@ -753,6 +765,26 @@ mod tests {
             ..spec
         };
         assert!(service.save_job(None, "p", same, true).is_ok());
+    }
+
+    #[test]
+    fn a_job_group_has_a_job_per_project() {
+        let service = service_with_job();
+        let mut folder = crate::store::tests::project("f", "/folder");
+        folder.kind = ProjectKind::Folder;
+        service.store.insert_project(&folder).unwrap();
+        let spec = job(None, true).spec;
+        let both = ["p".to_string(), "f".to_string()];
+        let (saved, _) = service
+            .save_job_group(Some("j"), &both, spec.clone(), true)
+            .unwrap();
+        assert_eq!(saved.len(), 2);
+        assert_eq!(saved[0].id, "j");
+        assert!(saved.iter().all(|j| j.group_id == "j"));
+        let (saved, _) = service
+            .save_job_group(Some("j"), &["f".to_string()], spec, true)
+            .unwrap();
+        assert_eq!(service.jobs().unwrap(), saved);
     }
 
     #[test]

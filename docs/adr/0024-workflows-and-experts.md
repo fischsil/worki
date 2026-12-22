@@ -95,7 +95,9 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
   Validation wants a prompt and an agent, or a workflow. A workflow job has no model, effort,
   permission mode or `reuse_session`; each step brings its own settings and session.
 - **A job for several projects is one `jobs` row per project**, linked by a new `group_id`
-  column (appended migration). Key, kept worktree, cascade and scheduler from 0020 stay per row.
+  column (appended migration); a job saved before it, or on its own, is its own group. Key,
+  kept worktree, cascade and scheduler from 0020 stay per row. `save_job` takes the group and its
+  project ids: it saves a row per project and deletes the rows of projects no longer listed.
   The UI shows a group as one job; editing, pausing and deleting act on the whole group. Removing
   a project deletes only its row. Projects added later are not added to existing jobs.
 

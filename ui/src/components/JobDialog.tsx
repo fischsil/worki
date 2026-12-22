@@ -33,6 +33,7 @@ import { WorkspaceIsolation } from "./WorkspaceIsolation";
 import { WorktreeEnvironmentDialog } from "./WorktreeIsolation";
 import { Button, Checkbox, ErrorText, Field, fieldClass, Input, Select, Textarea, WarnText } from "./ui";
 import { Dialog } from "./Dialog";
+import { ProjectsPick } from "./ProjectsPick";
 import { createWorkflowFor, NEW_WORKFLOW, type Target, TargetChoice, WorkflowPick } from "./JobTarget";
 
 type When = "interval" | "daily" | "weekdays" | "weekly";
@@ -70,6 +71,7 @@ export function JobDialog({
   const editWorkflow = useUi((s) => s.editWorkflow);
   const { data: workflows = [] } = useWorkflows();
   const existing = jobs.find((j) => j.id === jobId);
+  const members = existing ? jobs.filter((j) => j.groupId === existing.groupId) : [];
   const start: JobSpec = existing ?? {
     name: "",
     prompt: "",
@@ -92,7 +94,12 @@ export function JobDialog({
   const [model, setModel] = useState(start.model ?? "");
   const [effort, setEffort] = useState(start.effort ?? "");
   const [permissionMode, setPermissionMode] = useState(start.permissionMode ?? "");
-  const [project, setProject] = useState(existing?.projectId ?? projectId ?? projects[0]?.id ?? "");
+  const [projectIds, setProjectIds] = useState<string[]>(() => {
+    if (members.length > 0) return members.map((m) => m.projectId);
+    const first = projectId ?? projects[0]?.id;
+    return first ? [first] : [];
+  });
+  const project = projectIds[0] ?? "";
   const [place, setPlace] = useState<JobPlace["kind"]>(start.place.kind);
   const [base, setBase] = useState(start.place.kind === "fresh" ? (start.place.base ?? "") : "");
   const [name, setName] = useState(start.name);
@@ -146,8 +153,8 @@ export function JobDialog({
     mutationFn: async (runNow: boolean) => {
       const created = runsWorkflow && workflow === NEW_WORKFLOW ? await createWorkflowFor(name) : null;
       const workflowId = runsWorkflow ? (created?.id ?? workflow) : null;
-      const job = await api.saveJob(existing?.id ?? null, project, spec(workflowId), existing?.enabled ?? true);
-      if (runNow) await api.runJobNow(job.id);
+      const saved = await api.saveJob(existing?.groupId ?? null, projectIds, spec(workflowId), existing?.enabled ?? true);
+      if (runNow) await Promise.all(saved.map((job) => api.runJobNow(job.id)));
       return created;
     },
     onSuccess: (created, runNow) => {
@@ -218,15 +225,7 @@ export function JobDialog({
   );
   const modelPicker = <ChipInput value={model} onChange={setModel} placeholder="default model" label="Model" options={models} />;
   const effortPicker = <ChipInput value={effort} onChange={setEffort} placeholder="default effort" label="Effort" options={effortLevels.map((value) => ({ value }))} />;
-  const projectPicker = (
-    <Pick value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project">
-      {projects.map((p) => (
-        <option key={p.id} value={p.id}>
-          {p.name}
-        </option>
-      ))}
-    </Pick>
-  );
+  const projectPicker = <ProjectsPick projects={projects} value={projectIds} onChange={setProjectIds} inline={narrow} />;
   const placePicker = (
     <Pick value={place} onChange={(e) => setPlace(e.target.value as JobPlace["kind"])} aria-label="Where">
       <option value="fresh">a fresh worktree</option>
@@ -271,7 +270,7 @@ export function JobDialog({
             <TargetChoice value={target} onChange={setTarget} />
             {promptField}
           </Field>
-          <Field label="Project">{projectPicker}</Field>
+          <Field label="Projects">{projectPicker}</Field>
           {git && <Field label="Works in">{placePicker}</Field>}
           <div className="grid grid-cols-2 gap-3">
             <Field label="Runs">{whenPicker}</Field>

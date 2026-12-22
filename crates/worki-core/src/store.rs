@@ -95,10 +95,13 @@ const MIGRATIONS: &[&str] = &[
     CREATE INDEX workflow_runs_active ON workflow_runs (status) WHERE status IN ('running', 'waiting');
     CREATE INDEX workflow_runs_by_job_run ON workflow_runs (job_run_id);
 "#,
+    r#"
+    ALTER TABLE jobs ADD COLUMN group_id TEXT;
+"#,
 ];
 
 const SELECT_JOB: &str =
-    "SELECT id, project_id, spec, enabled, next_run_at, worktree_path, created_at, key FROM jobs";
+    "SELECT id, project_id, spec, enabled, next_run_at, worktree_path, created_at, key, group_id FROM jobs";
 const SELECT_RUN: &str = "SELECT id, job_id, started_at, finished_at, status, message, session_id, worktree_path, seen FROM job_runs";
 
 const SELECT_PROJECT: &str =
@@ -244,11 +247,11 @@ impl Store {
 
     pub fn put_job(&self, job: &Job) -> Result<()> {
         self.conn().execute(
-            "INSERT INTO jobs (id, project_id, spec, enabled, next_run_at, worktree_path, created_at, key)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+            "INSERT INTO jobs (id, project_id, spec, enabled, next_run_at, worktree_path, created_at, key, group_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
              ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id, spec = excluded.spec,
              enabled = excluded.enabled, next_run_at = excluded.next_run_at,
-             worktree_path = excluded.worktree_path, key = excluded.key",
+             worktree_path = excluded.worktree_path, key = excluded.key, group_id = excluded.group_id",
             params![
                 job.id,
                 job.project_id,
@@ -258,6 +261,7 @@ impl Store {
                 job.worktree_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
                 job.created_at,
                 job.key,
+                job.group_id,
             ],
         )?;
         Ok(())
@@ -441,8 +445,10 @@ fn row_to_project(r: &Row) -> rusqlite::Result<Project> {
 }
 
 fn row_to_job(r: &Row) -> rusqlite::Result<Job> {
+    let id: String = r.get(0)?;
     Ok(Job {
-        id: r.get(0)?,
+        group_id: r.get::<_, Option<String>>(8)?.unwrap_or_else(|| id.clone()),
+        id,
         project_id: r.get(1)?,
         spec: json_column(r, 2)?.ok_or(rusqlite::Error::InvalidColumnType(
             2,

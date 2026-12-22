@@ -1,13 +1,14 @@
 import clsx from "clsx";
-import { BellRing, ChevronRight, Clock, MoreHorizontal, Pause, Pencil, Play, Plus, Search, Trash2 } from "lucide-react";
+import { BellRing, Clock, MoreHorizontal, Pause, Pencil, Play, Plus, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 
-import { type JobOverview, type JobRun, type Project, runNeedsUser } from "../lib/api";
-import { byNextRun, jobProjectName, placeLabel, runsNeedingUser, scheduleLabel, useDismissRun, useOpenRun, whenLabel } from "../lib/jobs";
+import { type JobOverview, type JobRun, runNeedsUser } from "../lib/api";
+import { byNextRun, groupJobs, type JobGroup, jobProjectName, placeLabel, runsNeedingUser, scheduleLabel, useOpenRun, whenLabel } from "../lib/jobs";
 import { useJobs, useJobTarget, useProjects } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { plural } from "../lib/text";
-import { JobSwitch, lastRunOf, RunDuration, StatusPill, useJobActions, useRuns } from "./jobParts";
+import { JobSwitch, lastRunOf, RunDuration, StatusPill, useJobActions } from "./jobParts";
+import { JobPanel } from "./JobPanel";
 import { Menu } from "./Menu";
 import { Button, IconButton, Input, Select } from "./ui";
 
@@ -24,8 +25,10 @@ export function JobsView() {
   const [status, setStatus] = useState<StatusFilter>("all");
 
   const needsYou = runsNeedingUser(jobs);
-  const shown = jobs
-    .filter((j) => !project || j.projectId === project)
+  const groups = groupJobs(jobs);
+  const selected = groups.find((g) => g.groupId === open || g.members.some((m) => m.id === open));
+  const shown = groups
+    .filter((g) => !project || g.members.some((m) => m.projectId === project))
     .filter((j) => !query || `${j.name} ${j.prompt}`.toLowerCase().includes(query.toLowerCase()))
     .filter(
       (j) =>
@@ -38,7 +41,8 @@ export function JobsView() {
   const projectCount = new Set(jobs.map((j) => j.projectId)).size;
 
   return (
-    <div className="main-view flex h-full flex-col">
+    <div className="main-view flex h-full">
+      <div className="flex min-w-0 flex-1 flex-col">
       <header
         data-tauri-drag-region
         className="main-view-header flex h-13 shrink-0 items-center gap-3 border-b border-line bg-bar px-5"
@@ -83,24 +87,33 @@ export function JobsView() {
           <Empty onCreate={() => openDialog({ kind: "job", jobId: null, projectId: null })} />
         ) : (
           <div role="table" className="flex flex-col divide-y divide-line rounded-lg border border-line">
-            <div role="row" className={clsx(ROW, "rounded-t-lg bg-panel/60 text-[11px] font-medium text-faint")}>
-              <span />
+            <div role="row" className={clsx(selected ? NARROW_ROW : ROW, "rounded-t-lg bg-panel/60 text-[11px] font-medium text-faint")}>
               <span>Job</span>
-              <span>Project</span>
-              <span>Agent</span>
-              <span>Schedule</span>
-              <span>Next run</span>
+              {!selected && (
+                <>
+                  <span>Project</span>
+                  <span>Agent</span>
+                  <span>Schedule</span>
+                  <span>Next run</span>
+                </>
+              )}
               <span>Last run</span>
               <span>On</span>
               <span />
             </div>
-            {shown.map((job) => (
+            {shown.map((group) => (
               <JobRow
-                key={job.id}
-                job={job}
-                project={projects.find((p) => p.id === job.projectId)}
-                open={open === job.id}
-                onToggle={() => setOpen(open === job.id ? null : job.id)}
+                key={group.groupId}
+                job={group}
+                projectName={
+                  group.members.length === 1
+                    ? jobProjectName(projects.find((p) => p.id === group.projectId))
+                    : plural(group.members.length, "project")
+                }
+                place={placeLabel(group, projects.find((p) => p.id === group.projectId))}
+                open={selected?.groupId === group.groupId}
+                narrow={!!selected}
+                onToggle={() => setOpen(selected?.groupId === group.groupId ? null : group.groupId)}
               />
             ))}
             {shown.length === 0 && <p className="py-6 text-center text-xs text-muted">No job matches these filters.</p>}
@@ -108,21 +121,28 @@ export function JobsView() {
         )}
         <p className="mt-auto pt-2 text-[11px] text-faint">Jobs run only while worki is open.</p>
       </div>
+      </div>
+      {selected && <JobPanel key={selected.groupId} group={selected} onClose={() => setOpen(null)} />}
     </div>
   );
 }
 
+const NARROW_ROW = "grid grid-cols-[minmax(0,1fr)_96px_40px_28px] items-center gap-3 px-3 py-2";
 const ROW =
-  "grid grid-cols-[18px_minmax(0,1.6fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_96px_40px_28px] items-center gap-3 px-3 py-2";
+  "grid grid-cols-[minmax(0,1.6fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_96px_40px_28px] items-center gap-3 px-3 py-2";
 
 function JobRow({
   job,
-  project,
+  projectName,
+  place,
   open,
+  narrow,
   onToggle,
 }: {
-  job: JobOverview;
-  project: Project | undefined;
+  job: JobGroup;
+  narrow: boolean;
+  projectName: string;
+  place: string;
   open: boolean;
   onToggle: () => void;
 }) {
@@ -132,24 +152,23 @@ function JobRow({
   const { toggle, run, remove } = useJobActions(job);
 
   return (
-    <div className={clsx("group/job last:rounded-b-lg", open && "bg-hover/40")}>
-      <div
-        role="row"
-        className={clsx(ROW, "cursor-pointer hover:bg-hover", !open && "group-last/job:rounded-b-lg")}
-        onClick={onToggle}
-      >
-        <ChevronRight size={13} className={clsx("text-faint transition-transform", open && "rotate-90")} />
+    <div className={clsx("group/job last:rounded-b-lg", open && "bg-accent/10")}>
+      <div role="row" className={clsx(narrow ? NARROW_ROW : ROW, "cursor-pointer hover:bg-hover group-last/job:rounded-b-lg")} onClick={onToggle}>
         <span className={clsx("truncate", job.enabled ? "font-medium" : "text-muted")}>{job.name}</span>
-        <span className="flex min-w-0 flex-col">
-          <span className="truncate">{jobProjectName(project)}</span>
-          <span className="truncate text-[11px] text-muted">{placeLabel(job, project)}</span>
-        </span>
-        <span className="flex min-w-0 flex-col">
-          <span className="truncate">{target.agent}</span>
-          <span className="truncate text-[11px] text-muted">{target.detail}</span>
-        </span>
-        <span className="truncate text-muted">{scheduleLabel(job.schedule)}</span>
-        <span className="truncate text-muted">{job.enabled && job.nextRunAt ? whenLabel(job.nextRunAt) : "—"}</span>
+        {!narrow && (
+          <>
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate">{projectName}</span>
+              <span className="truncate text-[11px] text-muted">{place}</span>
+            </span>
+            <span className="flex min-w-0 flex-col">
+              <span className="truncate">{target.agent}</span>
+              <span className="truncate text-[11px] text-muted">{target.detail}</span>
+            </span>
+            <span className="truncate text-muted">{scheduleLabel(job.schedule)}</span>
+            <span className="truncate text-muted">{job.enabled && job.nextRunAt ? whenLabel(job.nextRunAt) : "—"}</span>
+          </>
+        )}
         <span className="flex min-w-0 flex-col items-start gap-0.5">
           {last ? <StatusPill run={last} /> : <span className="text-faint">never</span>}
           {last && <RunDuration run={last} className="text-[11px]" />}
@@ -179,65 +198,6 @@ function JobRow({
           />
         </span>
       </div>
-      {open && <Runs job={job} onRun={() => run.mutate()} />}
-    </div>
-  );
-}
-
-function Runs({ job, onRun }: { job: JobOverview; onRun: () => void }) {
-  const openDialog = useUi((s) => s.openDialog);
-  const { runs, all, showAll } = useRuns(job);
-  const target = useJobTarget(job);
-  return (
-    <div className="mx-3 mb-3 flex flex-col gap-1 rounded-md border border-line bg-panel p-3">
-      <p className="mb-1 line-clamp-2 text-xs text-muted">{target.text}</p>
-      {runs.length === 0 && <p className="text-xs text-faint">No runs yet.</p>}
-      {runs.map((run) => (
-        <RunRow key={run.id} job={job} run={run} />
-      ))}
-      {all && <p className="text-[11px] text-faint">worki keeps the last 200 runs of the past 90 days.</p>}
-      <div className="mt-1 flex gap-2">
-        <Button onClick={onRun}>
-          <Play size={12} /> Run now
-        </Button>
-        <Button onClick={() => openDialog({ kind: "job", jobId: job.id, projectId: job.projectId })}>
-          <Pencil size={12} /> Edit
-        </Button>
-        {!all && (
-          <Button variant="ghost" onClick={showAll}>
-            Earlier runs
-          </Button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function RunRow({ job, run }: { job: JobOverview; run: JobRun }) {
-  const openRun = useOpenRun();
-  const dismissRun = useDismissRun();
-  return (
-    <div className="grid grid-cols-[120px_110px_64px_minmax(0,1fr)_auto] items-center gap-x-3 py-0.5 text-xs">
-      <span>{whenLabel(run.startedAt)}</span>
-      <span>
-        <StatusPill run={run} />
-      </span>
-      <RunDuration run={run} />
-      <span className="truncate text-muted" title={run.message ?? undefined}>
-        {run.message ?? ""}
-      </span>
-      <span className="flex gap-1">
-        {runNeedsUser(run) && (
-          <Button small variant="ghost" onClick={() => dismissRun(run.id)}>
-            Dismiss
-          </Button>
-        )}
-        {run.worktreePath && (
-          <Button small variant="ghost" className="text-accent" onClick={() => openRun(job, run)}>
-            Open session
-          </Button>
-        )}
-      </span>
     </div>
   );
 }

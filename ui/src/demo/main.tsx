@@ -85,16 +85,16 @@ const sendTo = (channel: DemoChannel | null, events: object[]) =>
 const sendChat = (...events: object[]) => sendTo(chatChannel, events);
 
 let jobs: any[] = [
-  { id: "deps", key: "deps", projectId: "acme-web", ...jobSpec("Update dependencies", "Update outdated dependencies, run the checks and open a PR if they pass.", "claude", weekdays, { kind: "fresh", base: null }, "opus", "high"),
+  { id: "deps", groupId: "deps", key: "deps", projectId: "acme-web", ...jobSpec("Update dependencies", "Update outdated dependencies, run the checks and open a PR if they pass.", "claude", weekdays, { kind: "fresh", base: null }, "opus", "high"),
     enabled: true, nextRunAt: now + 18 * HOUR, worktreePath: null, createdAt: now - 30 * 24 * HOUR,
     runs: [jobRun("d1", "deps", 2 * HOUR, "waiting", "Wants to run pnpm install", login), jobRun("d2", "deps", 26 * HOUR, "done", "Opened PR #214")] },
-  { id: "flaky", key: "flaky", projectId: "acme-web", ...jobSpec("Fix flaky tests", "Find the flakiest test in CI, fix it and open a PR.", "codex", { kind: "interval", minutes: 240 }, { kind: "same" }, "gpt-5", "high", true),
+  { id: "flaky", groupId: "flaky", key: "flaky", projectId: "acme-web", ...jobSpec("Fix flaky tests", "Find the flakiest test in CI, fix it and open a PR.", "codex", { kind: "interval", minutes: 240 }, { kind: "same" }, "gpt-5", "high", true),
     enabled: true, nextRunAt: now + 2 * HOUR, worktreePath: null, createdAt: now - 10 * 24 * HOUR,
     runs: [jobRun("f0", "flaky", 30 * 60, "failed", "The test still fails: it needs a fake clock the suite doesn't have", checkout), jobRun("f1", "flaky", 4 * HOUR, "done", "Opened PR #51"), jobRun("f2", "flaky", 8 * HOUR, "skipped", "worki was closed at run time")] },
-  { id: "audit", key: "audit", projectId: "payments-api", ...jobSpec("Nightly audit", "Audit the dependencies for known vulnerabilities and report them.", "claude", { kind: "days", days: [0, 1, 2, 3, 4, 5, 6], at: "02:00" }, { kind: "main" }),
+  { id: "audit", groupId: "audit", key: "audit", projectId: "payments-api", ...jobSpec("Nightly audit", "Audit the dependencies for known vulnerabilities and report them.", "claude", { kind: "days", days: [0, 1, 2, 3, 4, 5, 6], at: "02:00" }, { kind: "main" }),
     enabled: false, nextRunAt: null, worktreePath: null, createdAt: now - 5 * 24 * HOUR,
     runs: [jobRun("a1", "audit", 15 * HOUR, "done", null)] },
-  { id: "ship", key: "ship", projectId: "acme-web", ...jobSpec("Ship the next ticket", "", "", weekdays, { kind: "fresh", base: null }), workflow: "ship-ticket",
+  { id: "ship", groupId: "ship", key: "ship", projectId: "acme-web", ...jobSpec("Ship the next ticket", "", "", weekdays, { kind: "fresh", base: null }), workflow: "ship-ticket",
     enabled: true, nextRunAt: now + 20 * HOUR, worktreePath: null, createdAt: now - 3 * 24 * HOUR,
     runs: [jobRun("w1", "ship", 40 * 60, "waiting", "Waits for your OK", login)] },
 ];
@@ -106,10 +106,15 @@ function handle(cmd: string, args: Record<string, any>): unknown {
     case "job_runs":
       return jobs.find((j) => j.id === args.jobId)?.runs ?? [];
     case "save_job": {
-      const old = jobs.find((j) => j.id === args.id);
-      const job = { runs: [], worktreePath: null, createdAt: now, key: args.spec.name.toLowerCase().replace(/[^a-z0-9._]+/g, "-"), ...old, ...args.spec, id: args.id ?? `job-${Date.now()}`, projectId: args.projectId, enabled: args.enabled, nextRunAt: args.enabled ? now + 6 * HOUR : null };
-      jobs = old ? jobs.map((j) => (j.id === job.id ? job : j)) : [...jobs, job];
-      return job;
+      const groupId = args.groupId ?? `job-${Date.now()}`;
+      const members = jobs.filter((j) => j.groupId === args.groupId);
+      const saved = (args.projectIds as string[]).map((projectId, i) => {
+        const old = members.find((j) => j.projectId === projectId);
+        const id = old?.id ?? (i === 0 && !args.groupId ? groupId : `${groupId}-${projectId}`);
+        return { runs: [], worktreePath: null, createdAt: now, key: args.spec.name.toLowerCase().replace(/[^a-z0-9._]+/g, "-"), ...old, ...args.spec, id, groupId, projectId, enabled: args.enabled, nextRunAt: args.enabled ? now + 6 * HOUR : null };
+      });
+      jobs = [...jobs.filter((j) => j.groupId !== args.groupId), ...saved];
+      return saved;
     }
     case "delete_job":
       jobs = jobs.filter((j) => j.id !== args.id);

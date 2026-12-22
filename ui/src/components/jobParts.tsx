@@ -3,7 +3,7 @@ import clsx from "clsx";
 import { useState } from "react";
 
 import { api, errorMessage, type JobOverview, type JobRun } from "../lib/api";
-import { STATUS_CLASS, STATUS_LABEL } from "../lib/jobs";
+import { membersOf, STATUS_CLASS, STATUS_LABEL } from "../lib/jobs";
 import { ask as confirm } from "../lib/native";
 import { keys, useAllJobRuns } from "../lib/queries";
 import { elapsed, useNow } from "../lib/time";
@@ -17,16 +17,18 @@ export function useJobActions(job: JobOverview) {
   const qc = useQueryClient();
   const refresh = () => qc.invalidateQueries({ queryKey: keys.jobs });
   const onError = (e: unknown) => toast(errorMessage(e));
-  const toggle = useMutation({ mutationFn: () => api.setJobEnabled(job.id, !job.enabled), onSuccess: refresh, onError });
+  const ids = membersOf(job).map((m) => m.id);
+  const each = (action: (id: string) => Promise<unknown>) => () => Promise.all(ids.map(action));
+  const toggle = useMutation({ mutationFn: each((id) => api.setJobEnabled(id, !job.enabled)), onSuccess: refresh, onError });
   const run = useMutation({
-    mutationFn: () => api.runJobNow(job.id),
+    mutationFn: each(api.runJobNow),
     onSuccess: () => {
       refresh();
       toast(`${job.name} started.`, "info");
     },
     onError,
   });
-  const deletion = useMutation({ mutationFn: () => api.deleteJob(job.id), onSuccess: refresh, onError });
+  const deletion = useMutation({ mutationFn: each(api.deleteJob), onSuccess: refresh, onError });
   async function confirmRemove() {
     const ok = await confirm(
       `Delete "${job.name}"?\n\nIts runs and the agents' conversations from them are deleted for good. Running runs stop. Worktrees the job made stay.`,

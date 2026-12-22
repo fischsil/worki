@@ -54,23 +54,9 @@ export function WorkflowRuns() {
 }
 
 function RunRow({ run }: { run: WorkflowRun }) {
-  const qc = useQueryClient();
   const [open, setOpen] = useState(runNeedsYou(run));
   const { data: projects = [] } = useProjects();
-  const { data: experts = [] } = useExperts();
-  const agentName = useAgentNameOf();
-  const openStep = useOpenStep();
   const project = projects.find((p) => p.id === run.projectId);
-  const current = run.steps.at(-1);
-  const waitsForOk = run.status === "waiting" && current && run.plan.steps[current.step]?.kind === "waitForMe";
-  const act = async (action: () => Promise<unknown>) => {
-    try {
-      await action();
-      await qc.invalidateQueries({ queryKey: keys.workflowRuns });
-    } catch (e) {
-      toast(errorMessage(e), "error");
-    }
-  };
 
   return (
     <div className="flex flex-col">
@@ -86,49 +72,70 @@ function RunRow({ run }: { run: WorkflowRun }) {
         </span>
         <span className="text-[12px] text-muted">{whenLabel(run.startedAt)}</span>
       </button>
-      {open && (
-        <div className="flex flex-col gap-1 bg-panel/40 px-3 pt-1 pb-3 pl-10">
-          {run.steps.map((s, i) => {
-            const plan = run.plan.steps[s.step];
-            return (
-              <div key={i} className="grid grid-cols-[104px_minmax(0,1fr)_auto] items-center gap-3 text-[12px]">
-                <StatusPill run={s} />
-                <span className="min-w-0 truncate">
-                  <span className="font-medium">
-                    {s.step + 1}. {plan ? stepTitle(plan, experts, agentName) : "Removed step"}
-                  </span>
-                  {s.attempt > 1 && <span className="text-faint"> · try {s.attempt}</span>}
-                  {s.message && <span className="text-muted"> · {s.message}</span>}
-                </span>
-                {s.sessionId ? (
-                  <Button small variant="ghost" onClick={() => openStep(run, s)}>
-                    <MessageSquare size={12} /> Open chat
-                  </Button>
-                ) : (
-                  <span />
-                )}
-              </div>
-            );
-          })}
-          <div className="mt-1 flex gap-2">
-            {waitsForOk && (
-              <Button small variant="primary" onClick={() => act(() => api.approveWorkflowRun(run.id))}>
-                <Check size={12} /> OK, continue
+      {open && <RunSteps run={run} className="bg-panel/40 px-3 pt-1 pb-3 pl-10" />}
+    </div>
+  );
+}
+
+/** A workflow run's steps, with its chats and the OK, stop and dismiss actions. */
+export function RunSteps({ run, className }: { run: WorkflowRun; className?: string }) {
+  const qc = useQueryClient();
+  const { data: experts = [] } = useExperts();
+  const agentName = useAgentNameOf();
+  const openStep = useOpenStep();
+  const current = run.steps.at(-1);
+  const waitsForOk = run.status === "waiting" && current && run.plan.steps[current.step]?.kind === "waitForMe";
+  const act = async (action: () => Promise<unknown>) => {
+    try {
+      await action();
+      await qc.invalidateQueries({ queryKey: keys.workflowRuns });
+      await qc.invalidateQueries({ queryKey: keys.jobs });
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  };
+
+  return (
+    <div className={clsx("flex flex-col gap-1", className)}>
+      {run.steps.map((s, i) => {
+        const plan = run.plan.steps[s.step];
+        return (
+          <div key={i} className="grid grid-cols-[104px_minmax(0,1fr)_auto] items-center gap-3 text-[12px]">
+            <StatusPill run={s} />
+            <span className="min-w-0 truncate">
+              <span className="font-medium">
+                {s.step + 1}. {plan ? stepTitle(plan, experts, agentName) : "Removed step"}
+              </span>
+              {s.attempt > 1 && <span className="text-faint"> · try {s.attempt}</span>}
+              {s.message && <span className="text-muted"> · {s.message}</span>}
+            </span>
+            {s.sessionId ? (
+              <Button small variant="ghost" onClick={() => openStep(run, s)}>
+                <MessageSquare size={12} /> Open chat
               </Button>
-            )}
-            {(run.status === "running" || run.status === "waiting") && (
-              <Button small onClick={() => act(() => api.stopWorkflowRun(run.id))}>
-                <Square size={11} /> Stop
-              </Button>
-            )}
-            {run.status === "failed" && !run.seen && (
-              <Button small variant="ghost" onClick={() => act(() => api.dismissWorkflowRun(run.id))}>
-                <X size={12} /> Dismiss
-              </Button>
+            ) : (
+              <span />
             )}
           </div>
-        </div>
-      )}
+        );
+      })}
+      <div className="mt-1 flex gap-2">
+        {waitsForOk && (
+          <Button small variant="primary" onClick={() => act(() => api.approveWorkflowRun(run.id))}>
+            <Check size={12} /> OK, continue
+          </Button>
+        )}
+        {(run.status === "running" || run.status === "waiting") && (
+          <Button small onClick={() => act(() => api.stopWorkflowRun(run.id))}>
+            <Square size={11} /> Stop
+          </Button>
+        )}
+        {run.status === "failed" && !run.seen && (
+          <Button small variant="ghost" onClick={() => act(() => api.dismissWorkflowRun(run.id))}>
+            <X size={12} /> Dismiss
+          </Button>
+        )}
+      </div>
     </div>
   );
 }

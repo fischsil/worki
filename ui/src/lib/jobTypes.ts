@@ -28,6 +28,8 @@ export interface JobSpec {
 }
 
 export interface Job extends JobSpec {
+  /** One job for several projects is a job per project with the same group. */
+  groupId: string;
   id: string;
   /** Unique in its project; the job's branches start with `job/<key>/`. */
   key: string;

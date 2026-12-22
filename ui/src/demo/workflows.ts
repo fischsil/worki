@@ -103,6 +103,8 @@ export function handleWorkflows(cmd: string, args: Record<string, any>): unknown
   switch (cmd) {
     case "list_workflow_runs":
       return runs;
+    case "job_workflow_run":
+      return args.jobRunId === "w1" ? { ...runs[0], jobRunId: "w1" } : null;
     case "run_workflow": {
       const workflow = workflows.find((w) => w.id === args.workflowId)!;
       const run = { id: `run-${Date.now()}`, projectId: args.projectId, jobRunId: null, worktreePath: args.worktreePath,

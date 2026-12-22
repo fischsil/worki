@@ -329,17 +329,19 @@ pub fn job_runs(state: State<'_, AppState>, job_id: String) -> CmdResult<Vec<Job
 }
 
 #[worki_macros::command(changes(Jobs))]
-pub fn save_job(
+pub async fn save_job(
     state: State<'_, AppState>,
-    id: Option<String>,
-    project_id: String,
+    group_id: Option<String>,
+    project_ids: Vec<String>,
     spec: JobSpec,
     enabled: bool,
-) -> CmdResult<Job> {
-    state
+) -> CmdResult<Vec<Job>> {
+    let (jobs, removed) = state
         .projects
-        .save_job(id.as_deref(), &project_id, spec, enabled)
-        .map_err(err)
+        .save_job_group(group_id.as_deref(), &project_ids, spec, enabled)
+        .map_err(err)?;
+    discard_conversations(state, removed).await;
+    Ok(jobs)
 }
 
 #[worki_macros::command(changes(Jobs))]

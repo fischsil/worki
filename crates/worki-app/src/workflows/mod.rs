@@ -86,6 +86,17 @@ pub fn list_workflow_runs(state: State<'_, AppState>) -> CmdResult<Vec<WorkflowR
     state.projects.workflow_runs().map_err(err)
 }
 
+#[worki_macros::command]
+pub fn job_workflow_run(
+    state: State<'_, AppState>,
+    job_run_id: String,
+) -> CmdResult<Option<WorkflowRun>> {
+    state
+        .projects
+        .workflow_run_of_job_run(&job_run_id)
+        .map_err(err)
+}
+
 #[worki_macros::command(changes(WorkflowRuns))]
 pub fn run_workflow(
     state: State<'_, AppState>,

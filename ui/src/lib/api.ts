@@ -372,8 +372,8 @@ export const api = {
 
   listJobs: () => call<JobOverview[]>("list_jobs"),
   jobRuns: (jobId: string) => call<JobRun[]>("job_runs", { jobId }),
-  saveJob: (id: string | null, projectId: string, spec: JobSpec, enabled: boolean) =>
-    call<Job>("save_job", { id, projectId, spec, enabled }),
+  saveJob: (groupId: string | null, projectIds: string[], spec: JobSpec, enabled: boolean) =>
+    call<Job[]>("save_job", { groupId, projectIds, spec, enabled }),
   deleteJob: (id: string) => call<void>("delete_job", { id }),
   setJobEnabled: (id: string, enabled: boolean) => call<Job>("set_job_enabled", { id, enabled }),
   runJobNow: (id: string) => call<JobRun>("run_job_now", { id }),
@@ -390,6 +390,7 @@ export const api = {
   workflowYaml: (spec: WorkflowSpec) => call<string>("workflow_yaml", { spec }),
   parseWorkflowYaml: (text: string) => call<WorkflowSpec>("parse_workflow_yaml", { text }),
   listWorkflowRuns: () => call<WorkflowRun[]>("list_workflow_runs"),
+  jobWorkflowRun: (jobRunId: string) => call<WorkflowRun | null>("job_workflow_run", { jobRunId }),
   runWorkflow: (projectId: string, worktreePath: string, workflowId: string, input: string) =>
     call<WorkflowRun>("run_workflow", { projectId, worktreePath, workflowId, input }),
   approveWorkflowRun: (id: string) => call<WorkflowRun>("approve_workflow_run", { id }),

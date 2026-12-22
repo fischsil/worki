@@ -1,4 +1,4 @@
-import { type QueryClient, useMutation, useMutationState, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useMutationState, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { open } from "./native";
 import { useCallback, useState } from "react";
 
@@ -81,6 +81,12 @@ const NO_CHATS: LiveChat[] = [];
 export const useExperts = () => useQuery({ queryKey: keys.experts, queryFn: api.listExperts });
 export const useWorkflows = () => useQuery({ queryKey: keys.workflows, queryFn: api.listWorkflows });
 export const useWorkflowRuns = () => useQuery({ queryKey: keys.workflowRuns, queryFn: api.listWorkflowRuns });
+export const useJobWorkflowRun = (jobRunId: string | null) =>
+  useQuery({
+    queryKey: [...keys.workflowRuns, "job", jobRunId],
+    queryFn: () => api.jobWorkflowRun(jobRunId!),
+    enabled: !!jobRunId,
+  });
 
 export function useJobs() {
   const chats = useLiveChats();
@@ -93,6 +99,18 @@ export function useAllJobRuns(jobId: string, enabled: boolean) {
   const chats = useLiveChats();
   const select = useCallback((runs: JobRun[]) => liveRuns(runs, chats), [chats]);
   return useQuery({ queryKey: keys.jobRuns(jobId), queryFn: () => api.jobRuns(jobId), enabled, select });
+}
+
+/** The runs of several jobs, newest first: all that worki keeps once `enabled`, else none. */
+export function useAllRunsOf(jobIds: string[], enabled: boolean) {
+  const chats = useLiveChats();
+  return useQueries({
+    queries: jobIds.map((id) => ({ queryKey: keys.jobRuns(id), queryFn: () => api.jobRuns(id), enabled })),
+    combine: (results) =>
+      results.every((r) => r.data)
+        ? liveRuns(results.flatMap((r) => r.data ?? []), chats).sort((a, b) => b.startedAt - a.startedAt)
+        : undefined,
+  });
 }
 
 export const useOpenerSettings = () =>
