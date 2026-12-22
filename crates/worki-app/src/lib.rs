@@ -5,6 +5,7 @@ mod accounts;
 mod activity;
 mod agents;
 mod awake;
+mod chat_task;
 mod commands;
 mod delegate;
 mod isolation;
@@ -16,6 +17,7 @@ pub mod rpc;
 pub mod runtime;
 mod sessions;
 mod snippets;
+mod workflows;
 pub mod ws;
 
 pub type State<'a, T> = &'a T;
@@ -167,6 +169,7 @@ pub fn start() -> anyhow::Result<App> {
     app.manage(sessions::AccountChecks::default());
     app.manage(snippets::Snippets::default());
     app.manage(jobs::JobRuns::default());
+    app.manage(workflows::run::Starting::default());
     app.manage(push::Push::default());
     app.manage(AppState {
         projects: Arc::new(projects),
@@ -356,6 +359,24 @@ worki_macros::commands![
     jobs::run_job_now,
     jobs::dismiss_job_run,
     jobs::next_job_run,
+    workflows::list_experts,
+    workflows::expert_text,
+    workflows::save_expert,
+    workflows::save_expert_text,
+    workflows::delete_expert,
+    workflows::list_workflows,
+    workflows::save_workflow,
+    workflows::delete_workflow,
+    workflows::workflow_yaml,
+    workflows::parse_workflow_yaml,
+    workflows::list_workflow_runs,
+    workflows::job_workflow_run,
+    workflows::draft_expert,
+    workflows::draft_workflow,
+    workflows::run_workflow,
+    workflows::approve_workflow_run,
+    workflows::stop_workflow_run,
+    workflows::dismiss_workflow_run,
     push::push_key,
     push::subscribe_push,
     push::unsubscribe_push,

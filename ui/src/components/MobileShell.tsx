@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { BellRing, CalendarClock, FolderGit2, Inbox as InboxIcon, Plus, Settings } from "lucide-react";
+import { BellRing, CalendarClock, FolderGit2, Inbox as InboxIcon, Plus, Settings, Workflow as WorkflowIcon } from "lucide-react";
 import { type ReactNode, useEffect } from "react";
 
 import { isGit, type Project, projectOfWorktree, type SessionInfo } from "../lib/api";
@@ -18,6 +18,7 @@ import { summary } from "./ChatTools";
 import { type Permission } from "./ChatView";
 import { MobileCard, MobilePage, MobileSection } from "./MobileCards";
 import { MobileJobs } from "./MobileJobs";
+import { MobileWorkflows, useWorkflowRunsNeedingYou, WorkflowRunCard } from "./MobileWorkflowRuns";
 import { MobileProjects } from "./MobileProjects";
 import { MobileSettings } from "./MobileSettings";
 import { PullToReload } from "./PullToReload";
@@ -29,6 +30,7 @@ const TABS: Record<MobileTab, ReactNode> = {
   inbox: <Inbox />,
   projects: <MobileProjects />,
   jobs: <MobileJobs />,
+  workflows: <MobileWorkflows />,
   settings: <MobileSettings />,
 };
 
@@ -78,7 +80,8 @@ function TabBar({ tab }: { tab: MobileTab }) {
   const { data: projects = [] } = useProjects();
   const selected = useUi((s) => s.selectedProjectId);
   const project = projects.find((p) => p.id === selected) ?? projects[0];
-  const waiting = sessions.filter((s) => sessionState(s) === "waiting").length;
+  const runsNeedingYou = useWorkflowRunsNeedingYou();
+  const waiting = sessions.filter((s) => sessionState(s) === "waiting").length + runsNeedingYou.length;
 
   return (
     <nav className="flex shrink-0 touch-none justify-around border-t border-line bg-bar pt-2 pb-safe">
@@ -90,6 +93,12 @@ function TabBar({ tab }: { tab: MobileTab }) {
         on={tab === "jobs"}
         badge={needsUserCount(jobs)}
         onClick={() => setTab("jobs")}
+      />
+      <TabButton
+        icon={<WorkflowIcon size={24} />}
+        label="Workflows"
+        on={tab === "workflows"}
+        onClick={() => setTab("workflows")}
       />
       <TabButton
         icon={<Plus size={24} />}
@@ -145,7 +154,8 @@ function Inbox() {
   const idle = newest.filter((s) => sessionState(s) === "idle");
   const idleWorktrees = [...new Set(idle.map((s) => s.worktreePath))];
   const jobsWaiting = needsUserCount(jobs);
-  const nothing = waiting.length + working.length + idleWorktrees.length + jobsWaiting === 0;
+  const runs = useWorkflowRunsNeedingYou();
+  const nothing = waiting.length + working.length + idleWorktrees.length + jobsWaiting + runs.length === 0;
 
   return (
     <MobilePage title="Inbox">
@@ -154,10 +164,13 @@ function Inbox() {
         <p className="px-1 py-8 text-center text-[13px] text-faint">Nothing needs you, and no agent is running.</p>
       )}
 
-      {(waiting.length > 0 || jobsWaiting > 0) && (
+      {(waiting.length > 0 || jobsWaiting > 0 || runs.length > 0) && (
         <MobileSection title="Needs you" warn>
           {waiting.map((s) => (
             <NeedsYouCard key={s.id} session={s} project={projectOfWorktree(projects, s.worktreePath)} />
+          ))}
+          {runs.map((run) => (
+            <WorkflowRunCard key={run.id} run={run} />
           ))}
           {jobsWaiting > 0 && (
             <MobileCard onOpen={() => setTab("jobs")}>

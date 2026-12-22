@@ -78,11 +78,47 @@ const MIGRATIONS: &[&str] = &[
     r#"
     CREATE INDEX job_runs_by_session ON job_runs (session_id);
 "#,
+    r#"
+    CREATE TABLE workflow_runs (
+        id            TEXT PRIMARY KEY,
+        project_id    TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+        job_run_id    TEXT REFERENCES job_runs(id) ON DELETE CASCADE,
+        worktree_path TEXT NOT NULL,
+        plan          TEXT NOT NULL,
+        status        TEXT NOT NULL,
+        message       TEXT,
+        steps         TEXT NOT NULL,
+        started_at    INTEGER NOT NULL,
+        finished_at   INTEGER,
+        seen          INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX workflow_runs_active ON workflow_runs (status) WHERE status IN ('running', 'waiting');
+    CREATE INDEX workflow_runs_by_job_run ON workflow_runs (job_run_id);
+"#,
+    r#"
+    ALTER TABLE jobs ADD COLUMN group_id TEXT;
+"#,
+    r#"
+    ALTER TABLE workflow_runs ADD COLUMN workflow_id TEXT;
+    UPDATE workflow_runs SET workflow_id = json_extract(plan, '$.workflowId');
+    CREATE INDEX workflow_runs_by_workflow ON workflow_runs (workflow_id, started_at);
+"#,
 ];
 
 const SELECT_JOB: &str =
-    "SELECT id, project_id, spec, enabled, next_run_at, worktree_path, created_at, key FROM jobs";
-const SELECT_RUN: &str = "SELECT id, job_id, started_at, finished_at, status, message, session_id, worktree_path, seen FROM job_runs";
+    "SELECT id, project_id, spec, enabled, next_run_at, worktree_path, created_at, key, group_id FROM jobs";
+/// Job runs as the UI and scheduler see them: a run of a workflow job takes its state from its
+/// workflow run, which is the only copy of it.
+const JOB_RUNS: &str = "(SELECT r.rowid AS rowid, r.id, r.job_id, r.started_at, r.session_id,
+        CASE WHEN w.id IS NULL THEN r.finished_at ELSE w.finished_at END AS finished_at,
+        COALESCE(w.status, r.status) AS status,
+        CASE WHEN w.id IS NULL THEN r.message ELSE w.message END AS message,
+        COALESCE(w.worktree_path, r.worktree_path) AS worktree_path,
+        (r.seen OR COALESCE(w.seen, 0)) AS seen,
+        w.id AS workflow_run_id
+    FROM job_runs r LEFT JOIN workflow_runs w ON w.job_run_id = r.id) job_runs";
+
+const SELECT_RUN: &str = "SELECT id, job_id, started_at, finished_at, status, message, session_id, worktree_path, seen FROM";
 
 const SELECT_PROJECT: &str =
     "SELECT id, name, repo_path, worktree_root, default_base, run_as, setup_script, remote, kind FROM projects";
@@ -116,7 +152,7 @@ impl Store {
         })
     }
 
-    fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
+    pub(crate) fn conn(&self) -> std::sync::MutexGuard<'_, Connection> {
         self.conn.lock().unwrap_or_else(|e| e.into_inner())
     }
 
@@ -227,11 +263,11 @@ impl Store {
 
     pub fn put_job(&self, job: &Job) -> Result<()> {
         self.conn().execute(
-            "INSERT INTO jobs (id, project_id, spec, enabled, next_run_at, worktree_path, created_at, key)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+            "INSERT INTO jobs (id, project_id, spec, enabled, next_run_at, worktree_path, created_at, key, group_id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
              ON CONFLICT(id) DO UPDATE SET project_id = excluded.project_id, spec = excluded.spec,
              enabled = excluded.enabled, next_run_at = excluded.next_run_at,
-             worktree_path = excluded.worktree_path, key = excluded.key",
+             worktree_path = excluded.worktree_path, key = excluded.key, group_id = excluded.group_id",
             params![
                 job.id,
                 job.project_id,
@@ -241,6 +277,7 @@ impl Store {
                 job.worktree_path.as_ref().map(|p| p.to_string_lossy().into_owned()),
                 job.created_at,
                 job.key,
+                job.group_id,
             ],
         )?;
         Ok(())
@@ -256,7 +293,7 @@ impl Store {
     pub fn job_runs(&self, job_id: &str, limit: usize) -> Result<Vec<JobRun>> {
         self.query_runs(
             &format!(
-                "{SELECT_RUN} WHERE job_id = ?1 ORDER BY started_at DESC, rowid DESC LIMIT ?2"
+                "{SELECT_RUN} {JOB_RUNS} WHERE job_id = ?1 ORDER BY started_at DESC, rowid DESC LIMIT ?2"
             ),
             params![job_id, limit],
         )
@@ -264,14 +301,28 @@ impl Store {
 
     pub fn get_job_run(&self, id: &str) -> Result<JobRun> {
         self.conn()
-            .query_row(&format!("{SELECT_RUN} WHERE id = ?1"), [id], row_to_run)
+            .query_row(
+                &format!("{SELECT_RUN} {JOB_RUNS} WHERE id = ?1"),
+                [id],
+                row_to_run,
+            )
             .optional()?
             .ok_or_else(|| Error::Job(format!("run not found: {id}")))
     }
 
     pub fn active_job_runs(&self) -> Result<Vec<JobRun>> {
         self.query_runs(
-            &format!("{SELECT_RUN} WHERE status IN ('running', 'waiting')"),
+            &format!("{SELECT_RUN} {JOB_RUNS} WHERE status IN ('running', 'waiting')"),
+            [],
+        )
+    }
+
+    pub fn active_chat_job_runs(&self) -> Result<Vec<JobRun>> {
+        self.query_runs(
+            &format!(
+                "{SELECT_RUN} {JOB_RUNS} WHERE status IN ('running', 'waiting')
+                 AND workflow_run_id IS NULL"
+            ),
             [],
         )
     }
@@ -280,7 +331,7 @@ impl Store {
     pub fn runs_needing_user(&self, job_id: &str) -> Result<Vec<JobRun>> {
         self.query_runs(
             &format!(
-                "{SELECT_RUN} WHERE job_id = ?1 AND seen = 0 AND status IN ('failed', 'waiting')
+                "{SELECT_RUN} {JOB_RUNS} WHERE job_id = ?1 AND seen = 0 AND status IN ('failed', 'waiting')
                  ORDER BY started_at DESC, rowid DESC"
             ),
             [job_id],
@@ -289,14 +340,14 @@ impl Store {
 
     pub fn job_runs_with_sessions(&self, job_id: &str) -> Result<Vec<JobRun>> {
         self.query_runs(
-            &format!("{SELECT_RUN} WHERE job_id = ?1 AND session_id IS NOT NULL"),
+            &format!("{SELECT_RUN} {JOB_RUNS} WHERE job_id = ?1 AND session_id IS NOT NULL"),
             [job_id],
         )
     }
 
     pub fn job_runs_in(&self, worktree: &Path) -> Result<Vec<JobRun>> {
         self.query_runs(
-            &format!("{SELECT_RUN} WHERE worktree_path = ?1 AND session_id IS NOT NULL"),
+            &format!("{SELECT_RUN} {JOB_RUNS} WHERE worktree_path = ?1 AND session_id IS NOT NULL"),
             [worktree.to_string_lossy()],
         )
     }
@@ -306,7 +357,7 @@ impl Store {
             .conn()
             .query_row(
                 &format!(
-                    "{SELECT_RUN} WHERE session_id = ?1 ORDER BY started_at DESC, rowid DESC LIMIT 1"
+                    "{SELECT_RUN} {JOB_RUNS} WHERE session_id = ?1 ORDER BY started_at DESC, rowid DESC LIMIT 1"
                 ),
                 [session_id],
                 row_to_run,
@@ -319,7 +370,7 @@ impl Store {
             .conn()
             .query_row(
                 &format!(
-                    "{SELECT_RUN} WHERE job_id = ?1 AND session_id IS NOT NULL
+                    "{SELECT_RUN} {JOB_RUNS} WHERE job_id = ?1 AND session_id IS NOT NULL
                      AND status NOT IN ('running', 'waiting') ORDER BY started_at DESC, rowid DESC LIMIT 1"
                 ),
                 [job_id],
@@ -340,7 +391,7 @@ impl Store {
         self.query_all(sql, params, row_to_run)
     }
 
-    fn query_all<T>(
+    pub(crate) fn query_all<T>(
         &self,
         sql: &str,
         params: impl rusqlite::Params,
@@ -377,9 +428,12 @@ impl Store {
     /// Keeps the newest `keep` runs of a job that started after `since`, and every active run.
     pub fn prune_job_runs(&self, job_id: &str, keep: usize, since: i64) -> Result<()> {
         self.conn().execute(
-            "DELETE FROM job_runs WHERE job_id = ?1 AND status NOT IN ('running', 'waiting') AND (
-                started_at < ?3 OR id NOT IN (
-                    SELECT id FROM job_runs WHERE job_id = ?1 ORDER BY started_at DESC, rowid DESC LIMIT ?2))",
+            &format!(
+                "DELETE FROM job_runs WHERE id IN (
+                    SELECT id FROM {JOB_RUNS} WHERE job_id = ?1 AND status NOT IN ('running', 'waiting')
+                    AND (started_at < ?3 OR id NOT IN (
+                        SELECT id FROM job_runs WHERE job_id = ?1 ORDER BY started_at DESC, rowid DESC LIMIT ?2)))"
+            ),
             params![job_id, keep, since],
         )?;
         Ok(())
@@ -399,7 +453,10 @@ impl Store {
     }
 }
 
-fn json_column<T: serde::de::DeserializeOwned>(r: &Row, i: usize) -> rusqlite::Result<Option<T>> {
+pub(crate) fn json_column<T: serde::de::DeserializeOwned>(
+    r: &Row,
+    i: usize,
+) -> rusqlite::Result<Option<T>> {
     let Some(text) = r.get::<_, Option<String>>(i)? else {
         return Ok(None);
     };
@@ -424,8 +481,10 @@ fn row_to_project(r: &Row) -> rusqlite::Result<Project> {
 }
 
 fn row_to_job(r: &Row) -> rusqlite::Result<Job> {
+    let id: String = r.get(0)?;
     Ok(Job {
-        id: r.get(0)?,
+        group_id: r.get::<_, Option<String>>(8)?.unwrap_or_else(|| id.clone()),
+        id,
         project_id: r.get(1)?,
         spec: json_column(r, 2)?.ok_or(rusqlite::Error::InvalidColumnType(
             2,

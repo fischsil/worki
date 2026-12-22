@@ -18,6 +18,7 @@ import { keys } from "./queries";
 import { dayAndTime, timeOfDay } from "./time";
 import { useUi } from "./store";
 import { toast } from "./toast";
+import { useAct } from "./useAct";
 
 export const DAY_NAMES = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 const SHORT_DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -123,32 +124,76 @@ export function jobStatusText(job: JobOverview): string {
   return job.enabled && job.nextRunAt ? whenLabel(job.nextRunAt) : "paused";
 }
 
+export function useDismissWorkflowRun() {
+  const act = useAct(keys.workflowRuns, keys.jobs);
+  return (id: string) => act(() => api.dismissWorkflowRun(id));
+}
+
 export function useDismissRun() {
   const qc = useQueryClient();
   return (id: string) => api.dismissJobRun(id).then(() => qc.invalidateQueries({ queryKey: keys.jobs }));
 }
 
-/** Shows the run's session, reopening its chat when it was closed; the run then no longer needs the user. */
-export function useOpenRun() {
+export interface Chat {
+  projectId: string;
+  worktreePath: string;
+  profileId: string;
+  sessionId: string;
+}
+
+/** Shows a run's chat, reopening it when it was closed. */
+export function useOpenChat() {
   const qc = useQueryClient();
   const select = useUi((s) => s.select);
   const setActive = useUi((s) => s.setActiveSession);
+  return async ({ projectId, worktreePath, profileId, sessionId }: Chat) => {
+    const sessions = await api.listSessions();
+    const session = sessions.find((s) => s.id === sessionId);
+    if (session?.state.kind !== "running") {
+      try {
+        if (session) await api.closeSession(session.id);
+        const info = await api.spawnChatSession(projectId, worktreePath, profileId, sessionId);
+        qc.setQueryData<SessionInfo[]>(keys.sessions, (old) => [...(old ?? []).filter((s) => s.id !== info.id), info]);
+      } catch (e) {
+        toast(`Couldn't reopen the chat: ${errorMessage(e)}`);
+      }
+    }
+    select(projectId, worktreePath);
+    setActive(worktreePath, sessionId);
+  };
+}
+
+/** Shows the run's session; the run then no longer needs the user. */
+export function useOpenRun() {
+  const select = useUi((s) => s.select);
   const dismiss = useDismissRun();
+  const openChat = useOpenChat();
   return async (job: Job, run: JobRun) => {
     if (!run.worktreePath) return;
     if (runNeedsUser(run)) dismiss(run.id).catch(() => {});
-    const sessions = await api.listSessions();
-    const session = sessions.find((s) => s.id === run.sessionId);
-    if (run.sessionId && session?.state.kind !== "running") {
-      try {
-        if (session) await api.closeSession(session.id);
-        const info = await api.spawnChatSession(job.projectId, run.worktreePath, job.profileId, run.sessionId);
-        qc.setQueryData<SessionInfo[]>(keys.sessions, (old) => [...(old ?? []).filter((s) => s.id !== info.id), info]);
-      } catch (e) {
-        toast(`Couldn't reopen the run's chat: ${errorMessage(e)}`);
-      }
+    if (run.sessionId) {
+      await openChat({ projectId: job.projectId, worktreePath: run.worktreePath, profileId: job.profileId, sessionId: run.sessionId });
+    } else {
+      select(job.projectId, run.worktreePath);
     }
-    select(job.projectId, run.worktreePath);
-    if (run.sessionId) setActive(run.worktreePath, run.sessionId);
   };
 }
+
+/** One job for several projects: its first job, with the runs of all its jobs. */
+export interface JobGroup extends JobOverview {
+  members: JobOverview[];
+}
+
+export function groupJobs(jobs: JobOverview[]): JobGroup[] {
+  const groups = new Map<string, JobOverview[]>();
+  for (const job of jobs) groups.set(job.groupId, [...(groups.get(job.groupId) ?? []), job]);
+  return [...groups.values()].map((members) => ({
+    ...members[0],
+    enabled: members.some((m) => m.enabled),
+    nextRunAt: members.map((m) => m.nextRunAt).reduce((a, b) => (a === null || (b !== null && b < a) ? b : a)),
+    runs: members.flatMap((m) => m.runs).sort((a, b) => b.startedAt - a.startedAt),
+    members,
+  }));
+}
+
+export const membersOf = (job: JobOverview): JobOverview[] => ("members" in job ? (job as JobGroup).members : [job]);

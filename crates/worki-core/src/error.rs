@@ -50,6 +50,8 @@ pub enum Error {
     Account(String),
     #[error("{0}")]
     Job(String),
+    #[error("{0}")]
+    Definition(String),
     #[error("invalid .worki.toml: {0}")]
     Config(#[from] toml::de::Error),
     #[error(transparent)]

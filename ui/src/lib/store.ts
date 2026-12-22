@@ -13,6 +13,7 @@ export type DialogState =
   | { kind: "addRemoteProject" }
   | { kind: "newProject" }
   | { kind: "job"; jobId: string | null; projectId: string | null }
+  | { kind: "runWorkflow"; projectId: string; path: string }
   | { kind: "settings"; tab: SettingsTab }
   | { kind: "update" }
   | null;
@@ -32,7 +33,12 @@ export interface AgentOptions {
 
 export type ChangesScope = "uncommitted" | "branch";
 
-export type MobileTab = "inbox" | "projects" | "jobs" | "settings";
+export type Page = "workflows" | "experts";
+
+/** `editingWorkflow` while a new workflow is written; no id is empty. */
+export const NEW_WORKFLOW = "";
+
+export type MobileTab = "inbox" | "projects" | "jobs" | "workflows" | "settings";
 
 export type MobilePane = "sessions" | "uncommitted" | "branch";
 
@@ -40,13 +46,17 @@ export type Theme = "system" | "light" | "dark";
 
 export const FONT_SIZES = [11, 12, 13, 14, 15, 16, 18];
 
-export type Panel = "sidebar" | "diff" | "changes" | "terminal";
+export type Panel = "sidebar" | "diff" | "changes" | "terminal" | "workflowYaml" | "stepInspector" | "jobList" | "libraryList";
 
 export const PANEL_LIMITS: Record<Panel, { min: number; max: number; initial: number }> = {
   sidebar: { min: 180, max: 480, initial: 256 },
   diff: { min: 280, max: 1400, initial: 560 },
   changes: { min: 180, max: 600, initial: 280 },
   terminal: { min: 80, max: 1000, initial: 240 },
+  workflowYaml: { min: 240, max: 1200, initial: 420 },
+  stepInspector: { min: 240, max: 640, initial: 320 },
+  jobList: { min: 320, max: 900, initial: 460 },
+  libraryList: { min: 200, max: 520, initial: 288 },
 };
 
 interface UiState {
@@ -106,6 +116,10 @@ interface UiState {
   showJobs: boolean;
   /** The job the jobs table opens, once. */
   focusedJob: string | null;
+  /** The main area shows the workflows or experts, or edits a workflow, instead of the selected worktree. */
+  page: Page | null;
+  /** The workflow the editor shows; `null` makes a new one. */
+  editingWorkflow: string | null;
   /** The phone layout's bottom tab (ADR 0022). */
   mobileTab: MobileTab;
   /** The phone layout shows the selected worktree on top of its tab; `select` opens it. */
@@ -119,6 +133,8 @@ interface UiState {
   focusJob: (jobId: string | null) => void;
   agentOptions: Record<string, AgentOptions>;
   openJobs: (jobId?: string | null) => void;
+  openPage: (page: Page) => void;
+  editWorkflow: (id: string | null) => void;
   rememberAgentOptions: (profileId: string, options: AgentOptions) => void;
   select: (projectId: string, worktreePath: string | null) => void;
   toggleCollapsed: (projectId: string) => void;
@@ -169,12 +185,7 @@ export const useUi = create<UiState>()(
       showChanges: true,
       showTerminal: true,
       changesScope: "uncommitted",
-      panelWidths: {
-        sidebar: PANEL_LIMITS.sidebar.initial,
-        diff: PANEL_LIMITS.diff.initial,
-        changes: PANEL_LIMITS.changes.initial,
-        terminal: PANEL_LIMITS.terminal.initial,
-      },
+      panelWidths: Object.fromEntries(Object.entries(PANEL_LIMITS).map(([p, l]) => [p, l.initial])) as Record<Panel, number>,
       theme: "system",
       rounded: true,
       sshHost: "",
@@ -196,6 +207,8 @@ export const useUi = create<UiState>()(
       dialog: null,
       showJobs: false,
       focusedJob: null,
+      page: null,
+      editingWorkflow: null,
       mobileTab: "inbox",
       mobileWorktreeOpen: false,
       mobilePane: "sessions",
@@ -204,12 +217,14 @@ export const useUi = create<UiState>()(
       setMobilePane: (mobilePane) => set({ mobilePane }),
       closeMobileWorktree: () => set({ mobileWorktreeOpen: false }),
       agentOptions: {},
-      openJobs: (jobId = null) => set({ showJobs: true, focusedJob: jobId }),
+      openJobs: (jobId = null) => set({ showJobs: true, page: null, focusedJob: jobId }),
+      openPage: (page) => set({ page, showJobs: false, editingWorkflow: null }),
+      editWorkflow: (id) => set({ page: "workflows", showJobs: false, editingWorkflow: id ?? NEW_WORKFLOW }),
       focusJob: (focusedJob) => set({ focusedJob }),
       rememberAgentOptions: (profileId, options) =>
         set((s) => ({ agentOptions: { ...s.agentOptions, [profileId]: options } })),
       select: (selectedProjectId, selectedWorktreePath) =>
-        set({ selectedProjectId, selectedWorktreePath, showJobs: false, mobileWorktreeOpen: true, mobilePane: "sessions" }),
+        set({ selectedProjectId, selectedWorktreePath, showJobs: false, page: null, mobileWorktreeOpen: true, mobilePane: "sessions" }),
       toggleCollapsed: (id) => set((s) => ({ collapsed: { ...s.collapsed, [id]: !s.collapsed[id] } })),
       collapseAll: (ids) =>
         set((s) => ({

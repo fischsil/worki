@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { ArrowUp, Mic, Paperclip, Square, X } from "lucide-react";
-import { type SelectHTMLAttributes, useEffect, useRef, useState } from "react";
+import { type SelectHTMLAttributes, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   api,
@@ -15,8 +15,10 @@ import { useTauriEvent } from "../lib/events";
 import { open as openDialog } from "../lib/native";
 import { type Chat } from "../lib/chat";
 import { useDictation } from "../lib/dictation";
+import { expertCommands, expertMessage } from "../lib/expertCommands";
 import { canAutoFocus } from "../lib/narrow";
 import { platform } from "../lib/platform";
+import { useExperts } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { offers } from "../lib/transport";
 import { PERMISSION_MODES } from "./AgentStatus";
@@ -140,7 +142,9 @@ export function Composer({
   const suggestion = !busy && !text && attached.length === 0 ? chat.suggestion : null;
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [picked, setPicked] = useState(0);
-  const commands = text !== dismissed ? matchingCommands(chat.commands, text) : [];
+  const { data: experts = [] } = useExperts();
+  const allCommands = useMemo(() => [...chat.commands, ...expertCommands(experts)], [chat.commands, experts]);
+  const commands = text !== dismissed ? matchingCommands(allCommands, text) : [];
   const highlighted = Math.min(picked, commands.length - 1);
   const choose = (command: ChatCommand) => {
     setText(`${command.trigger} `);
@@ -155,7 +159,8 @@ export function Composer({
     setError(null);
     setSending(true);
     try {
-      await api.sendChatMessage(session.id, text.trim(), attached.map((a) => a.attachment));
+      const message = expertMessage(text.trim(), experts) ?? text.trim();
+      await api.sendChatMessage(session.id, message, attached.map((a) => a.attachment));
       setText("");
       setAttached([]);
       onSend();

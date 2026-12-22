@@ -1,31 +1,47 @@
 import clsx from "clsx";
-import { BellRing, ChevronRight, Clock, MoreHorizontal, Pause, Pencil, Play, Plus, Search, Trash2 } from "lucide-react";
+import { Clock, MoreHorizontal, Pause, Pencil, Play, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 
-import { type JobOverview, type JobRun, type Project, runNeedsUser } from "../lib/api";
-import { byNextRun, jobProjectName, placeLabel, runsNeedingUser, scheduleLabel, useDismissRun, useOpenRun, whenLabel } from "../lib/jobs";
-import { useAgentName, useJobs, useProjects } from "../lib/queries";
+import { type JobOverview, type JobRun, runNeedsUser } from "../lib/api";
+import { byNextRun, groupJobs, type JobGroup, jobProjectName, placeLabel, runsNeedingUser, scheduleLabel, useOpenRun, whenLabel } from "../lib/jobs";
+import { useJobs, useJobTarget, useProjects } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { plural } from "../lib/text";
-import { JobSwitch, lastRunOf, RunDuration, StatusPill, useJobActions, useRuns } from "./jobParts";
+import { JobSwitch, lastRunOf, NeedsYouBox, NeedsYouRow, RunDuration, StatusPill, useJobActions } from "./jobParts";
+import { JobRuns } from "./JobRuns";
+import { ResizablePane } from "./ResizeHandle";
 import { Menu } from "./Menu";
 import { Button, IconButton, Input, Select } from "./ui";
+import { JobDialog } from "./JobDialog";
+import { ListBar, useHeaderActions, ViewHeader } from "./ViewHeader";
 
 type StatusFilter = "all" | "needsYou" | "active" | "paused";
 
 export function JobsView() {
   const { data: jobs = [], isFetched } = useJobs();
   const { data: projects = [] } = useProjects();
-  const openDialog = useUi((s) => s.openDialog);
   const open = useUi((s) => s.focusedJob);
   const setOpen = useUi((s) => s.focusJob);
   const [query, setQuery] = useState("");
   const [project, setProject] = useState("");
   const [status, setStatus] = useState<StatusFilter>("all");
+  const [creating, setCreating] = useState(false);
+  const [resets, setResets] = useState(0);
+  const header = useHeaderActions();
+  const select = (groupId: string | null) => {
+    setCreating(false);
+    setOpen(groupId);
+  };
+  const create = () => {
+    setCreating(true);
+    setOpen(null);
+  };
 
   const needsYou = runsNeedingUser(jobs);
-  const shown = jobs
-    .filter((j) => !project || j.projectId === project)
+  const groups = groupJobs(jobs);
+  const selected = groups.find((g) => g.groupId === open || g.members.some((m) => m.id === open));
+  const shown = groups
+    .filter((g) => !project || g.members.some((m) => m.projectId === project))
     .filter((j) => !query || `${j.name} ${j.prompt}`.toLowerCase().includes(query.toLowerCase()))
     .filter(
       (j) =>
@@ -39,119 +55,127 @@ export function JobsView() {
 
   return (
     <div className="main-view flex h-full flex-col">
-      <header
-        data-tauri-drag-region
-        className="main-view-header flex h-13 shrink-0 items-center gap-3 border-b border-line bg-bar px-5"
-      >
-        <Clock size={15} className="text-muted" />
-        <h1 className="text-[14px] font-semibold">Jobs</h1>
-        <span className="text-xs text-muted">
-          {plural(jobs.length, "job")} · {plural(projectCount, "project")}
-        </span>
-        <Button className="ml-auto" onClick={() => openDialog({ kind: "job", jobId: null, projectId: project || null })}>
-          <Plus size={13} /> New job
-        </Button>
-      </header>
-      <div className="pane flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4 text-[13px]">
-        {needsYou.length > 0 && <NeedsYou items={needsYou} />}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-56">
-            <Search size={13} className="absolute top-2 left-2 text-faint" />
-            <Input className="pl-7" placeholder="Search jobs" value={query} onChange={(e) => setQuery(e.target.value)} />
-          </div>
-          <Select className="h-8 text-[13px]" value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project">
-            <option value="">All projects</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </Select>
-          <Select
-            className="h-8 text-[13px]"
-            value={status}
-            onChange={(e) => setStatus(e.target.value as StatusFilter)}
-            aria-label="Status"
-          >
-            <option value="all">All statuses</option>
-            <option value="needsYou">Needs you</option>
-            <option value="active">On</option>
-            <option value="paused">Paused</option>
-          </Select>
-        </div>
-        {isFetched && jobs.length === 0 ? (
-          <Empty onCreate={() => openDialog({ kind: "job", jobId: null, projectId: null })} />
-        ) : (
-          <div role="table" className="flex flex-col divide-y divide-line rounded-lg border border-line">
-            <div role="row" className={clsx(ROW, "rounded-t-lg bg-panel/60 text-[11px] font-medium text-faint")}>
-              <span />
-              <span>Job</span>
-              <span>Project</span>
-              <span>Agent</span>
-              <span>Schedule</span>
-              <span>Next run</span>
-              <span>Last run</span>
-              <span>On</span>
-              <span />
+      <ViewHeader icon={<Clock size={15} className="text-muted" />} title="Jobs" count={<>{plural(jobs.length, "job")} · {plural(projectCount, "project")}</>}>
+        {header.slot}
+      </ViewHeader>
+      <div className="main-view-panes flex min-h-0 flex-1">
+        <ResizablePane panel="jobList" edge="right" className="flex-col text-[13px]">
+          <ListBar noun="job" onNew={create}>
+            <div className="relative ml-1 min-w-0 flex-1">
+              <Search size={13} className="absolute top-2 left-2 text-faint" />
+              <Input className="h-7 pl-7" placeholder="Search jobs" value={query} onChange={(e) => setQuery(e.target.value)} />
             </div>
-            {shown.map((job) => (
-              <JobRow
-                key={job.id}
-                job={job}
-                project={projects.find((p) => p.id === job.projectId)}
-                open={open === job.id}
-                onToggle={() => setOpen(open === job.id ? null : job.id)}
-              />
-            ))}
-            {shown.length === 0 && <p className="py-6 text-center text-xs text-muted">No job matches these filters.</p>}
+          </ListBar>
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3">
+          {needsYou.length > 0 && <NeedsYou items={needsYou} />}
+          <div className="flex flex-wrap items-center gap-2">
+            <Select className="h-8 text-[13px]" value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project">
+              <option value="">All projects</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </Select>
+            <Select
+              className="h-8 text-[13px]"
+              value={status}
+              onChange={(e) => setStatus(e.target.value as StatusFilter)}
+              aria-label="Status"
+            >
+              <option value="all">All statuses</option>
+              <option value="needsYou">Needs you</option>
+              <option value="active">On</option>
+              <option value="paused">Paused</option>
+            </Select>
+          </div>
+          {isFetched && jobs.length === 0 ? (
+            <Empty onCreate={create} />
+          ) : (
+            <div role="table" className="flex flex-col divide-y divide-line rounded-lg border border-line">
+              <div role="row" className={clsx(ROW, "rounded-t-lg bg-panel/60 text-[11px] font-medium text-faint")}>
+                <span>Job</span>
+                <span>Last run</span>
+                <span>On</span>
+                <span />
+              </div>
+              {creating && (
+                <div role="row" className={clsx(ROW, "bg-selected font-semibold")}>
+                  <span>New job</span>
+                </div>
+              )}
+              {shown.map((group) => (
+                <JobRow
+                  key={group.groupId}
+                  job={group}
+                  projectName={
+                    group.members.length === 1
+                      ? jobProjectName(projects.find((p) => p.id === group.projectId))
+                      : plural(group.members.length, "project")
+                  }
+                  place={placeLabel(group, projects.find((p) => p.id === group.projectId))}
+                  open={selected?.groupId === group.groupId}
+                  onToggle={() => select(selected?.groupId === group.groupId ? null : group.groupId)}
+                  onEdit={() => select(group.groupId)}
+                />
+              ))}
+              {shown.length === 0 && <p className="py-6 text-center text-xs text-muted">No job matches these filters.</p>}
+            </div>
+          )}
+          <p className="mt-auto pt-2 text-[11px] text-faint">Jobs run only while worki is open.</p>
+          </div>
+        </ResizablePane>
+        {creating ? (
+          <JobDialog jobId={null} projectId={project || null} onClose={() => setCreating(false)} inline={header.portal} />
+        ) : selected ? (
+          <JobDialog
+            key={`${selected.groupId}:${resets}`}
+            jobId={selected.id}
+            projectId={selected.projectId}
+            onClose={() => setResets((n) => n + 1)}
+            inline={header.portal}
+            after={<JobRuns group={selected} />}
+          />
+        ) : (
+          <div className="pane flex min-w-0 flex-1 items-center justify-center p-6 text-center text-[13px] text-muted">
+            Select a job to change it, or + to add one.
           </div>
         )}
-        <p className="mt-auto pt-2 text-[11px] text-faint">Jobs run only while worki is open.</p>
       </div>
     </div>
   );
 }
 
-const ROW =
-  "grid grid-cols-[18px_minmax(0,1.6fr)_minmax(0,1.1fr)_minmax(0,1fr)_minmax(0,0.9fr)_minmax(0,0.9fr)_96px_40px_28px] items-center gap-3 px-3 py-2";
+const ROW = "grid grid-cols-[minmax(0,1fr)_96px_40px_28px] items-center gap-3 px-3 py-2";
 
 function JobRow({
   job,
-  project,
+  projectName,
+  place,
   open,
   onToggle,
+  onEdit,
 }: {
-  job: JobOverview;
-  project: Project | undefined;
+  job: JobGroup;
+  onEdit: () => void;
+  projectName: string;
+  place: string;
   open: boolean;
   onToggle: () => void;
 }) {
-  const openDialog = useUi((s) => s.openDialog);
-  const agent = useAgentName(job.profileId);
+  const target = useJobTarget(job);
   const last = lastRunOf(job);
   const { toggle, run, remove } = useJobActions(job);
 
   return (
-    <div className={clsx("group/job last:rounded-b-lg", open && "bg-hover/40")}>
-      <div
-        role="row"
-        className={clsx(ROW, "cursor-pointer hover:bg-hover", !open && "group-last/job:rounded-b-lg")}
-        onClick={onToggle}
-      >
-        <ChevronRight size={13} className={clsx("text-faint transition-transform", open && "rotate-90")} />
-        <span className={clsx("truncate", job.enabled ? "font-medium" : "text-muted")}>{job.name}</span>
+    <div className={clsx("group/job last:rounded-b-lg", open && "bg-selected")}>
+      <div role="row" className={clsx(ROW, "cursor-pointer hover:bg-hover group-last/job:rounded-b-lg")} onClick={onToggle}>
         <span className="flex min-w-0 flex-col">
-          <span className="truncate">{jobProjectName(project)}</span>
-          <span className="truncate text-[11px] text-muted">{placeLabel(job, project)}</span>
-        </span>
-        <span className="flex min-w-0 flex-col">
-          <span className="truncate">{agent}</span>
-          <span className="truncate text-[11px] text-muted">
-            {[job.model ?? "default", job.effort].filter(Boolean).join(" · ")}
+          <span className={clsx("truncate", job.enabled ? "font-medium" : "text-muted")}>{job.name}</span>
+          <span className="truncate text-[11px] text-muted" title={`${target.name} · ${place}`}>
+            {[scheduleLabel(job.schedule), projectName, job.enabled && job.nextRunAt && `next ${whenLabel(job.nextRunAt)}`].filter(Boolean).join(" · ")}
           </span>
         </span>
-        <span className="truncate text-muted">{scheduleLabel(job.schedule)}</span>
-        <span className="truncate text-muted">{job.enabled && job.nextRunAt ? whenLabel(job.nextRunAt) : "—"}</span>
         <span className="flex min-w-0 flex-col items-start gap-0.5">
           {last ? <StatusPill run={last} /> : <span className="text-faint">never</span>}
           {last && <RunDuration run={last} className="text-[11px]" />}
@@ -160,7 +184,7 @@ function JobRow({
         <span onClick={(e) => e.stopPropagation()}>
           <Menu
             trigger={(t) => (
-              <IconButton label="Job actions" onClick={t}>
+              <IconButton label="Job actions" onClick={t} className="opacity-0 group-hover/job:opacity-100 focus-visible:opacity-100">
                 <MoreHorizontal size={14} />
               </IconButton>
             )}
@@ -169,7 +193,7 @@ function JobRow({
               {
                 label: "Edit job…",
                 icon: <Pencil size={13} />,
-                onSelect: () => openDialog({ kind: "job", jobId: job.id, projectId: job.projectId }),
+                onSelect: onEdit,
               },
               {
                 label: job.enabled ? "Pause" : "Turn on",
@@ -181,64 +205,6 @@ function JobRow({
           />
         </span>
       </div>
-      {open && <Runs job={job} onRun={() => run.mutate()} />}
-    </div>
-  );
-}
-
-function Runs({ job, onRun }: { job: JobOverview; onRun: () => void }) {
-  const openDialog = useUi((s) => s.openDialog);
-  const { runs, all, showAll } = useRuns(job);
-  return (
-    <div className="mx-3 mb-3 flex flex-col gap-1 rounded-md border border-line bg-panel p-3">
-      <p className="mb-1 line-clamp-2 text-xs text-muted">{job.prompt}</p>
-      {runs.length === 0 && <p className="text-xs text-faint">No runs yet.</p>}
-      {runs.map((run) => (
-        <RunRow key={run.id} job={job} run={run} />
-      ))}
-      {all && <p className="text-[11px] text-faint">worki keeps the last 200 runs of the past 90 days.</p>}
-      <div className="mt-1 flex gap-2">
-        <Button onClick={onRun}>
-          <Play size={12} /> Run now
-        </Button>
-        <Button onClick={() => openDialog({ kind: "job", jobId: job.id, projectId: job.projectId })}>
-          <Pencil size={12} /> Edit
-        </Button>
-        {!all && (
-          <Button variant="ghost" onClick={showAll}>
-            Earlier runs
-          </Button>
-        )}
-      </div>
-    </div>
-  );
-}
-
-function RunRow({ job, run }: { job: JobOverview; run: JobRun }) {
-  const openRun = useOpenRun();
-  const dismissRun = useDismissRun();
-  return (
-    <div className="grid grid-cols-[120px_110px_64px_minmax(0,1fr)_auto] items-center gap-x-3 py-0.5 text-xs">
-      <span>{whenLabel(run.startedAt)}</span>
-      <span>
-        <StatusPill run={run} />
-      </span>
-      <RunDuration run={run} />
-      <span className="truncate text-muted" title={run.message ?? undefined}>
-        {run.message ?? ""}
-      </span>
-      <span className="flex gap-1">
-        {runNeedsUser(run) && (
-          <Button small variant="ghost" onClick={() => dismissRun(run.id)}>
-            Dismiss
-          </Button>
-        )}
-        {run.worktreePath && (
-          <Button small variant="ghost" className="text-accent" onClick={() => openRun(job, run)}>
-            Open session
-          </Button>
-        )}
-      </span>
     </div>
   );
 }
@@ -246,26 +212,17 @@ function RunRow({ job, run }: { job: JobOverview; run: JobRun }) {
 function NeedsYou({ items }: { items: { job: JobOverview; run: JobRun }[] }) {
   const openRun = useOpenRun();
   return (
-    <div className="rounded-lg bg-warn/8 p-2">
-      <div className="flex items-center gap-1.5 px-1 pb-1 text-[11px] font-semibold tracking-wide text-warn uppercase">
-        <BellRing size={11} /> Needs you
-      </div>
+    <NeedsYouBox>
       {items.map(({ job, run }) => (
-        <div key={run.id} className="flex items-center gap-3 rounded-md px-1 py-1 text-xs hover:bg-hover">
-          <span className="w-40 truncate font-medium">{job.name}</span>
-          <StatusPill run={run} />
-          <span className="min-w-0 flex-1 truncate text-muted">
-            {whenLabel(run.startedAt)}
-            {run.message ? ` · ${run.message}` : ""}
-          </span>
+        <NeedsYouRow key={run.id} name={job.name} run={run}>
           {run.worktreePath && (
             <Button small onClick={() => openRun(job, run)}>
               Open
             </Button>
           )}
-        </div>
+        </NeedsYouRow>
       ))}
-    </div>
+    </NeedsYouBox>
   );
 }
 

@@ -19,6 +19,7 @@ pub enum Data {
     Branches,
     Doctor,
     EnvironmentTemplates,
+    Experts,
     IsolationSettings,
     Jobs,
     KeepAwake,
@@ -30,6 +31,8 @@ pub enum Data {
     SnapshotCleanup,
     SshHosts,
     SshPassword,
+    WorkflowRuns,
+    Workflows,
     WorktreeIsolation,
     Worktrees,
 }

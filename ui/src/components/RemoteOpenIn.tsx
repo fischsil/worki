@@ -17,7 +17,7 @@ const editorUrl = (editor: string, host: string, path: string) =>
 
 const shellQuote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`;
 
-const copy = (text: string, what: string) => copyText(text).then((copied) => copied && toast(`Copied ${what}`));
+const copy = (text: string, what: string) => copyText(text).then((copied) => copied && toast(`Copied ${what}`, "info"));
 
 /** "Open in" for a browser: editor links that connect over SSH, and the path to copy. */
 export function RemoteOpenInMenu({ path }: { path: string }) {

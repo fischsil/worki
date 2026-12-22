@@ -35,7 +35,7 @@ to change for each command and event, and the leaf views (chat, diff) are the sa
   (finished, with a diff summary and the test result). A safe permission can be allowed from its
   card. Inside a section the newest state change comes first (`SessionInfo.stateSince`), so a
   request or result that just arrived is on top. The project tree moves to a Projects tab. Tabs:
-  Inbox, Projects, Jobs, New, Settings.
+  Inbox, Projects, Jobs, Workflows, New, Settings.
 - **Stack navigation**: inbox → session → back. A session shows Chat, Changes and Branch as tabs
   at the top instead of side panes. The browser's history holds the stack, so the back gesture
   works.
@@ -91,7 +91,8 @@ A static sketch of the screens was made during the decision; it is not in the re
 - `ui/src/lib/narrow.ts`: `useNarrow()`, a `max-width: 767px` media query. `App` renders
   `MobileShell` instead of the sidebar and main area when it matches.
 - `ui/src/components/MobileShell.tsx`: tabs Inbox, Projects (`MobileProjects`, step 5), Jobs
-  (`MobileJobs`, step 6), New (`MobileNewDialog`, step 4) and Settings (`MobileSettings`, step 6). The tab bar takes no touch gestures (`touch-action: none`), the page
+  (`MobileJobs`, step 6), Workflows (`MobileWorkflows`: past and current runs with OK, Stop and
+  Dismiss; workflows are written and started on a bigger screen), New (`MobileNewDialog`, step 4) and Settings (`MobileSettings`, step 6). The tab bar takes no touch gestures (`touch-action: none`), the page
   doesn't bounce, and `maximum-scale=1` stops iOS from zooming in on a focused field. Images, diagrams and HTML
   visuals zoom instead in their full view (`ZoomViewer`: pinch, drag, wheel, buttons). Every layer on top (a tab
   other than Inbox, the open worktree, a dialog, a Settings page, a zoom view) pushes a history
@@ -101,7 +102,8 @@ A static sketch of the screens was made during the decision; it is not in the re
   `mobileWorktreeOpen` and `mobilePane` in the UI store, persisted, so a reload or a killed app comes back to the same page;
   an open dialog, Settings page or diff is not kept. `select()` opens the worktree on its sessions. `back.ts`
   counts on from the history entries that a reload keeps.
-- Inbox: *Needs you* (waiting sessions and a link to job runs that need the user), *Running*,
+- Inbox: *Needs you* (waiting sessions, workflow runs the user started that wait or failed, and a
+  link to job runs that need the user), *Running*,
   *To review* (idle sessions, one per worktree, with the uncommitted diff stat). A chat's plain
   permission gets Allow and Deny on its card, with the full command. `stateSince` changes when
   `activity` or `state` changes, not on other output; a reattached remote session starts at 0.

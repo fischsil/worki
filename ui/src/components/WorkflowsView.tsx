@@ -1,0 +1,112 @@
+import { useQueryClient } from "@tanstack/react-query";
+import clsx from "clsx";
+import { Copy, History, MoreHorizontal, Trash2, Workflow as WorkflowIcon } from "lucide-react";
+import type { ReactNode } from "react";
+
+import { api, type Workflow } from "../lib/api";
+import { keys, useWorkflowRuns, useWorkflows } from "../lib/queries";
+import { NEW_WORKFLOW, useUi } from "../lib/store";
+import { useAct } from "../lib/useAct";
+import { plural } from "../lib/text";
+import { useDraft } from "./ChangeWithPrompt";
+import { Menu } from "./Menu";
+import { IconButton } from "./ui";
+import { LibraryList, NewRow, ViewHeader } from "./ViewHeader";
+import { WorkflowEditor } from "./WorkflowEditor";
+import { WorkflowRuns } from "./WorkflowRuns";
+
+/** Workflows on one screen: the list on the left, then the runs or the open workflow. */
+export function WorkflowsView() {
+  const editing = useUi((s) => s.editingWorkflow);
+  const list = <WorkflowList />;
+  if (editing !== null) return <WorkflowEditor list={list} />;
+  return <RunsPage list={list} />;
+}
+
+function RunsPage({ list }: { list: ReactNode }) {
+  const { data: runs = [] } = useWorkflowRuns();
+  const { data: workflows = [] } = useWorkflows();
+  return (
+    <div className="main-view flex h-full flex-col">
+      <ViewHeader icon={<WorkflowIcon size={15} className="text-muted" />} title="Workflows" count={`${plural(workflows.length, "workflow")} · ${plural(runs.length, "run")}`} />
+      <div className="main-view-panes flex min-h-0 flex-1 text-[13px]">
+        {list}
+        <div className="pane flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
+          <p className="max-w-[720px] text-xs text-muted">
+            A workflow is a chain of steps: experts, prompts and your OK. Run it in a worktree now, or let a job run it on a schedule.
+          </p>
+          {runs.length === 0 ? <p className="py-10 text-center text-muted">No runs yet.</p> : <WorkflowRuns />}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const item = (current: boolean) => clsx("flex w-full items-center gap-2 rounded-md px-2.5 py-1.5 text-left", current ? "bg-selected" : "hover:bg-hover");
+
+function WorkflowList() {
+  const { data: workflows = [] } = useWorkflows();
+  const editing = useUi((s) => s.editingWorkflow);
+  const edit = useUi((s) => s.editWorkflow);
+  const openPage = useUi((s) => s.openPage);
+  const qc = useQueryClient();
+  const draft = useDraft();
+
+  return (
+    <LibraryList
+      noun="workflow"
+      writePlaceholder="Plan the ticket, implement it, review it and go back to the implementer when the review fails."
+      onWrite={async (request) => {
+        const created = await api.saveWorkflow(null, await draft.workflow(request, null));
+        await qc.invalidateQueries({ queryKey: keys.workflows });
+        edit(created.id);
+      }}
+      onNew={() => edit(null)}
+    >
+        <button role="listitem" aria-current={editing === null} onClick={() => openPage("workflows")} className={item(editing === null)}>
+          <History size={13} className="text-muted" /> Runs
+        </button>
+        {editing === NEW_WORKFLOW && <NewRow noun="workflow" />}
+        {workflows.map((w) => (
+          <WorkflowItem key={w.id} workflow={w} current={editing === w.id} />
+        ))}
+        {workflows.length === 0 && <p className="px-2.5 py-3 text-xs text-muted">No workflows yet.</p>}
+    </LibraryList>
+  );
+}
+
+function WorkflowItem({ workflow, current }: { workflow: Workflow; current: boolean }) {
+  const edit = useUi((s) => s.editWorkflow);
+  const openPage = useUi((s) => s.openPage);
+  const act = useAct(keys.workflows);
+  const duplicate = () =>
+    act(async () => {
+      const copy = await api.saveWorkflow(null, { name: `${workflow.name} copy`, steps: workflow.steps });
+      edit(copy.id);
+    });
+  const remove = () =>
+    act(async () => {
+      await api.deleteWorkflow(workflow.id);
+      if (current) openPage("workflows");
+    });
+
+  return (
+    <div role="listitem" aria-current={current} className={clsx("group", item(current))}>
+      <button onClick={() => edit(workflow.id)} className="flex min-w-0 flex-1 flex-col text-left">
+        <span className="truncate font-semibold">{workflow.name}</span>
+        <span className="truncate text-[11px] text-muted">{plural(workflow.steps.length, "step")}</span>
+      </button>
+      <Menu
+        trigger={(t) => (
+          <IconButton label="Workflow actions" onClick={t} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100">
+            <MoreHorizontal size={14} />
+          </IconButton>
+        )}
+        items={[
+          { label: "Duplicate", icon: <Copy size={13} />, onSelect: duplicate },
+          { label: "Delete", icon: <Trash2 size={13} />, danger: true, onSelect: remove },
+        ]}
+      />
+    </div>
+  );
+}

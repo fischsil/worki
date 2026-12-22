@@ -1,24 +1,20 @@
 use std::collections::{HashMap, HashSet};
-use std::path::PathBuf;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use crate::{App, State};
-use worki_core::jobs::{self, Due, Job, JobOverview, JobRun, JobSpec, Place, RunStatus, Schedule};
-use worki_core::launch::ChatAgent;
-use worki_core::{CreateWorktree, Project, ProjectKind};
-use worki_pty::chat::ChatSetting;
+use worki_core::jobs::{self, Due, Job, JobOverview, JobRun, JobSpec, RunStatus, Schedule};
 use worki_pty::{Activity, SessionInfo, SessionState};
 
-use crate::commands::create_worktree_tracked;
 use crate::rpc::{self, Data};
-use crate::sessions::{discard_conversations, start_chat};
+use crate::sessions::discard_conversations;
 use crate::{err, AppState, CmdResult};
 
-mod result;
-mod status;
+mod launch;
+pub(crate) mod result;
+pub(crate) mod status;
 
-use result::RESULT_INSTRUCTION;
+use launch::launch;
 
 const TICK: Duration = Duration::from_secs(10);
 const NEVER_STARTED: &str = "worki stopped before the run started";
@@ -51,7 +47,7 @@ fn busy(s: &SessionInfo) -> bool {
     s.state == SessionState::Running && s.activity != Activity::Idle
 }
 
-fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+pub(crate) fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
 }
 
@@ -75,6 +71,7 @@ impl From<&str> for RunError {
 pub fn start_scheduler(app: App) {
     crate::runtime::spawn(async move {
         interrupt_runs(&app);
+        crate::workflows::run::interrupt(app.state::<AppState>());
         loop {
             tick(&app).await;
             tokio::time::sleep(TICK).await;
@@ -88,6 +85,9 @@ async fn tick(app: &App) {
     let mut changed = refresh_runs(app, state, &sessions);
     changed |= refresh_continued_runs(app, state, &sessions);
     close_ended_chats(app, state, &sessions);
+    if crate::workflows::run::refresh(app, state, &sessions) {
+        rpc::changed(app, &[Data::WorkflowRuns, Data::Jobs]);
+    }
     match state.projects.take_due_jobs(jobs::now()) {
         Ok(due) => {
             for (job, due) in due {
@@ -120,7 +120,7 @@ async fn tick(app: &App) {
 /// its session id, so "Open session" can resume the chat.
 fn interrupt_runs(app: &App) {
     let state = app.state::<AppState>();
-    for run in state.projects.active_job_runs().unwrap_or_default() {
+    for run in state.projects.active_chat_job_runs().unwrap_or_default() {
         let message = match run.session_id {
             Some(_) => "worki was closed during the run",
             None => NEVER_STARTED,
@@ -132,7 +132,7 @@ fn interrupt_runs(app: &App) {
 /// Moves active runs on from what their sessions do now.
 fn refresh_runs(app: &App, state: &AppState, sessions: &[SessionInfo]) -> bool {
     let runs = app.state::<JobRuns>();
-    let active = match state.projects.active_job_runs() {
+    let active = match state.projects.active_chat_job_runs() {
         Ok(active) => active,
         Err(e) => {
             tracing::warn!("reading active job runs: {e:#}");
@@ -307,194 +307,6 @@ fn save(state: &AppState, run: JobRun) {
     }
 }
 
-fn launch(app: &App, state: &AppState, job: Job) -> CmdResult<JobRun> {
-    let projects = &state.projects;
-    let active = projects.active_job_runs().map_err(err)?;
-    if active.iter().any(|r| r.job_id == job.id) {
-        return projects
-            .add_job_run(
-                &job.id,
-                RunStatus::Skipped,
-                Some("The previous run is still active".into()),
-            )
-            .map_err(err);
-    }
-    let run = projects
-        .add_job_run(&job.id, RunStatus::Running, None)
-        .map_err(err)?;
-    lock(&app.state::<JobRuns>().starting).insert(run.id.clone());
-    let app = app.clone();
-    let started = run.clone();
-    crate::runtime::spawn(async move {
-        let state = app.state::<AppState>();
-        let result = run_job(state, &job).await;
-        let run = match result {
-            Ok((session_id, path, warnings)) => JobRun {
-                session_id: Some(session_id),
-                worktree_path: Some(path),
-                message: (!warnings.is_empty()).then(|| warnings.join("; ")),
-                ..started
-            },
-            Err(RunError::Skip(message)) => JobRun {
-                status: RunStatus::Skipped,
-                message: Some(message),
-                ..started
-            },
-            Err(RunError::Fail(message)) => JobRun {
-                status: RunStatus::Failed,
-                message: Some(message),
-                ..started
-            },
-        };
-        save(state, run.clone());
-        lock(&app.state::<JobRuns>().starting).remove(&run.id);
-        rpc::changed(&app, &[Data::Jobs]);
-    });
-    Ok(run)
-}
-
-/// Starts the job's agent as a chat in its workspace, or resumes the last run's, and sends it
-/// the prompt.
-async fn run_job(state: &AppState, job: &Job) -> Result<(String, PathBuf, Vec<String>), RunError> {
-    let projects = &state.projects;
-    let project = projects.project(&job.project_id).map_err(err)?;
-    let settings = projects.agent_settings().map_err(err)?;
-    let profile = settings
-        .profile(&job.spec.profile_id)
-        .cloned()
-        .ok_or("The job's agent was removed; pick another one")?;
-    ChatAgent::of(&profile)
-        .ok_or_else(|| format!("{} can't run as a chat, so it can't run jobs", profile.name))?;
-    let previous = close_previous_chat(state, job)?;
-    let path = workspace(state, job, &project).await?;
-    let resume = previous
-        .filter(|run| job.spec.reuse_session && run.worktree_path.as_ref() == Some(&path))
-        .and_then(|run| run.session_id);
-    let info = start_chat(
-        state,
-        project.id.clone(),
-        path.clone(),
-        profile.id.clone(),
-        resume,
-    )
-    .await?;
-    let warnings = apply_settings(state, &info.id, &job.spec);
-    state
-        .sessions
-        .send_message(
-            &info.id,
-            &format!("{}\n\n{RESULT_INSTRUCTION}", job.spec.prompt.trim_end()),
-            &[],
-        )
-        .map_err(err)?;
-    Ok((info.id, path, warnings))
-}
-
-/// One idle chat per job is enough: a new run closes the last one's, which "Open session" can
-/// resume. A chat that works or waits is the user's now, and stays. A reused chat is closed and
-/// resumed too, so the run's status can't come from the last run's turns.
-fn close_previous_chat(state: &AppState, job: &Job) -> Result<Option<JobRun>, RunError> {
-    let Some(run) = state.projects.last_session_run(&job.id).map_err(err)? else {
-        return Ok(None);
-    };
-    let id = run.session_id.as_deref();
-    let in_use = state
-        .sessions
-        .list()
-        .iter()
-        .any(|s| Some(s.id.as_str()) == id && busy(s));
-    if !in_use {
-        state.close_sessions(|s| Some(s.id.as_str()) == id);
-    } else if job.spec.reuse_session {
-        return Err(RunError::Skip(
-            "The last run's session is still busy".into(),
-        ));
-    }
-    Ok(Some(run))
-}
-
-fn apply_settings(state: &AppState, session: &str, spec: &JobSpec) -> Vec<String> {
-    [
-        ("Model", spec.model.clone().map(ChatSetting::Model)),
-        ("Effort", spec.effort.clone().map(ChatSetting::Effort)),
-        (
-            "Permission mode",
-            spec.permission_mode
-                .clone()
-                .map(ChatSetting::PermissionMode),
-        ),
-    ]
-    .into_iter()
-    .filter_map(|(label, setting)| {
-        let e = state.sessions.change_setting(session, &setting?).err()?;
-        Some(format!("{label} not set: {e}"))
-    })
-    .collect()
-}
-
-async fn workspace(state: &AppState, job: &Job, project: &Project) -> Result<PathBuf, RunError> {
-    if project.kind == ProjectKind::Folder {
-        return Ok(project.repo_path.clone());
-    }
-    let projects = &state.projects;
-    let worktrees = projects.list_worktrees(&project.id).await.map_err(err)?;
-    match &job.spec.place {
-        Place::Main => {
-            let main = worktrees
-                .iter()
-                .find(|w| w.is_main)
-                .map(|w| w.path.clone())
-                .ok_or("The project has no main checkout")?;
-            let busy =
-                state.sessions.list().iter().any(|s| {
-                    s.worktree_path == main && !s.panel && s.state == SessionState::Running
-                });
-            if busy {
-                return Err(RunError::Skip(
-                    "Another session is open in the main checkout".into(),
-                ));
-            }
-            Ok(main)
-        }
-        Place::Same => {
-            if let Some(path) = &job.worktree_path {
-                if worktrees.iter().any(|w| &w.path == path) {
-                    return Ok(path.clone());
-                }
-            }
-            let name = format!("{}worktree", jobs::branch_prefix(job));
-            let path = create_worktree(state, project, job, name, None).await?;
-            projects
-                .set_job_worktree(&job.id, path.clone())
-                .map_err(err)?;
-            Ok(path)
-        }
-        Place::Fresh { base } => {
-            let name = format!("{}{}", jobs::branch_prefix(job), jobs::run_stamp());
-            create_worktree(state, project, job, name, base.clone()).await
-        }
-    }
-}
-
-async fn create_worktree(
-    state: &AppState,
-    project: &Project,
-    job: &Job,
-    name: String,
-    base: Option<String>,
-) -> Result<PathBuf, RunError> {
-    let req = CreateWorktree {
-        name,
-        base: base
-            .filter(|b| !b.trim().is_empty())
-            .unwrap_or_else(|| project.default_base.clone()),
-        run_setup: true,
-        isolation: job.spec.isolation.clone(),
-    };
-    let created = create_worktree_tracked(state, project.id.clone(), req).await?;
-    Ok(created.worktree.path)
-}
-
 #[worki_macros::command]
 pub fn list_jobs(state: State<'_, AppState>) -> CmdResult<Vec<JobOverview>> {
     state.projects.job_overview().map_err(err)
@@ -506,17 +318,19 @@ pub fn job_runs(state: State<'_, AppState>, job_id: String) -> CmdResult<Vec<Job
 }
 
 #[worki_macros::command(changes(Jobs))]
-pub fn save_job(
+pub async fn save_job(
     state: State<'_, AppState>,
-    id: Option<String>,
-    project_id: String,
+    group_id: Option<String>,
+    project_ids: Vec<String>,
     spec: JobSpec,
     enabled: bool,
-) -> CmdResult<Job> {
-    state
+) -> CmdResult<Vec<Job>> {
+    let (jobs, removed) = state
         .projects
-        .save_job(id.as_deref(), &project_id, spec, enabled)
-        .map_err(err)
+        .save_job_group(group_id.as_deref(), &project_ids, spec, enabled)
+        .map_err(err)?;
+    discard_conversations(state, removed).await;
+    Ok(jobs)
 }
 
 #[worki_macros::command(changes(Jobs))]

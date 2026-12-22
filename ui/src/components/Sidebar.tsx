@@ -30,7 +30,7 @@ import { ResizeHandle } from "./ResizeHandle";
 import { ErrorText, Hint, IconButton } from "./ui";
 import { Menu } from "./Menu";
 import { kbd, platform } from "../lib/platform";
-import { FolderActivity, JobsEntry, JobsSection } from "./SidebarJobs";
+import { FolderActivity, JobsEntry, JobsSection, LibraryEntries } from "./SidebarJobs";
 import { KeepAwakeButton } from "./StatusButtons";
 import { NeedsYou, projectActions, PullRequestSections, useShownPullRequests, WorktreeRow } from "./SidebarRows";
 import { AccountFilterMenu, AddProjectMenu, ProjectCard, useAccountFilter, useProjectAccounts, useProjectReorder } from "./sidebarProjects";
@@ -51,11 +51,18 @@ export function Sidebar() {
     >
       <ResizeHandle panel="sidebar" edge="right" />
       <div data-tauri-drag-region className="flex h-13 shrink-0 items-center justify-end px-3">
-        {import.meta.env.DEV && (
+        {import.meta.env.DEV && import.meta.env.MODE !== "demo" && (
           <span className="pointer-events-none rounded bg-warn/15 px-1.5 py-0.5 fs-sidebar-xs font-semibold text-warn uppercase">
             dev
           </span>
         )}
+      </div>
+      <div className="max-h-[40%] shrink-0 overflow-y-auto px-2 empty:hidden">
+        <NeedsYou projects={allProjects} shown={projects} />
+      </div>
+      <div className="shrink-0 px-2 pb-3">
+        <JobsEntry />
+        <LibraryEntries />
       </div>
       <div className="flex items-center justify-between px-3 pb-1">
         <span className="fs-sidebar-xs font-semibold tracking-wide text-faint uppercase">Projects</span>
@@ -71,8 +78,6 @@ export function Sidebar() {
         </div>
       )}
       <nav ref={navRef} className="flex-1 overflow-y-auto px-2 pb-3">
-        <JobsEntry />
-        <NeedsYou projects={allProjects} shown={projects} />
         {projects.map((p, i) => (
           <ProjectNode
             key={p.id}
@@ -178,7 +183,7 @@ function ProjectNode({
   const fetching = useFetchingProject(project.id);
   const select = useUi((s) => s.select);
   const folder = worktrees.find((w) => w.isMain);
-  const folderSelected = useUi((s) => !git && !s.showJobs && !!folder && s.selectedWorktreePath === folder.path);
+  const folderSelected = useUi((s) => !git && !s.showJobs && !s.page && !!folder && s.selectedWorktreePath === folder.path);
 
   return (
     <div data-project={project.id} className={clsx("relative mb-4", dragging && "opacity-50")}>

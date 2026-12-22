@@ -1,4 +1,5 @@
 import type { Job, JobOverview, JobRun, JobSchedule, JobSpec } from "./jobTypes";
+import type { Expert, ExpertSpec, Workflow, WorkflowRun, WorkflowSpec } from "./workflowTypes";
 import { call, Channel } from "./transport";
 import { isContainer, projectIsolation } from "./projectTypes";
 import type {
@@ -43,6 +44,7 @@ import type {
 } from "./sessionTypes";
 
 export * from "./jobTypes";
+export * from "./workflowTypes";
 
 export * from "./projectTypes";
 export * from "./sessionTypes";
@@ -312,6 +314,10 @@ export const api = {
     call<PullRequest>("create_pull_request", { worktreePath, base, title, body, draft }),
   draftPullRequest: (worktreePath: string, base: string, instructions: string, writer: Writer) =>
     call<{ title: string; body: string }>("draft_pull_request", { worktreePath, base, instructions, writer }),
+  draftExpert: (worktreePath: string, instructions: string, request: string, current: string, writer: Writer) =>
+    call<string>("draft_expert", { worktreePath, instructions, request, current, writer }),
+  draftWorkflow: (worktreePath: string, instructions: string, request: string, current: WorkflowSpec | null, writer: Writer) =>
+    call<WorkflowSpec>("draft_workflow", { worktreePath, instructions, request, current, writer }),
   draftCommits: (worktreePath: string, files: string[], instructions: string, writer: Writer) =>
     call<CommitDraft[]>("draft_commits", { worktreePath, files, instructions, writer }),
   compareBase: (worktreePath: string, base: string) => call<string>("compare_base", { worktreePath, base }),
@@ -370,13 +376,30 @@ export const api = {
 
   listJobs: () => call<JobOverview[]>("list_jobs"),
   jobRuns: (jobId: string) => call<JobRun[]>("job_runs", { jobId }),
-  saveJob: (id: string | null, projectId: string, spec: JobSpec, enabled: boolean) =>
-    call<Job>("save_job", { id, projectId, spec, enabled }),
+  saveJob: (groupId: string | null, projectIds: string[], spec: JobSpec, enabled: boolean) =>
+    call<Job[]>("save_job", { groupId, projectIds, spec, enabled }),
   deleteJob: (id: string) => call<void>("delete_job", { id }),
   setJobEnabled: (id: string, enabled: boolean) => call<Job>("set_job_enabled", { id, enabled }),
   runJobNow: (id: string) => call<JobRun>("run_job_now", { id }),
   dismissJobRun: (id: string) => call<void>("dismiss_job_run", { id }),
   nextJobRun: (schedule: JobSchedule) => call<number | null>("next_job_run", { schedule }),
+  listExperts: () => call<Expert[]>("list_experts"),
+  expertText: (id: string) => call<string>("expert_text", { id }),
+  saveExpert: (id: string | null, spec: ExpertSpec) => call<Expert>("save_expert", { id, spec }),
+  saveExpertText: (id: string | null, text: string) => call<Expert>("save_expert_text", { id, text }),
+  deleteExpert: (id: string) => call<void>("delete_expert", { id }),
+  listWorkflows: () => call<Workflow[]>("list_workflows"),
+  saveWorkflow: (id: string | null, spec: WorkflowSpec) => call<Workflow>("save_workflow", { id, spec }),
+  deleteWorkflow: (id: string) => call<void>("delete_workflow", { id }),
+  workflowYaml: (spec: WorkflowSpec) => call<string>("workflow_yaml", { spec }),
+  parseWorkflowYaml: (text: string) => call<WorkflowSpec>("parse_workflow_yaml", { text }),
+  listWorkflowRuns: () => call<WorkflowRun[]>("list_workflow_runs"),
+  jobWorkflowRun: (jobRunId: string) => call<WorkflowRun | null>("job_workflow_run", { jobRunId }),
+  runWorkflow: (projectId: string, worktreePath: string, workflowId: string, input: string) =>
+    call<WorkflowRun>("run_workflow", { projectId, worktreePath, workflowId, input }),
+  approveWorkflowRun: (id: string) => call<WorkflowRun>("approve_workflow_run", { id }),
+  stopWorkflowRun: (id: string) => call<WorkflowRun>("stop_workflow_run", { id }),
+  dismissWorkflowRun: (id: string) => call<void>("dismiss_workflow_run", { id }),
 
   listSessions: () => call<SessionInfo[]>("list_sessions"),
   /** Starts an agent as a chat; `attachSession` then streams one `ChatEvent` as JSON per line. */

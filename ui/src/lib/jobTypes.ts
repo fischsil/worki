@@ -13,6 +13,8 @@ export interface JobSpec {
   name: string;
   prompt: string;
   profileId: string;
+  /** The id of the workflow the job runs, in place of a prompt and an agent. */
+  workflow?: string | null;
   model: string | null;
   effort: string | null;
   permissionMode: string | null;
@@ -26,6 +28,8 @@ export interface JobSpec {
 }
 
 export interface Job extends JobSpec {
+  /** One job for several projects is a job per project with the same group. */
+  groupId: string;
   id: string;
   /** Unique in its project; the job's branches start with `job/<key>/`. */
   key: string;
@@ -54,7 +58,8 @@ export interface JobOverview extends Job {
   runs: JobRun[];
 }
 
-export function runNeedsUser(run: JobRun): boolean {
+/** A job or workflow run that waits for the user or failed, and that the user hasn't opened since. */
+export function runNeedsUser(run: Pick<JobRun, "status" | "seen">): boolean {
   return !run.seen && (run.status === "waiting" || run.status === "failed");
 }
 

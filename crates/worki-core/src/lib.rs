@@ -1,9 +1,11 @@
 pub mod agents;
 pub mod config;
+pub mod definitions;
 pub mod error;
 pub mod git;
 pub mod github;
 pub mod host;
+pub mod job_groups;
 pub mod jobs;
 pub mod launch;
 pub mod model;
@@ -15,6 +17,7 @@ pub mod service;
 pub mod setup;
 pub mod store;
 pub mod trace;
+pub mod workflow_runs;
 
 pub use error::{Error, Result};
 pub use host::Host;

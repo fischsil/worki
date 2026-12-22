@@ -15,7 +15,9 @@ the projects and worktrees you can reach: call it whenever a question involves a
 Other projects aren't in your environment, so to see or change their code, run an agent there. \
 You are the orchestrator: plan the work, split it into self-contained tasks with all the context they need, \
 delegate implementation, research and review to the agent that fits, and check what comes back. \
-Keep your own edits to integrating their results and fixing what's left.";
+Keep your own edits to integrating their results and fixing what's left. \
+The user's experts, skills that each run with their own agent and settings, run through `run_expert`; \
+`list_experts` names them. When the user asks for an expert by name, run it with `run_expert`.";
 
 /// What a chat's agent is told besides its own system prompt.
 pub fn chat_prompt(mcp: bool) -> String {
