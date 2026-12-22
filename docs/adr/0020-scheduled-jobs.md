@@ -75,10 +75,10 @@ worktrees, isolation and secrets.
   already took; a chat it reattached to replays them, and the same outcome again changes nothing.
   A run that ends is forgotten from the saved sessions, so worki doesn't reopen every old run at
   start; "Open session" resumes its chat by the session id instead. The next run of the job
-  closes the last run's chat while it is idle, so one idle agent stays per job. A finished
-  run's chat also closes once it has been idle for an hour, unless the user went on with it
-  (it finished more turns since); this is kept in memory, which is enough because worki
-  doesn't reopen those chats at start. Runs still active when worki starts lost their session
+  closes the last run's chat while it is idle, so one idle agent stays per job. A run that
+  ends `done` closes its chat at once. A failed run's chat closes once it has been idle for an
+  hour, unless the user went on with it (it finished more turns since); this is kept in memory,
+  which is enough because worki doesn't reopen those chats at start. Runs still active when worki starts lost their session
   at quit and are marked failed, keeping the session id.
 - **Deleting conversations**: deleting a job closes every chat its runs started, working or
   not, and deletes what the agent saved for each. Removing a worktree does the same for every

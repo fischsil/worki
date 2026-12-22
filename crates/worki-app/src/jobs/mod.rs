@@ -22,7 +22,7 @@ use result::RESULT_INSTRUCTION;
 
 const TICK: Duration = Duration::from_secs(10);
 const NEVER_STARTED: &str = "worki stopped before the run started";
-/// How long a finished run's chat stays open; "Open session" resumes it later.
+/// How long a failed run's chat stays open; "Open session" resumes it later.
 const KEEP_CHAT: Duration = Duration::from_secs(60 * 60);
 
 #[derive(Default)]
@@ -169,14 +169,19 @@ fn refresh_runs(app: &App, state: &AppState, sessions: &[SessionInfo]) -> bool {
         } else {
             if let Some(s) = session {
                 handled(runs, s);
-                lock(&runs.ended).insert(
-                    s.id.clone(),
-                    Ended {
-                        at: Instant::now(),
-                        created_at: s.created_at,
-                        turns: s.turns_ended,
-                    },
-                );
+                if status == RunStatus::Done {
+                    state.sessions.close(&s.id).ok();
+                    rpc::changed(app, &[Data::Sessions]);
+                } else {
+                    lock(&runs.ended).insert(
+                        s.id.clone(),
+                        Ended {
+                            at: Instant::now(),
+                            created_at: s.created_at,
+                            turns: s.turns_ended,
+                        },
+                    );
+                }
             }
             finish(
                 state,
@@ -252,7 +257,7 @@ fn refresh_continued_runs(app: &App, state: &AppState, sessions: &[SessionInfo])
     changed
 }
 
-/// Closes a finished run's chat once it has sat idle for [`KEEP_CHAT`]. A chat the user went on
+/// Closes a failed run's chat once it has sat idle for [`KEEP_CHAT`]. A chat the user went on
 /// with after the run is theirs and stays.
 fn close_ended_chats(app: &App, state: &AppState, sessions: &[SessionInfo]) {
     let runs = app.state::<JobRuns>();
@@ -276,7 +281,7 @@ fn close_ended_chats(app: &App, state: &AppState, sessions: &[SessionInfo]) {
     });
 }
 
-/// Ends a run. Its chat stays open, but is no longer reopened when worki starts again.
+/// Ends a run. Its chat is no longer reopened when worki starts again.
 fn finish(state: &AppState, run: JobRun, status: RunStatus, message: Option<String>) {
     if let Some(id) = &run.session_id {
         if let Err(e) = state.projects.forget_session(id) {
