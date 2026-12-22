@@ -30,7 +30,7 @@ import { ResizeHandle } from "./ResizeHandle";
 import { ErrorText, Hint, IconButton } from "./ui";
 import { Menu } from "./Menu";
 import { kbd, platform } from "../lib/platform";
-import { FolderActivity, JobsEntry, JobsSection } from "./SidebarJobs";
+import { FolderActivity, JobsEntry, JobsSection, LibraryEntries } from "./SidebarJobs";
 import { KeepAwakeButton } from "./StatusButtons";
 import { NeedsYou, projectActions, PullRequestSections, useShownPullRequests, WorktreeRow } from "./SidebarRows";
 import { AccountFilterMenu, AddProjectMenu, ProjectCard, useAccountFilter, useProjectAccounts, useProjectReorder } from "./sidebarProjects";
@@ -72,6 +72,7 @@ export function Sidebar() {
       )}
       <nav ref={navRef} className="flex-1 overflow-y-auto px-2 pb-3">
         <JobsEntry />
+        <LibraryEntries />
         <NeedsYou projects={allProjects} shown={projects} />
         {projects.map((p, i) => (
           <ProjectNode
@@ -178,7 +179,7 @@ function ProjectNode({
   const fetching = useFetchingProject(project.id);
   const select = useUi((s) => s.select);
   const folder = worktrees.find((w) => w.isMain);
-  const folderSelected = useUi((s) => !git && !s.showJobs && !!folder && s.selectedWorktreePath === folder.path);
+  const folderSelected = useUi((s) => !git && !s.showJobs && !s.page && !!folder && s.selectedWorktreePath === folder.path);
 
   return (
     <div data-project={project.id} className={clsx("relative mb-4", dragging && "opacity-50")}>

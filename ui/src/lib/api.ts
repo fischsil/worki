@@ -1,4 +1,5 @@
 import type { Job, JobOverview, JobRun, JobSchedule, JobSpec } from "./jobTypes";
+import type { Expert, ExpertSpec, Workflow, WorkflowSpec } from "./workflowTypes";
 import { call, Channel } from "./transport";
 import { isContainer, projectIsolation } from "./projectTypes";
 import type {
@@ -43,6 +44,7 @@ import type {
 } from "./sessionTypes";
 
 export * from "./jobTypes";
+export * from "./workflowTypes";
 
 export * from "./projectTypes";
 export * from "./sessionTypes";
@@ -377,6 +379,16 @@ export const api = {
   runJobNow: (id: string) => call<JobRun>("run_job_now", { id }),
   dismissJobRun: (id: string) => call<void>("dismiss_job_run", { id }),
   nextJobRun: (schedule: JobSchedule) => call<number | null>("next_job_run", { schedule }),
+  listExperts: () => call<Expert[]>("list_experts"),
+  expertText: (id: string) => call<string>("expert_text", { id }),
+  saveExpert: (id: string | null, spec: ExpertSpec) => call<Expert>("save_expert", { id, spec }),
+  saveExpertText: (id: string | null, text: string) => call<Expert>("save_expert_text", { id, text }),
+  deleteExpert: (id: string) => call<void>("delete_expert", { id }),
+  listWorkflows: () => call<Workflow[]>("list_workflows"),
+  saveWorkflow: (id: string | null, spec: WorkflowSpec) => call<Workflow>("save_workflow", { id, spec }),
+  deleteWorkflow: (id: string) => call<void>("delete_workflow", { id }),
+  workflowYaml: (spec: WorkflowSpec) => call<string>("workflow_yaml", { spec }),
+  parseWorkflowYaml: (text: string) => call<WorkflowSpec>("parse_workflow_yaml", { text }),
 
   listSessions: () => call<SessionInfo[]>("list_sessions"),
   /** Starts an agent as a chat; `attachSession` then streams one `ChatEvent` as JSON per line. */

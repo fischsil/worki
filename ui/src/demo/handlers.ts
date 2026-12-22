@@ -1,5 +1,6 @@
 import { slug } from "../lib/text";
 import { nextRun } from "./schedule";
+import { handleWorkflows } from "./workflows";
 
 import {
   accountTokens,
@@ -285,6 +286,6 @@ export function handleFixture(cmd: string, args: Record<string, any>): unknown {
     case "restore_remote_sessions":
       return 0;
     default:
-      return null;
+      return handleWorkflows(cmd, args) ?? null;
   }
 }

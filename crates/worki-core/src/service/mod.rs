@@ -7,6 +7,7 @@ use serde::Serialize;
 use tokio::sync::Notify;
 
 use crate::config::RepoConfig;
+use crate::definitions::Definitions;
 use crate::model::*;
 use worki_isolation::{Backend, Launch, LaunchRequest, Outdated, Resources, Workspace};
 
@@ -17,6 +18,7 @@ use crate::{agents, git, github, paths, secrets, Error, Host, Result};
 
 mod accounts;
 mod agent_setup;
+mod definitions;
 mod environments;
 mod git_ops;
 mod new_project;
@@ -72,6 +74,7 @@ done"#;
 pub struct ProjectService {
     pub(crate) store: Store,
     worki_dir: PathBuf,
+    definitions: Definitions,
     move_to_trash: fn(&Path) -> anyhow::Result<()>,
 }
 
@@ -104,6 +107,7 @@ impl ProjectService {
         Self {
             store,
             worki_dir: paths::worki_dir(),
+            definitions: Definitions::personal(paths::definitions_dir()),
             move_to_trash: worki_isolation::os::move_to_trash,
         }
     }
@@ -116,6 +120,7 @@ impl ProjectService {
         move_to_trash: fn(&Path) -> anyhow::Result<()>,
     ) -> Self {
         Self {
+            definitions: Definitions::personal(dir.join(".worki")),
             worki_dir: dir,
             move_to_trash,
             ..self

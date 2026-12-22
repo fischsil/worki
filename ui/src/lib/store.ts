@@ -32,6 +32,8 @@ export interface AgentOptions {
 
 export type ChangesScope = "uncommitted" | "branch";
 
+export type Page = "workflows" | "experts" | "editor";
+
 export type MobileTab = "inbox" | "projects" | "jobs" | "settings";
 
 export type MobilePane = "sessions" | "uncommitted" | "branch";
@@ -106,6 +108,10 @@ interface UiState {
   showJobs: boolean;
   /** The job the jobs table opens, once. */
   focusedJob: string | null;
+  /** The main area shows the workflows or experts, or edits a workflow, instead of the selected worktree. */
+  page: Page | null;
+  /** The workflow the editor shows; `null` makes a new one. */
+  editingWorkflow: string | null;
   /** The phone layout's bottom tab (ADR 0022). */
   mobileTab: MobileTab;
   /** The phone layout shows the selected worktree on top of its tab; `select` opens it. */
@@ -119,6 +125,8 @@ interface UiState {
   focusJob: (jobId: string | null) => void;
   agentOptions: Record<string, AgentOptions>;
   openJobs: (jobId?: string | null) => void;
+  openPage: (page: Page) => void;
+  editWorkflow: (id: string | null) => void;
   rememberAgentOptions: (profileId: string, options: AgentOptions) => void;
   select: (projectId: string, worktreePath: string | null) => void;
   toggleCollapsed: (projectId: string) => void;
@@ -196,6 +204,8 @@ export const useUi = create<UiState>()(
       dialog: null,
       showJobs: false,
       focusedJob: null,
+      page: null,
+      editingWorkflow: null,
       mobileTab: "inbox",
       mobileWorktreeOpen: false,
       mobilePane: "sessions",
@@ -204,12 +214,14 @@ export const useUi = create<UiState>()(
       setMobilePane: (mobilePane) => set({ mobilePane }),
       closeMobileWorktree: () => set({ mobileWorktreeOpen: false }),
       agentOptions: {},
-      openJobs: (jobId = null) => set({ showJobs: true, focusedJob: jobId }),
+      openJobs: (jobId = null) => set({ showJobs: true, page: null, focusedJob: jobId }),
+      openPage: (page) => set({ page, showJobs: false }),
+      editWorkflow: (editingWorkflow) => set({ page: "editor", showJobs: false, editingWorkflow }),
       focusJob: (focusedJob) => set({ focusedJob }),
       rememberAgentOptions: (profileId, options) =>
         set((s) => ({ agentOptions: { ...s.agentOptions, [profileId]: options } })),
       select: (selectedProjectId, selectedWorktreePath) =>
-        set({ selectedProjectId, selectedWorktreePath, showJobs: false, mobileWorktreeOpen: true, mobilePane: "sessions" }),
+        set({ selectedProjectId, selectedWorktreePath, showJobs: false, page: null, mobileWorktreeOpen: true, mobilePane: "sessions" }),
       toggleCollapsed: (id) => set((s) => ({ collapsed: { ...s.collapsed, [id]: !s.collapsed[id] } })),
       collapseAll: (ids) =>
         set((s) => ({

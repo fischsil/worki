@@ -61,6 +61,8 @@ export const keys = {
   openers: ["openers"] as const,
   appIcon: (app: string) => ["appIcon", app] as const,
   jobs: ["jobs"] as const,
+  experts: ["experts"] as const,
+  workflows: ["workflows"] as const,
   jobRuns: (jobId: string) => ["jobs", jobId, "runs"] as const,
 };
 
@@ -73,6 +75,9 @@ const liveChats = (all: SessionInfo[]): LiveChat[] =>
 const useLiveChats = () =>
   useQuery({ queryKey: keys.sessions, queryFn: api.listSessions, select: liveChats }).data ?? NO_CHATS;
 const NO_CHATS: LiveChat[] = [];
+
+export const useExperts = () => useQuery({ queryKey: keys.experts, queryFn: api.listExperts });
+export const useWorkflows = () => useQuery({ queryKey: keys.workflows, queryFn: api.listWorkflows });
 
 export function useJobs() {
   const chats = useLiveChats();

@@ -225,7 +225,7 @@ export function WorktreeRow({
   openPr?: OpenPullRequest;
   indent?: boolean;
 }) {
-  const selected = useUi((s) => !s.showJobs && s.selectedWorktreePath === worktree.path);
+  const selected = useUi((s) => !s.showJobs && !s.page && s.selectedWorktreePath === worktree.path);
   const select = useUi((s) => s.select);
   const openDialog = useUi((s) => s.openDialog);
   const qc = useQueryClient();

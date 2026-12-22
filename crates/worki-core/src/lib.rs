@@ -1,5 +1,6 @@
 pub mod agents;
 pub mod config;
+pub mod definitions;
 pub mod error;
 pub mod git;
 pub mod github;

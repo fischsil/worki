@@ -45,6 +45,17 @@ pub fn worktree_dir(project_id: &str, worktree: &Path) -> PathBuf {
         .join(format!("{name}-{id}"))
 }
 
+/// The user's experts and workflows (ADR 0024); a debug build keeps its own, like [`data_dir`].
+pub fn definitions_dir() -> PathBuf {
+    dirs::home_dir()
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join(if cfg!(debug_assertions) {
+            ".worki-dev"
+        } else {
+            ".worki"
+        })
+}
+
 /// Where worki creates new projects (ADR 0023), next to the folder of worktrees.
 pub fn worki_dir() -> PathBuf {
     dirs::home_dir()

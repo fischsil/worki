@@ -7,6 +7,9 @@ import { AddRemoteProjectDialog } from "./components/AddRemoteProjectDialog";
 import { CommandPalette } from "./components/CommandPalette";
 import { JobDialog } from "./components/JobDialog";
 import { JobsView } from "./components/JobsView";
+import { ExpertsView } from "./components/ExpertsView";
+import { WorkflowEditor } from "./components/WorkflowEditor";
+import { WorkflowsView } from "./components/WorkflowsView";
 import { MobileNewDialog } from "./components/MobileNewDialog";
 import { MobileShell } from "./components/MobileShell";
 import { NewWorktreeDialog } from "./components/NewWorktreeDialog";
@@ -39,6 +42,7 @@ import { kbd, modKey, platform } from "./lib/platform";
 export function App() {
   const { data: projects = [], isFetched } = useProjects();
   const { selectedProjectId, selectedWorktreePath, select, dialog, openDialog, closeDialog, rounded, showJobs } = useUi();
+  const page = useUi((s) => s.page);
   const project = projects.find((p) => p.id === selectedProjectId) ?? projects[0];
   const { data: worktrees = [] } = useWorktrees(project?.id ?? "");
   const worktree = worktrees.find((w) => w.path === selectedWorktreePath) ?? worktrees[0];
@@ -149,6 +153,12 @@ export function App() {
           <main className="app-main min-w-0 flex-1 border-l border-line bg-panel">
             {showJobs ? (
               <JobsView />
+            ) : page === "workflows" ? (
+              <WorkflowsView />
+            ) : page === "experts" ? (
+              <ExpertsView />
+            ) : page === "editor" ? (
+              <WorkflowEditor />
             ) : project && worktree ? (
               <WorktreeView key={worktree.path} project={project} worktree={worktree} />
             ) : isFetched && projects.length === 0 ? (

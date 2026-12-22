@@ -1,10 +1,11 @@
 import clsx from "clsx";
-import { Clock, Plus } from "lucide-react";
+import type { ReactNode } from "react";
+import { Clock, Plus, UserRound, Workflow } from "lucide-react";
 
 import { type JobOverview, type Project, type Worktree } from "../lib/api";
 import { jobDot, jobStatusText, needsUserCount, runningJobCount } from "../lib/jobs";
-import { useJobs, useSessions } from "../lib/queries";
-import { useUi } from "../lib/store";
+import { useExperts, useJobs, useSessions, useWorkflows } from "../lib/queries";
+import { type Page, useUi } from "../lib/store";
 import { plural } from "../lib/text";
 import { ActivityDot, summarize } from "./ActivityDot";
 import { IconButton } from "./ui";
@@ -26,7 +27,7 @@ export function JobsEntry() {
     <button
       onClick={() => openJobs()}
       className={clsx(
-        "mb-2 flex h-7 w-full items-center gap-2 rounded-md px-2 text-left",
+        "mb-0.5 flex h-7 w-full items-center gap-2 rounded-md px-2 text-left",
         showJobs ? "bg-selected" : "text-muted hover:bg-hover hover:text-fg",
       )}
     >
@@ -38,6 +39,35 @@ export function JobsEntry() {
           {needs}
         </span>
       )}
+    </button>
+  );
+}
+
+export function LibraryEntries() {
+  const { data: workflows = [] } = useWorkflows();
+  const { data: experts = [] } = useExperts();
+  return (
+    <div className="mb-2">
+      <PageEntry page="workflows" icon={<Workflow size={14} />} label="Workflows" count={workflows.length} />
+      <PageEntry page="experts" icon={<UserRound size={14} />} label="Experts" count={experts.length} />
+    </div>
+  );
+}
+
+function PageEntry({ page, icon, label, count }: { page: Page; icon: ReactNode; label: string; count: number }) {
+  const on = useUi((s) => s.page === page || (page === "workflows" && s.page === "editor"));
+  const openPage = useUi((s) => s.openPage);
+  return (
+    <button
+      onClick={() => openPage(page)}
+      className={clsx(
+        "mb-0.5 flex h-7 w-full items-center gap-2 rounded-md px-2 text-left",
+        on ? "bg-selected" : "text-muted hover:bg-hover hover:text-fg",
+      )}
+    >
+      {icon}
+      <span className="flex-1">{label}</span>
+      {count > 0 && <span className="fs-sidebar-xs text-faint">{count}</span>}
     </button>
   );
 }

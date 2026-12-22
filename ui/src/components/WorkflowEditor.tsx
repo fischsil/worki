@@ -1,0 +1,149 @@
+import { useQueryClient } from "@tanstack/react-query";
+import clsx from "clsx";
+import { ArrowLeft, Check, X } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+
+import { api, errorMessage, type WorkflowSpec, type WorkflowStep } from "../lib/api";
+import { keys, useAgentSettings, useExperts, useWorkflows } from "../lib/queries";
+import { useUi } from "../lib/store";
+import { toast } from "../lib/toast";
+import { Segmented } from "./Segmented";
+import { StepInspector } from "./StepInspector";
+import { type NewStep, WorkflowGraph } from "./WorkflowGraph";
+import { Button, Input, Textarea } from "./ui";
+
+type Mode = "visual" | "yaml" | "both";
+
+export function WorkflowEditor() {
+  const id = useUi((s) => s.editingWorkflow);
+  const { data: workflows, isFetched } = useWorkflows();
+  const existing = workflows?.find((w) => w.id === id);
+  if (id && !isFetched) return null;
+  return <Editor key={id ?? "new"} id={existing?.id ?? null} start={existing ?? { name: "", steps: [] }} />;
+}
+
+function Editor({ id, start }: { id: string | null; start: WorkflowSpec }) {
+  const qc = useQueryClient();
+  const openPage = useUi((s) => s.openPage);
+  const { data: experts = [] } = useExperts();
+  const { data: agents } = useAgentSettings();
+  const [spec, setSpec] = useState<WorkflowSpec>({ name: start.name, steps: start.steps });
+  const [selected, setSelected] = useState(-1);
+  const [mode, setMode] = useState<Mode>("visual");
+  const [yaml, setYaml] = useState("");
+  const [yamlError, setYamlError] = useState<string | null>(null);
+  const typed = useRef(false);
+
+  useEffect(() => {
+    if (typed.current) {
+      typed.current = false;
+      return;
+    }
+    let live = true;
+    api.workflowYaml(spec).then((text) => live && (setYaml(text), setYamlError(null)), () => {});
+    return () => {
+      live = false;
+    };
+  }, [spec]);
+
+  const typeYaml = (text: string) => {
+    setYaml(text);
+    api.parseWorkflowYaml(text).then(
+      (parsed) => {
+        typed.current = true;
+        setYamlError(null);
+        setSpec(parsed);
+      },
+      (e) => setYamlError(errorMessage(e)),
+    );
+  };
+
+  const add = (at: number, kind: NewStep) => {
+    const stop = { kind: "stop" } as const;
+    const step: WorkflowStep =
+      kind === "waitForMe"
+        ? { kind }
+        : kind === "prompt"
+          ? { kind, prompt: "", agent: agents?.defaultProfile ?? "claude", model: "", effort: "medium", onFailure: stop }
+          : { kind, expert: experts[0]?.id ?? "", input: "", onFailure: stop };
+    const steps = [...spec.steps.slice(0, at), step, ...spec.steps.slice(at)].map((s, i): WorkflowStep =>
+      i > at && s.kind !== "waitForMe" && s.onFailure.kind === "backTo" && s.onFailure.step > at
+        ? { ...s, onFailure: { ...s.onFailure, step: s.onFailure.step + 1 } }
+        : s,
+    );
+    setSpec({ ...spec, steps });
+    setSelected(at);
+  };
+
+  const save = async () => {
+    if (yamlError) return toast("Fix the YAML first", "error");
+    try {
+      const saved = await api.saveWorkflow(id, spec);
+      await qc.invalidateQueries({ queryKey: keys.workflows });
+      toast(`Saved ${saved.name}`);
+      openPage("workflows");
+    } catch (e) {
+      toast(errorMessage(e), "error");
+    }
+  };
+
+  const graph = <WorkflowGraph steps={spec.steps} experts={experts} selected={selected} onSelect={setSelected} onAdd={add} />;
+  const yamlPane = (
+    <div className="flex min-h-0 min-w-0 flex-1 flex-col border-l border-line">
+      <div className="flex items-center gap-2 border-b border-line px-3 py-1.5 font-mono text-[11px] text-faint">
+        <span className="truncate">workflows/{id ?? "new"}.yaml</span>
+        <span className={clsx("ml-auto flex items-center gap-1", yamlError ? "text-removed" : "text-added")}>
+          {yamlError ? <X size={11} /> : <Check size={11} />}
+          {yamlError ?? "valid"}
+        </span>
+      </div>
+      <Textarea
+        aria-label="Workflow YAML"
+        spellCheck={false}
+        className="min-h-0 flex-1 resize-none rounded-none border-0 font-mono text-[12px]"
+        value={yaml}
+        onChange={(e) => typeYaml(e.target.value)}
+      />
+    </div>
+  );
+
+  return (
+    <div className="main-view flex h-full flex-col">
+      <header data-tauri-drag-region className="main-view-header flex h-13 shrink-0 items-center gap-2 border-b border-line bg-bar px-5">
+        <Button variant="ghost" small onClick={() => openPage("workflows")}>
+          <ArrowLeft size={13} /> Workflows
+        </Button>
+        <Input
+          aria-label="Workflow name"
+          className="h-8 max-w-[300px] font-semibold"
+          placeholder="Name this workflow"
+          value={spec.name}
+          onChange={(e) => setSpec({ ...spec, name: e.target.value })}
+        />
+        <span className="ml-auto" />
+        <Segmented
+          value={mode}
+          onChange={setMode}
+          choices={[
+            { value: "visual", label: "Visual" },
+            { value: "yaml", label: "YAML" },
+            { value: "both", label: "Both" },
+          ]}
+        />
+        <Button onClick={() => openPage("workflows")}>Cancel</Button>
+        <Button variant="primary" onClick={save}>
+          Save
+        </Button>
+      </header>
+      <div className="flex min-h-0 flex-1 text-[13px]">
+        {mode !== "yaml" && <div className="min-w-0 flex-1 overflow-y-auto">{graph}</div>}
+        {mode !== "visual" && yamlPane}
+        {mode !== "yaml" && (
+          <aside className="w-80 shrink-0 overflow-y-auto border-l border-line p-4">
+            <StepInspector spec={spec} index={selected} experts={experts} onChange={setSpec} />
+          </aside>
+        )}
+      </div>
+    </div>
+  );
+}

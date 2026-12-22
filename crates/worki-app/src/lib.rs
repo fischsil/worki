@@ -16,6 +16,7 @@ pub mod rpc;
 pub mod runtime;
 mod sessions;
 mod snippets;
+mod workflows;
 pub mod ws;
 
 pub type State<'a, T> = &'a T;
@@ -356,6 +357,16 @@ worki_macros::commands![
     jobs::run_job_now,
     jobs::dismiss_job_run,
     jobs::next_job_run,
+    workflows::list_experts,
+    workflows::expert_text,
+    workflows::save_expert,
+    workflows::save_expert_text,
+    workflows::delete_expert,
+    workflows::list_workflows,
+    workflows::save_workflow,
+    workflows::delete_workflow,
+    workflows::workflow_yaml,
+    workflows::parse_workflow_yaml,
     push::push_key,
     push::subscribe_push,
     push::unsubscribe_push,

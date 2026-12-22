@@ -77,8 +77,10 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
 
 ### Storage of definitions
 
-- **Personal only.** Experts and workflows live in `~/.worki`, are discovered from the folders
-  (like worktrees, ADR 0008) and are not in SQLite.
+- **Personal only.** Experts and workflows live in `~/.worki` (`~/.worki-dev` for a debug build,
+  like the data folder), are discovered from the folders (like worktrees, ADR 0008) and are not
+  in SQLite (`crates/worki-core/src/definitions`). A file that can't be read is left out of the
+  lists and logged.
 - **One resolver** (`definitions::resolve(kind, id)`) finds an expert or a workflow by id over a
   list of sources. Today the list has one source, `~/.worki`. References are ids, never paths. A repo source (`<repo>/.worki`) can be added later
   without a format change.
