@@ -164,9 +164,10 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
 
 - **Jobs** keeps today's table. The job dialog chooses "A prompt" or "A workflow"; for a
   workflow a dropdown replaces the prompt box and has "Create new…": saving the job creates a
-  workflow with one "Wait for my OK" step, and the editor opens on it after the dialog closes. Projects are picked from a searchable list. A selected job opens a
-  side panel with its runs, and the job form opens in that panel too; Save sits at the right of
-  the screen header, as on the Workflows and Experts screens. Runs can be filtered by project; a run opens in the same panel.
+  workflow with one "Wait for my OK" step, and the editor opens on it after the dialog closes. Projects are picked from a searchable list. A selected job opens its
+  form in the side panel, with its runs below. On the Jobs, Workflows and Experts screens, Save,
+  Cancel and "Change with an agent" sit in a bar on top of that panel, like "Create with agent"
+  and "+" on top of the list. Runs can be filtered by project; a run opens in the same panel.
 - **Workflows** below Jobs is one screen: a list of the workflows beside
   their runs, or beside the open workflow's graph, YAML and step settings. A workflow can also be
   run in a worktree from the sidebar.

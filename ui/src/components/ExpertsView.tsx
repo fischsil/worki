@@ -10,7 +10,7 @@ import { toast } from "../lib/toast";
 import { ExpertRunsWith } from "./AgentChips";
 import { ChangeWithPrompt, useDraft } from "./ChangeWithPrompt";
 import { NewExpert } from "./NewExpert";
-import { LibraryList, NewRow, useHeaderActions, ViewHeader } from "./ViewHeader";
+import { LibraryList, NewRow, usePaneBar, ViewHeader } from "./ViewHeader";
 import { Menu } from "./Menu";
 import { Button, IconButton, Input, Textarea } from "./ui";
 
@@ -47,7 +47,7 @@ export function ExpertsView() {
     setCreating(false);
     setSelected(id);
   };
-  const header = useHeaderActions();
+  const bar = usePaneBar();
   const act = async (action: () => Promise<unknown>) => {
     try {
       await action();
@@ -62,9 +62,7 @@ export function ExpertsView() {
 
   return (
     <div className="main-view flex h-full flex-col">
-      <ViewHeader icon={<UserRound size={15} className="text-muted" />} title="Experts" count={plural(experts.length, "expert")}>
-        {header.slot}
-      </ViewHeader>
+      <ViewHeader icon={<UserRound size={15} className="text-muted" />} title="Experts" count={plural(experts.length, "expert")} />
       <div className="main-view-panes flex min-h-0 flex-1 text-[13px]">
         <LibraryList
           noun="expert"
@@ -103,18 +101,21 @@ export function ExpertsView() {
           ))}
           {isFetched && experts.length === 0 && <p className="px-2.5 py-3 text-xs text-muted">No experts yet.</p>}
         </LibraryList>
-        <div className="pane flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
+        <div className="pane flex min-w-0 flex-1 flex-col">
+          {bar.bar}
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
           <p className="max-w-[720px] text-xs text-muted">
             An expert is one skill with its own agent, model and permissions. A workflow step runs it in a new session, and any agent can
             call it with <code>/expert</code>.
           </p>
           {creating ? (
-            <NewExpert onClose={() => setCreating(false)} onCreated={(e) => open(e.id)} headerActions={header.portal} />
+            <NewExpert onClose={() => setCreating(false)} onCreated={(e) => open(e.id)} headerActions={bar.portal} />
           ) : expert ? (
-            <ExpertDetail key={expert.id} expert={expert} headerActions={header.portal} />
+            <ExpertDetail key={expert.id} expert={expert} headerActions={bar.portal} />
           ) : (
             isFetched && <p className="py-10 text-center text-muted">Create an expert, then use it in a workflow.</p>
           )}
+          </div>
         </div>
       </div>
     </div>
