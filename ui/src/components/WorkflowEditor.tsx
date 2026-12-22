@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import clsx from "clsx";
-import { Check, X } from "lucide-react";
+import { Check, Workflow as WorkflowIcon, X } from "lucide-react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 
 import { api, errorMessage, promptStep, type TaskStep, type WorkflowSpec, type WorkflowStep } from "../lib/api";
@@ -12,7 +12,7 @@ import { ResizablePane } from "./ResizeHandle";
 import { Segmented } from "./Segmented";
 import { StepInspector } from "./StepInspector";
 import { type NewStep, type Selection, WHOLE_WORKFLOW, WorkflowGraph } from "./WorkflowGraph";
-import { Button, Input, Textarea } from "./ui";
+import { Button, Textarea } from "./ui";
 import { ViewHeader } from "./ViewHeader";
 
 type Mode = "visual" | "yaml" | "both";
@@ -126,14 +126,7 @@ function Editor({ id, start, list }: { id: string | null; start: WorkflowSpec } 
 
   return (
     <div className="main-view flex h-full flex-col">
-      <ViewHeader className="gap-2">
-        <Input
-          aria-label="Workflow name"
-          className="h-8 max-w-[300px] font-semibold"
-          placeholder="Name this workflow"
-          value={spec.name}
-          onChange={(e) => setSpec({ ...spec, name: e.target.value })}
-        />
+      <ViewHeader icon={<WorkflowIcon size={15} className="text-muted" />} title="Workflows" count={spec.name || "New workflow"}>
         <span className="ml-auto" />
         <ChangeWithPrompt
           placeholder="Add a reviewer after the implementer; on failure go back to it, at most twice."
