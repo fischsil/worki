@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 
-import { canChat } from "../lib/api";
+import { canChat, type ExpertPermission, type ExpertSpec } from "../lib/api";
 import { useNarrow } from "../lib/narrow";
 import { useAgentSettings } from "../lib/queries";
 import { useUi } from "../lib/store";
@@ -8,6 +8,7 @@ import { chip, ChipInput } from "./ChipInput";
 import { Select } from "./ui";
 
 const EFFORTS = ["low", "medium", "high"];
+const PERMISSIONS: Record<ExpertPermission, string> = { "edit files": "can edit files", "read only": "can only read" };
 
 export function Pick(props: ComponentProps<"select">) {
   return useNarrow() ? <Select {...props} className="h-8 w-full" /> : <select {...props} className={chip} />;
@@ -45,5 +46,22 @@ export function AgentChips({ value, onChange }: { value: AgentChoice; onChange: 
         options={efforts.map((v) => ({ value: v }))}
       />
     </>
+  );
+}
+
+/** How an expert runs, as one sentence. */
+export function ExpertRunsWith({ value, onChange }: { value: ExpertSpec; onChange: (change: Partial<ExpertSpec>) => void }) {
+  return (
+    <div className="leading-9">
+      It runs with <AgentChips value={value} onChange={onChange} />, and it{" "}
+      <Pick value={value.permission} onChange={(e) => onChange({ permission: e.target.value as ExpertPermission })} aria-label="Permission">
+        {Object.entries(PERMISSIONS).map(([v, label]) => (
+          <option key={v} value={v}>
+            {label}
+          </option>
+        ))}
+      </Pick>
+      .
+    </div>
   );
 }

@@ -376,7 +376,7 @@ impl Store {
         self.query_all(sql, params, row_to_run)
     }
 
-    fn query_all<T>(
+    pub(crate) fn query_all<T>(
         &self,
         sql: &str,
         params: impl rusqlite::Params,

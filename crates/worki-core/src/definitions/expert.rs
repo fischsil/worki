@@ -2,9 +2,11 @@
 
 use serde::{Deserialize, Serialize};
 
+use std::path::{Path, PathBuf};
+
+use super::Kind;
 use crate::{Error, Result};
 
-pub const FILE: &str = "SKILL.md";
 const VERSION: u32 = 1;
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -27,17 +29,6 @@ pub struct ExpertSpec {
     pub effort: String,
     pub permission: Permission,
     pub instructions: String,
-}
-
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct Expert {
-    pub id: String,
-    #[serde(flatten)]
-    pub spec: ExpertSpec,
-    pub source: String,
-    /// Of the file's text, so a run can record which copy it used.
-    pub hash: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -108,6 +99,23 @@ pub fn validate(spec: &ExpertSpec) -> Result<()> {
     match missing {
         Some((what, _)) => Err(Error::Definition(format!("give the expert {what}"))),
         None => Ok(()),
+    }
+}
+
+impl Kind for ExpertSpec {
+    const FOLDER: &'static str = "experts";
+    const NOUN: &'static str = "expert";
+    fn file(id: &str) -> PathBuf {
+        Path::new(id).join("SKILL.md")
+    }
+    fn name(&self) -> &str {
+        &self.name
+    }
+    fn parse(text: &str) -> Result<Self> {
+        parse(text)
+    }
+    fn render(&self) -> Result<String> {
+        render(self)
     }
 }
 

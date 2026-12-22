@@ -3,7 +3,7 @@ use std::path::Path;
 
 use super::ProjectService;
 use crate::definitions::{
-    expert, workflow, Definitions, Expert, ExpertSpec, Permission, Step, Workflow, WorkflowSpec,
+    workflow, Definitions, Expert, ExpertSpec, Kind, Permission, Step, Workflow, WorkflowSpec,
 };
 use crate::prompt::Part;
 use crate::{Error, Result, Writer};
@@ -27,15 +27,11 @@ impl ProjectService {
     }
 
     pub fn experts(&self) -> Vec<Expert> {
-        self.definitions.experts()
+        self.definitions.list()
     }
 
     pub fn expert_text(&self, id: &str) -> Result<String> {
-        self.definitions.expert_text(id)
-    }
-
-    fn check_agent(&self, agent: &str) -> Result<()> {
-        self.check_agents([agent])
+        self.definitions.text::<ExpertSpec>(id)
     }
 
     fn check_agents<'a>(&self, agents: impl IntoIterator<Item = &'a str>) -> Result<()> {
@@ -49,13 +45,13 @@ impl ProjectService {
     }
 
     pub fn save_expert(&self, id: Option<&str>, spec: &ExpertSpec) -> Result<Expert> {
-        self.check_agent(&spec.agent)?;
-        self.definitions.save_expert(id, spec)
+        self.check_agents([spec.agent.as_str()])?;
+        self.definitions.save(id, spec)
     }
 
     pub fn save_expert_text(&self, id: Option<&str>, text: &str) -> Result<Expert> {
-        self.check_agent(&crate::definitions::expert::parse(text)?.agent)?;
-        self.definitions.save_expert_text(id, text)
+        self.check_agents([ExpertSpec::parse(text)?.agent.as_str()])?;
+        self.definitions.save_text(id, text)
     }
 
     pub fn delete_expert(&self, id: &str) -> Result<()> {
@@ -71,15 +67,15 @@ impl ProjectService {
                 users.join(", ")
             )));
         }
-        self.definitions.delete_expert(id)
+        self.definitions.delete::<ExpertSpec>(id)
     }
 
     pub fn workflows(&self) -> Vec<Workflow> {
-        self.definitions.workflows()
+        self.definitions.list()
     }
 
     pub fn workflow(&self, id: &str) -> Result<Workflow> {
-        self.definitions.workflow(id)
+        self.definitions.get(id)
     }
 
     /// The workflow's experts and agents exist, and at most one step of a parallel step edits
@@ -89,7 +85,7 @@ impl ProjectService {
         let (experts, agents) = workflow::references(spec);
         let experts: HashMap<&str, Expert> = experts
             .into_iter()
-            .map(|id| Ok((id, self.definitions.expert(id)?)))
+            .map(|id| Ok((id, self.definitions.get(id)?)))
             .collect::<Result<_>>()?;
         self.check_agents(agents)?;
         let edits_files = |step: &Step| match step {
@@ -113,7 +109,7 @@ impl ProjectService {
 
     pub fn save_workflow(&self, id: Option<&str>, spec: &WorkflowSpec) -> Result<Workflow> {
         self.check_workflow(spec)?;
-        self.definitions.save_workflow(id, spec)
+        self.definitions.save(id, spec)
     }
 
     pub fn delete_workflow(&self, id: &str) -> Result<()> {
@@ -129,7 +125,7 @@ impl ProjectService {
                 users.join(", ")
             )));
         }
-        self.definitions.delete_workflow(id)
+        self.definitions.delete::<WorkflowSpec>(id)
     }
 
     /// Has the writer agent write or change an expert's SKILL.md, as git prompts do (ADR 0024).
@@ -145,12 +141,10 @@ impl ProjectService {
             label: "Current file",
             text: current.to_owned(),
         };
-        let text = self
-            .draft(draft, current, EXPERT_ANSWER, writer, "SKILL.md", |t| {
-                expert::parse(t).map(drop)
-            })
+        let (text, spec) = self
+            .draft::<ExpertSpec>(draft, current, EXPERT_ANSWER, writer)
             .await?;
-        self.check_agent(&expert::parse(&text)?.agent)?;
+        self.check_agents([spec.agent.as_str()])?;
         Ok(text)
     }
 
@@ -169,25 +163,19 @@ impl ProjectService {
                 None => "(empty: write a new workflow)".into(),
             },
         };
-        let text = self
-            .draft(draft, current, WORKFLOW_ANSWER, writer, "workflow", |t| {
-                workflow::parse(t).map(drop)
-            })
-            .await?;
-        workflow::parse(&text)
+        let (_, spec) = self.draft(draft, current, WORKFLOW_ANSWER, writer).await?;
+        Ok(spec)
     }
 
     /// Runs the writer on the user's request with the agents and experts to pick from; returns its
-    /// answer once `check` accepts it.
-    async fn draft(
+    /// answer once it parses.
+    async fn draft<S: Kind>(
         &self,
         draft: &Draft<'_>,
         current: Part,
         answer_rule: &str,
         writer: &Writer,
-        what: &str,
-        check: impl Fn(&str) -> Result<()>,
-    ) -> Result<String> {
+    ) -> Result<(String, S)> {
         let agents = self.agent_settings()?.profiles;
         let list = |lines: Vec<String>| match lines.is_empty() {
             true => "(none)".to_owned(),
@@ -224,10 +212,13 @@ impl ProjectService {
         let prompt = crate::prompt::fill(draft.instructions, &parts, answer_rule);
         let (name, answer) = self.write_once(draft.worktree, writer, prompt).await?;
         let text = unfenced(&answer);
-        check(&text).map_err(|e| {
-            Error::Definition(format!("{name} didn't answer with a valid {what}: {e}"))
+        let spec = S::parse(&text).map_err(|e| {
+            Error::Definition(format!(
+                "{name} didn't answer with a valid {}: {e}",
+                S::NOUN
+            ))
         })?;
-        Ok(text)
+        Ok((text, spec))
     }
 }
 

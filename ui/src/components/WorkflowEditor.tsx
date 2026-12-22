@@ -7,11 +7,13 @@ import { api, errorMessage, promptStep, type TaskStep, type WorkflowSpec, type W
 import { keys, useAgentSettings, useExperts, useWorkflows } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { toast } from "../lib/toast";
-import { ChangeWithPrompt, useDraftWorkflow } from "./ChangeWithPrompt";
+import { ChangeWithPrompt, useDraft } from "./ChangeWithPrompt";
+import { ResizeHandle } from "./ResizeHandle";
 import { Segmented } from "./Segmented";
 import { StepInspector } from "./StepInspector";
 import { type NewStep, type Selection, WHOLE_WORKFLOW, WorkflowGraph } from "./WorkflowGraph";
 import { Button, Input, Textarea } from "./ui";
+import { ViewHeader } from "./ViewHeader";
 
 type Mode = "visual" | "yaml" | "both";
 
@@ -26,8 +28,9 @@ export function WorkflowEditor() {
 function Editor({ id, start }: { id: string | null; start: WorkflowSpec }) {
   const qc = useQueryClient();
   const openPage = useUi((s) => s.openPage);
+  const widths = useUi((s) => s.panelWidths);
   const { data: experts = [] } = useExperts();
-  const draftWorkflow = useDraftWorkflow();
+  const draft = useDraft();
   const { data: agents } = useAgentSettings();
   const [spec, setSpec] = useState<WorkflowSpec>({ name: start.name, steps: start.steps });
   const [selected, setSelected] = useState<Selection>(WHOLE_WORKFLOW);
@@ -103,7 +106,11 @@ function Editor({ id, start }: { id: string | null; start: WorkflowSpec }) {
     <WorkflowGraph steps={spec.steps} experts={experts} selected={selected} onSelect={setSelected} onAdd={add} onAddBranch={addBranch} />
   );
   const yamlPane = (
-    <div className="flex min-h-0 min-w-0 flex-1 flex-col border-l border-line">
+    <div
+      className={clsx("pane relative flex min-h-0 min-w-0 flex-col border-l border-line", mode === "yaml" ? "flex-1" : "min-w-[240px]")}
+      style={{ width: mode === "yaml" ? undefined : widths.workflowYaml }}
+    >
+      {mode !== "yaml" && <ResizeHandle panel="workflowYaml" edge="left" />}
       <div className="flex items-center gap-2 border-b border-line px-3 py-1.5 font-mono text-[11px] text-faint">
         <span className="truncate">workflows/{id ?? "new"}.yaml</span>
         <span className={clsx("ml-auto flex items-center gap-1", yamlError ? "text-removed" : "text-added")}>
@@ -123,7 +130,7 @@ function Editor({ id, start }: { id: string | null; start: WorkflowSpec }) {
 
   return (
     <div className="main-view flex h-full flex-col">
-      <header data-tauri-drag-region className="main-view-header flex h-13 shrink-0 items-center gap-2 border-b border-line bg-bar px-5">
+      <ViewHeader className="gap-2">
         <Button variant="ghost" small onClick={() => openPage("workflows")}>
           <ArrowLeft size={13} /> Workflows
         </Button>
@@ -138,7 +145,7 @@ function Editor({ id, start }: { id: string | null; start: WorkflowSpec }) {
         <ChangeWithPrompt
           placeholder="Add a reviewer after the implementer; on failure go back to it, at most twice."
           onChange={async (request) => {
-            setSpec(await draftWorkflow(request, spec));
+            setSpec(await draft.workflow(request, spec));
             toast("Check the change, then save it", "info");
           }}
         />
@@ -155,13 +162,20 @@ function Editor({ id, start }: { id: string | null; start: WorkflowSpec }) {
         <Button variant="primary" onClick={save}>
           Save
         </Button>
-      </header>
-      <div className="flex min-h-0 flex-1 text-[13px]">
-        {mode !== "yaml" && <div className="min-w-0 flex-1 overflow-auto">{graph}</div>}
+      </ViewHeader>
+      <div className="main-view-panes flex min-h-0 flex-1 text-[13px]">
+        {mode !== "yaml" && (
+          <div className="pane flex min-w-[260px] flex-1">
+            <div className="min-w-0 flex-1 overflow-auto">{graph}</div>
+          </div>
+        )}
         {mode !== "visual" && yamlPane}
         {mode !== "yaml" && (
-          <aside className="w-80 shrink-0 overflow-y-auto border-l border-line p-4">
-            <StepInspector spec={spec} selected={selected} experts={experts} onChange={setSpec} onSelect={setSelected} />
+          <aside className="pane relative flex min-w-[240px] border-l border-line" style={{ width: widths.stepInspector }}>
+            <ResizeHandle panel="stepInspector" edge="left" />
+            <div className="min-h-0 flex-1 overflow-y-auto p-4">
+              <StepInspector spec={spec} selected={selected} experts={experts} onChange={setSpec} onSelect={setSelected} />
+            </div>
           </aside>
         )}
       </div>

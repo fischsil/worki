@@ -11,6 +11,7 @@ import { JobSwitch, lastRunOf, RunDuration, StatusPill, useJobActions } from "./
 import { JobPanel } from "./JobPanel";
 import { Menu } from "./Menu";
 import { Button, IconButton, Input, Select } from "./ui";
+import { ViewHeader } from "./ViewHeader";
 
 type StatusFilter = "all" | "needsYou" | "active" | "paused";
 
@@ -41,88 +42,82 @@ export function JobsView() {
   const projectCount = new Set(jobs.map((j) => j.projectId)).size;
 
   return (
-    <div className="main-view flex h-full">
-      <div className="flex min-w-0 flex-1 flex-col">
-      <header
-        data-tauri-drag-region
-        className="main-view-header flex h-13 shrink-0 items-center gap-3 border-b border-line bg-bar px-5"
-      >
-        <Clock size={15} className="text-muted" />
-        <h1 className="text-[14px] font-semibold">Jobs</h1>
-        <span className="text-xs text-muted">
-          {plural(jobs.length, "job")} · {plural(projectCount, "project")}
-        </span>
+    <div className="main-view flex h-full flex-col">
+      <ViewHeader icon={<Clock size={15} className="text-muted" />} title="Jobs" count={<>{plural(jobs.length, "job")} · {plural(projectCount, "project")}</>}>
         <Button className="ml-auto" onClick={() => openDialog({ kind: "job", jobId: null, projectId: project || null })}>
           <Plus size={13} /> New job
         </Button>
-      </header>
-      <div className="pane flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4 text-[13px]">
-        {needsYou.length > 0 && <NeedsYou items={needsYou} />}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="relative w-56">
-            <Search size={13} className="absolute top-2 left-2 text-faint" />
-            <Input className="pl-7" placeholder="Search jobs" value={query} onChange={(e) => setQuery(e.target.value)} />
-          </div>
-          <Select className="h-8 text-[13px]" value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project">
-            <option value="">All projects</option>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </Select>
-          <Select
-            className="h-8 text-[13px]"
-            value={status}
-            onChange={(e) => setStatus(e.target.value as StatusFilter)}
-            aria-label="Status"
-          >
-            <option value="all">All statuses</option>
-            <option value="needsYou">Needs you</option>
-            <option value="active">On</option>
-            <option value="paused">Paused</option>
-          </Select>
-        </div>
-        {isFetched && jobs.length === 0 ? (
-          <Empty onCreate={() => openDialog({ kind: "job", jobId: null, projectId: null })} />
-        ) : (
-          <div role="table" className="flex flex-col divide-y divide-line rounded-lg border border-line">
-            <div role="row" className={clsx(selected ? NARROW_ROW : ROW, "rounded-t-lg bg-panel/60 text-[11px] font-medium text-faint")}>
-              <span>Job</span>
-              {!selected && (
-                <>
-                  <span>Project</span>
-                  <span>Agent</span>
-                  <span>Schedule</span>
-                  <span>Next run</span>
-                </>
-              )}
-              <span>Last run</span>
-              <span>On</span>
-              <span />
+      </ViewHeader>
+      <div className="main-view-panes flex min-h-0 flex-1">
+        <div className="pane flex min-h-0 min-w-[320px] flex-1">
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4 text-[13px]">
+            {needsYou.length > 0 && <NeedsYou items={needsYou} />}
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-56">
+                <Search size={13} className="absolute top-2 left-2 text-faint" />
+                <Input className="pl-7" placeholder="Search jobs" value={query} onChange={(e) => setQuery(e.target.value)} />
+              </div>
+              <Select className="h-8 text-[13px]" value={project} onChange={(e) => setProject(e.target.value)} aria-label="Project">
+                <option value="">All projects</option>
+                {projects.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name}
+                  </option>
+                ))}
+              </Select>
+              <Select
+                className="h-8 text-[13px]"
+                value={status}
+                onChange={(e) => setStatus(e.target.value as StatusFilter)}
+                aria-label="Status"
+              >
+                <option value="all">All statuses</option>
+                <option value="needsYou">Needs you</option>
+                <option value="active">On</option>
+                <option value="paused">Paused</option>
+              </Select>
             </div>
-            {shown.map((group) => (
-              <JobRow
-                key={group.groupId}
-                job={group}
-                projectName={
-                  group.members.length === 1
-                    ? jobProjectName(projects.find((p) => p.id === group.projectId))
-                    : plural(group.members.length, "project")
-                }
-                place={placeLabel(group, projects.find((p) => p.id === group.projectId))}
-                open={selected?.groupId === group.groupId}
-                narrow={!!selected}
-                onToggle={() => setOpen(selected?.groupId === group.groupId ? null : group.groupId)}
-              />
-            ))}
-            {shown.length === 0 && <p className="py-6 text-center text-xs text-muted">No job matches these filters.</p>}
+            {isFetched && jobs.length === 0 ? (
+              <Empty onCreate={() => openDialog({ kind: "job", jobId: null, projectId: null })} />
+            ) : (
+              <div role="table" className="flex flex-col divide-y divide-line rounded-lg border border-line">
+                <div role="row" className={clsx(selected ? NARROW_ROW : ROW, "rounded-t-lg bg-panel/60 text-[11px] font-medium text-faint")}>
+                  <span>Job</span>
+                  {!selected && (
+                    <>
+                      <span>Project</span>
+                      <span>Agent</span>
+                      <span>Schedule</span>
+                      <span>Next run</span>
+                    </>
+                  )}
+                  <span>Last run</span>
+                  <span>On</span>
+                  <span />
+                </div>
+                {shown.map((group) => (
+                  <JobRow
+                    key={group.groupId}
+                    job={group}
+                    projectName={
+                      group.members.length === 1
+                        ? jobProjectName(projects.find((p) => p.id === group.projectId))
+                        : plural(group.members.length, "project")
+                    }
+                    place={placeLabel(group, projects.find((p) => p.id === group.projectId))}
+                    open={selected?.groupId === group.groupId}
+                    narrow={!!selected}
+                    onToggle={() => setOpen(selected?.groupId === group.groupId ? null : group.groupId)}
+                  />
+                ))}
+                {shown.length === 0 && <p className="py-6 text-center text-xs text-muted">No job matches these filters.</p>}
+              </div>
+            )}
+            <p className="mt-auto pt-2 text-[11px] text-faint">Jobs run only while worki is open.</p>
           </div>
-        )}
-        <p className="mt-auto pt-2 text-[11px] text-faint">Jobs run only while worki is open.</p>
+        </div>
+        {selected && <JobPanel key={selected.groupId} group={selected} onClose={() => setOpen(null)} />}
       </div>
-      </div>
-      {selected && <JobPanel key={selected.groupId} group={selected} onClose={() => setOpen(null)} />}
     </div>
   );
 }

@@ -2,9 +2,11 @@
 
 use serde::{Deserialize, Serialize};
 
+use std::path::PathBuf;
+
+use super::Kind;
 use crate::{Error, Result};
 
-pub const EXTENSION: &str = "yaml";
 const VERSION: u32 = 1;
 
 /// What happens when a step fails.
@@ -81,16 +83,6 @@ impl Step {
 pub struct WorkflowSpec {
     pub name: String,
     pub steps: Vec<Step>,
-}
-
-#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase")]
-pub struct Workflow {
-    pub id: String,
-    #[serde(flatten)]
-    pub spec: WorkflowSpec,
-    pub source: String,
-    pub hash: String,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -326,6 +318,23 @@ pub fn references(spec: &WorkflowSpec) -> (Vec<&str>, Vec<&str>) {
         }
     }
     (experts, agents)
+}
+
+impl Kind for WorkflowSpec {
+    const FOLDER: &'static str = "workflows";
+    const NOUN: &'static str = "workflow";
+    fn file(id: &str) -> PathBuf {
+        format!("{id}.yaml").into()
+    }
+    fn name(&self) -> &str {
+        &self.name
+    }
+    fn parse(text: &str) -> Result<Self> {
+        parse(text)
+    }
+    fn render(&self) -> Result<String> {
+        render(self)
+    }
 }
 
 #[cfg(test)]

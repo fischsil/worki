@@ -3,19 +3,15 @@ import clsx from "clsx";
 import { Plus, Trash2, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { api, errorMessage, type Expert, type ExpertPermission, type ExpertSpec } from "../lib/api";
+import { api, errorMessage, type Expert, type ExpertSpec } from "../lib/api";
 import { keys, useAgentNameOf, useExperts } from "../lib/queries";
 import { plural } from "../lib/text";
 import { toast } from "../lib/toast";
-import { AgentChips, Pick } from "./AgentChips";
-import { ChangeWithPrompt, useDraftExpert } from "./ChangeWithPrompt";
+import { ExpertRunsWith } from "./AgentChips";
+import { ChangeWithPrompt, useDraft } from "./ChangeWithPrompt";
 import { ExpertDialog } from "./ExpertDialog";
+import { LibraryView } from "./ViewHeader";
 import { Button, Input, Textarea } from "./ui";
-
-export const PERMISSIONS: { value: ExpertPermission; label: string }[] = [
-  { value: "edit files", label: "can edit files" },
-  { value: "read only", label: "can only read" },
-];
 
 export function useExpertLine() {
   const agentName = useAgentNameOf();
@@ -44,34 +40,33 @@ export function ExpertsView() {
   const [creating, setCreating] = useState(false);
   const line = useExpertLine();
   const qc = useQueryClient();
-  const draft = useDraftExpert();
+  const draft = useDraft();
   const expert = experts.find((e) => e.id === selected) ?? experts[0];
 
   return (
-    <div className="main-view flex h-full flex-col">
-      <header data-tauri-drag-region className="main-view-header flex h-13 shrink-0 items-center gap-3 border-b border-line bg-bar px-5">
-        <UserRound size={15} className="text-muted" />
-        <h1 className="text-[14px] font-semibold">Experts</h1>
-        <span className="text-xs text-muted">{plural(experts.length, "expert")} · for every project</span>
-        <span className="ml-auto" />
-        <ChangeWithPrompt
-          label="Write with a prompt"
-          placeholder="An expert that reviews a change for security problems and only reports them."
-          onChange={async (request) => {
-            const text = await draft(request, "");
-            const created = await api.saveExpertText(null, text);
-            await qc.invalidateQueries({ queryKey: keys.experts });
-            setSelected(created.id);
-          }}
-        />
-        <Button variant="primary" onClick={() => setCreating(true)}>
-          <Plus size={13} /> New expert
-        </Button>
-      </header>
-      <div className="pane flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4 text-[13px]">
-        <p className="max-w-[720px] text-xs text-muted">
-          An expert is one skill with its own agent, model and permissions. A workflow step runs it in a new session.
-        </p>
+    <LibraryView
+      icon={<UserRound size={15} className="text-muted" />}
+      title="Experts"
+      count={`${plural(experts.length, "expert")} · for every project`}
+      intro="An expert is one skill with its own agent, model and permissions. A workflow step runs it in a new session."
+      actions={
+        <>
+          <ChangeWithPrompt
+            label="Write with a prompt"
+            placeholder="An expert that reviews a change for security problems and only reports them."
+            onChange={async (request) => {
+              const text = await draft.expert(request, "");
+              const created = await api.saveExpertText(null, text);
+              await qc.invalidateQueries({ queryKey: keys.experts });
+              setSelected(created.id);
+            }}
+          />
+          <Button variant="primary" onClick={() => setCreating(true)}>
+            <Plus size={13} /> New expert
+          </Button>
+        </>
+      }
+    >
         {isFetched && experts.length === 0 ? (
           <p className="py-10 text-center text-muted">No experts yet. Create one, then use it in a workflow.</p>
         ) : (
@@ -93,15 +88,14 @@ export function ExpertsView() {
             {expert && <ExpertDetail key={expert.id} expert={expert} onDeleted={() => setSelected(null)} />}
           </div>
         )}
-      </div>
       {creating && <ExpertDialog onClose={() => setCreating(false)} onCreated={(e) => setSelected(e.id)} />}
-    </div>
+    </LibraryView>
   );
 }
 
 function ExpertDetail({ expert, onDeleted }: { expert: Expert; onDeleted: () => void }) {
   const qc = useQueryClient();
-  const draftExpert = useDraftExpert();
+  const writer = useDraft();
   const saveExpert = useSaveExpert();
   const [name, setName] = useState(expert.name);
   const [description, setDescription] = useState(expert.description);
@@ -109,15 +103,7 @@ function ExpertDetail({ expert, onDeleted }: { expert: Expert; onDeleted: () => 
   const [draft, setDraft] = useState<string | null>(null);
   useEffect(() => setDraft(null), [text]);
 
-  const spec: ExpertSpec = {
-    name: expert.name,
-    description: expert.description,
-    agent: expert.agent,
-    model: expert.model,
-    effort: expert.effort,
-    permission: expert.permission,
-    instructions: expert.instructions,
-  };
+  const { id, source: _source, hash: _hash, ...spec } = expert;
   const save = (change: Partial<ExpertSpec>) => saveExpert(expert.id, () => api.saveExpert(expert.id, { ...spec, ...change }));
   const saveText = async () => {
     if (draft !== null && (await saveExpert(expert.id, () => api.saveExpertText(expert.id, draft)))) toast(`Saved ${expert.name}`);
@@ -150,24 +136,14 @@ function ExpertDetail({ expert, onDeleted }: { expert: Expert; onDeleted: () => 
         onChange={(e) => setDescription(e.target.value)}
         onBlur={() => description.trim() && description !== expert.description && save({ description: description.trim() })}
       />
-      <div className="leading-9">
-        It runs with <AgentChips value={spec} onChange={(v) => save(v)} />, and it{" "}
-        <Pick value={expert.permission} onChange={(e) => save({ permission: e.target.value as ExpertPermission })} aria-label="Permission">
-          {PERMISSIONS.map((p) => (
-            <option key={p.value} value={p.value}>
-              {p.label}
-            </option>
-          ))}
-        </Pick>
-        .
-      </div>
+      <ExpertRunsWith value={spec} onChange={save} />
       <div className="flex items-center gap-2">
         <span className="text-[12px] font-medium">SKILL.md</span>
         <span className="ml-auto" />
         <ChangeWithPrompt
           placeholder="Also check that the tests cover the change."
           onChange={async (request) => {
-            const changed = await draftExpert(request, draft ?? text ?? "");
+            const changed = await writer.expert(request, draft ?? text ?? "");
             if (await saveExpert(expert.id, () => api.saveExpertText(expert.id, changed))) toast(`Changed ${expert.name}`, "info");
           }}
         />

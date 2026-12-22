@@ -4,9 +4,8 @@ import { useState } from "react";
 import { api, type Expert, type ExpertSpec } from "../lib/api";
 import { keys, useAgentSettings } from "../lib/queries";
 import { useAsyncAction } from "../lib/useAsyncAction";
-import { AgentChips, Pick } from "./AgentChips";
+import { ExpertRunsWith } from "./AgentChips";
 import { Dialog } from "./Dialog";
-import { PERMISSIONS } from "./ExpertsView";
 import { Button, ErrorText, Field, Input, Textarea } from "./ui";
 
 export function ExpertDialog({ onClose, onCreated }: { onClose: () => void; onCreated: (e: Expert) => void }) {
@@ -56,17 +55,7 @@ export function ExpertDialog({ onClose, onCreated }: { onClose: () => void; onCr
             onChange={(e) => set({ description: e.target.value })}
           />
         </Field>
-        <div className="leading-9">
-          It runs with <AgentChips value={spec} onChange={set} />, and it{" "}
-          <Pick value={spec.permission} onChange={(e) => set({ permission: e.target.value as ExpertSpec["permission"] })} aria-label="Permission">
-            {PERMISSIONS.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
-              </option>
-            ))}
-          </Pick>
-          .
-        </div>
+        <ExpertRunsWith value={spec} onChange={set} />
         <Field label="Instructions">
           <Textarea rows={8} value={spec.instructions} placeholder="What the expert does, what it reads and what it produces." onChange={(e) => set({ instructions: e.target.value })} />
         </Field>

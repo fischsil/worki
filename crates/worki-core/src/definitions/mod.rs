@@ -6,15 +6,39 @@ pub mod workflow;
 
 use std::path::{Path, PathBuf};
 
-use sha2::{Digest, Sha256};
+use serde::Serialize;
 
 use crate::{Error, Result};
-pub use expert::{Expert, ExpertSpec, Permission};
-pub use workflow::{OnFailure, Step, Workflow, WorkflowSpec};
+pub use expert::{ExpertSpec, Permission};
+pub use workflow::{OnFailure, Step, WorkflowSpec};
 
-const EXPERTS: &str = "experts";
-const WORKFLOWS: &str = "workflows";
 pub const PERSONAL: &str = "personal";
+
+/// An expert or a workflow as found in a source.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct Definition<S> {
+    pub id: String,
+    #[serde(flatten)]
+    pub spec: S,
+    pub source: String,
+    /// Of the file's text, so a run can record which copy it used.
+    pub hash: String,
+}
+
+pub type Expert = Definition<ExpertSpec>;
+pub type Workflow = Definition<WorkflowSpec>;
+
+/// What the store needs to know of a kind of definition.
+pub trait Kind: Sized {
+    const FOLDER: &'static str;
+    const NOUN: &'static str;
+    /// The file of `id`, inside the kind's folder.
+    fn file(id: &str) -> PathBuf;
+    fn name(&self) -> &str;
+    fn parse(text: &str) -> Result<Self>;
+    fn render(&self) -> Result<String>;
+}
 
 struct Source {
     name: &'static str,
@@ -24,14 +48,6 @@ struct Source {
 pub struct Definitions {
     /// Searched in order; new files go to the first.
     sources: Vec<Source>,
-}
-
-fn hash(text: &str) -> String {
-    Sha256::digest(text.as_bytes())
-        .iter()
-        .take(8)
-        .map(|b| format!("{b:02x}"))
-        .collect()
 }
 
 /// An id names a file or folder, so it must stay inside its folder.
@@ -61,6 +77,14 @@ fn write(path: &Path, text: &str) -> Result<()> {
     Ok(())
 }
 
+fn path<S: Kind>(dir: &Path, id: &str) -> PathBuf {
+    dir.join(S::FOLDER).join(S::file(id))
+}
+
+fn missing<S: Kind>(id: &str) -> Error {
+    Error::Definition(format!("there is no {} \"{id}\"", S::NOUN))
+}
+
 impl Definitions {
     /// Experts in `<dir>/experts`, workflows in `<dir>/workflows`.
     pub fn personal(dir: PathBuf) -> Self {
@@ -72,34 +96,23 @@ impl Definitions {
         }
     }
 
-    fn own(&self) -> &Source {
-        &self.sources[0]
+    fn own(&self) -> &Path {
+        &self.sources[0].dir
     }
 
-    fn expert_file(dir: &Path, id: &str) -> PathBuf {
-        dir.join(EXPERTS).join(id).join(expert::FILE)
-    }
-
-    fn workflow_file(dir: &Path, id: &str) -> PathBuf {
-        dir.join(WORKFLOWS)
-            .join(format!("{id}.{}", workflow::EXTENSION))
-    }
-
-    fn ids(&self, kind: &str) -> Vec<String> {
+    fn ids<S: Kind>(&self) -> Vec<String> {
         let mut ids: Vec<String> = Vec::new();
         for source in &self.sources {
-            let Ok(entries) = std::fs::read_dir(source.dir.join(kind)) else {
+            let Ok(entries) = std::fs::read_dir(source.dir.join(S::FOLDER)) else {
                 continue;
             };
             for entry in entries.flatten() {
                 let name = entry.file_name().to_string_lossy().into_owned();
-                let id = if kind == EXPERTS {
-                    entry.path().join(expert::FILE).is_file().then_some(name)
-                } else {
-                    name.strip_suffix(&format!(".{}", workflow::EXTENSION))
-                        .map(str::to_owned)
-                };
-                if let Some(id) = id.filter(|id| check_id(id).is_ok() && !ids.contains(id)) {
+                let id = name.strip_suffix(".yaml").unwrap_or(&name).to_owned();
+                if check_id(&id).is_ok()
+                    && path::<S>(&source.dir, &id).is_file()
+                    && !ids.contains(&id)
+                {
                     ids.push(id);
                 }
             }
@@ -108,118 +121,70 @@ impl Definitions {
         ids
     }
 
-    fn read_expert(source: &Source, id: &str) -> Option<Result<Expert>> {
-        let text = std::fs::read_to_string(Self::expert_file(&source.dir, id)).ok()?;
-        Some(expert::parse(&text).map(|spec| Expert {
-            id: id.into(),
-            spec,
-            source: source.name.into(),
-            hash: hash(&text),
-        }))
-    }
-
-    fn read_workflow(source: &Source, id: &str) -> Option<Result<Workflow>> {
-        let text = std::fs::read_to_string(Self::workflow_file(&source.dir, id)).ok()?;
-        Some(workflow::parse(&text).map(|spec| Workflow {
-            id: id.into(),
-            spec,
-            source: source.name.into(),
-            hash: hash(&text),
-        }))
-    }
-
-    pub fn expert(&self, id: &str) -> Result<Expert> {
+    /// The file as it is on disk, for editing.
+    pub fn text<S: Kind>(&self, id: &str) -> Result<String> {
         check_id(id)?;
         self.sources
             .iter()
-            .find_map(|s| Self::read_expert(s, id))
-            .unwrap_or_else(|| Err(Error::Definition(format!("there is no expert \"{id}\""))))
-            .map_err(|e| Error::Definition(format!("expert {id}: {e}")))
+            .find_map(|s| std::fs::read_to_string(path::<S>(&s.dir, id)).ok())
+            .ok_or_else(|| missing::<S>(id))
     }
 
-    pub fn workflow(&self, id: &str) -> Result<Workflow> {
+    pub fn get<S: Kind>(&self, id: &str) -> Result<Definition<S>> {
         check_id(id)?;
-        self.sources
-            .iter()
-            .find_map(|s| Self::read_workflow(s, id))
-            .unwrap_or_else(|| Err(Error::Definition(format!("there is no workflow \"{id}\""))))
-            .map_err(|e| Error::Definition(format!("workflow {id}: {e}")))
-    }
-
-    /// Every expert that can be read; a broken file is left out and logged.
-    pub fn experts(&self) -> Vec<Expert> {
-        self.ids(EXPERTS)
-            .iter()
-            .filter_map(|id| self.expert(id).inspect_err(|e| tracing::warn!("{e}")).ok())
-            .collect()
-    }
-
-    pub fn workflows(&self) -> Vec<Workflow> {
-        self.ids(WORKFLOWS)
-            .iter()
-            .filter_map(|id| {
-                self.workflow(id)
-                    .inspect_err(|e| tracing::warn!("{e}"))
-                    .ok()
-            })
-            .collect()
-    }
-
-    /// The SKILL.md as it is on disk, for editing.
-    pub fn expert_text(&self, id: &str) -> Result<String> {
-        check_id(id)?;
-        self.sources
-            .iter()
-            .find_map(|s| std::fs::read_to_string(Self::expert_file(&s.dir, id)).ok())
-            .ok_or_else(|| Error::Definition(format!("there is no expert \"{id}\"")))
-    }
-
-    /// Creates an expert when `id` is `None`, else rewrites it. The id is kept.
-    pub fn save_expert(&self, id: Option<&str>, spec: &ExpertSpec) -> Result<Expert> {
-        let text = expert::render(spec)?;
-        self.save_expert_text(id, &text)
-    }
-
-    pub fn save_expert_text(&self, id: Option<&str>, text: &str) -> Result<Expert> {
-        let spec = expert::parse(text)?;
-        let id = match id {
-            Some(id) => {
-                self.expert(id)?;
-                id.to_owned()
-            }
-            None => new_id(&spec.name, "expert", &self.ids(EXPERTS)),
+        let read = |source: &Source| {
+            let text = std::fs::read_to_string(path::<S>(&source.dir, id)).ok()?;
+            Some(S::parse(&text).map(|spec| Definition {
+                id: id.into(),
+                spec,
+                source: source.name.into(),
+                hash: crate::secrets::fingerprint(&text),
+            }))
         };
-        write(&Self::expert_file(&self.own().dir, &id), text)?;
-        self.expert(&id)
+        self.sources
+            .iter()
+            .find_map(read)
+            .unwrap_or_else(|| Err(missing::<S>(id)))
+            .map_err(|e| Error::Definition(format!("{} {id}: {e}", S::NOUN)))
     }
 
-    pub fn save_workflow(&self, id: Option<&str>, spec: &WorkflowSpec) -> Result<Workflow> {
-        let text = workflow::render(spec)?;
+    /// Every definition that can be read; a broken file is left out and logged.
+    pub fn list<S: Kind>(&self) -> Vec<Definition<S>> {
+        self.ids::<S>()
+            .iter()
+            .filter_map(|id| self.get(id).inspect_err(|e| tracing::warn!("{e}")).ok())
+            .collect()
+    }
+
+    /// Creates a definition when `id` is `None`, else rewrites it. The id is kept.
+    pub fn save<S: Kind>(&self, id: Option<&str>, spec: &S) -> Result<Definition<S>> {
+        self.save_text(id, &spec.render()?)
+    }
+
+    pub fn save_text<S: Kind>(&self, id: Option<&str>, text: &str) -> Result<Definition<S>> {
+        let spec = S::parse(text)?;
         let id = match id {
             Some(id) => {
                 check_id(id)?;
+                if !path::<S>(self.own(), id).is_file() {
+                    return Err(missing::<S>(id));
+                }
                 id.to_owned()
             }
-            None => new_id(&spec.name, "workflow", &self.ids(WORKFLOWS)),
+            None => new_id(spec.name(), S::NOUN, &self.ids::<S>()),
         };
-        write(&Self::workflow_file(&self.own().dir, &id), &text)?;
-        self.workflow(&id)
+        write(&path::<S>(self.own(), &id), text)?;
+        self.get(&id)
     }
 
     /// Only the personal copy is deleted.
-    pub fn delete_expert(&self, id: &str) -> Result<()> {
+    pub fn delete<S: Kind>(&self, id: &str) -> Result<()> {
         check_id(id)?;
-        let dir = self.own().dir.join(EXPERTS).join(id);
-        if dir.exists() {
-            std::fs::remove_dir_all(dir)?;
-        }
-        Ok(())
-    }
-
-    pub fn delete_workflow(&self, id: &str) -> Result<()> {
-        check_id(id)?;
-        let file = Self::workflow_file(&self.own().dir, id);
-        if file.exists() {
+        let folder = self.own().join(S::FOLDER).join(id);
+        let file = path::<S>(self.own(), id);
+        if folder.is_dir() {
+            std::fs::remove_dir_all(folder)?;
+        } else if file.exists() {
             std::fs::remove_file(file)?;
         }
         Ok(())
@@ -253,37 +218,37 @@ mod tests {
     fn ids_come_from_the_first_name_and_stay() {
         let dir = tempfile::tempdir().unwrap();
         let defs = Definitions::personal(dir.path().into());
-        let a = defs.save_expert(None, &spec("Code Reviewer")).unwrap();
-        let b = defs.save_expert(None, &spec("Code Reviewer")).unwrap();
+        let a = defs.save(None, &spec("Code Reviewer")).unwrap();
+        let b = defs.save(None, &spec("Code Reviewer")).unwrap();
         assert_eq!(
             (a.id.as_str(), b.id.as_str()),
             ("code-reviewer", "code-reviewer-2")
         );
-        let renamed = defs
-            .save_expert(Some("code-reviewer"), &spec("Strict"))
-            .unwrap();
+        let renamed = defs.save(Some("code-reviewer"), &spec("Strict")).unwrap();
         assert_eq!(renamed.id, "code-reviewer");
         assert_eq!(renamed.spec.name, "Strict");
         assert_ne!(renamed.hash, a.hash);
         assert!(dir.path().join("experts/code-reviewer/SKILL.md").is_file());
-        assert_eq!(defs.experts().len(), 2);
-        defs.delete_expert("code-reviewer-2").unwrap();
-        assert_eq!(defs.experts().len(), 1);
+        assert_eq!(defs.list::<ExpertSpec>().len(), 2);
+        defs.delete::<ExpertSpec>("code-reviewer-2").unwrap();
+        assert_eq!(defs.list::<ExpertSpec>().len(), 1);
     }
 
     #[test]
     fn workflows_are_files_named_by_id() {
         let dir = tempfile::tempdir().unwrap();
         let defs = Definitions::personal(dir.path().into());
-        let w = defs.save_workflow(None, &flow("Ship it!")).unwrap();
+        let w = defs.save(None, &flow("Ship it!")).unwrap();
         assert_eq!(w.id, "ship-it");
         assert!(dir.path().join("workflows/ship-it.yaml").is_file());
-        defs.save_workflow(Some("ship-it"), &flow("Renamed"))
-            .unwrap();
-        assert_eq!(defs.workflow("ship-it").unwrap().spec.name, "Renamed");
-        assert_eq!(defs.workflows().len(), 1);
-        defs.delete_workflow("ship-it").unwrap();
-        assert!(defs.workflow("ship-it").is_err());
+        defs.save(Some("ship-it"), &flow("Renamed")).unwrap();
+        assert_eq!(
+            defs.get::<WorkflowSpec>("ship-it").unwrap().spec.name,
+            "Renamed"
+        );
+        assert_eq!(defs.list::<WorkflowSpec>().len(), 1);
+        defs.delete::<WorkflowSpec>("ship-it").unwrap();
+        assert!(defs.get::<WorkflowSpec>("ship-it").is_err());
     }
 
     #[test]
@@ -292,10 +257,10 @@ mod tests {
         let defs = Definitions::personal(dir.path().into());
         std::fs::create_dir_all(dir.path().join("workflows")).unwrap();
         std::fs::write(dir.path().join("workflows/bad.yaml"), "name: [").unwrap();
-        assert!(defs.workflows().is_empty());
-        assert!(defs.workflow("bad").is_err());
-        assert!(defs.expert("../x").is_err());
-        assert!(defs.save_workflow(Some("a/b"), &flow("n")).is_err());
-        assert!(defs.save_expert(Some("missing"), &spec("n")).is_err());
+        assert!(defs.list::<WorkflowSpec>().is_empty());
+        assert!(defs.get::<WorkflowSpec>("bad").is_err());
+        assert!(defs.get::<ExpertSpec>("../x").is_err());
+        assert!(defs.save(Some("a/b"), &flow("n")).is_err());
+        assert!(defs.save(Some("missing"), &spec("n")).is_err());
     }
 }

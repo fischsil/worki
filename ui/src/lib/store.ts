@@ -43,13 +43,16 @@ export type Theme = "system" | "light" | "dark";
 
 export const FONT_SIZES = [11, 12, 13, 14, 15, 16, 18];
 
-export type Panel = "sidebar" | "diff" | "changes" | "terminal";
+export type Panel = "sidebar" | "diff" | "changes" | "terminal" | "workflowYaml" | "stepInspector" | "jobPanel";
 
 export const PANEL_LIMITS: Record<Panel, { min: number; max: number; initial: number }> = {
   sidebar: { min: 180, max: 480, initial: 256 },
   diff: { min: 280, max: 1400, initial: 560 },
   changes: { min: 180, max: 600, initial: 280 },
   terminal: { min: 80, max: 1000, initial: 240 },
+  workflowYaml: { min: 240, max: 1200, initial: 420 },
+  stepInspector: { min: 240, max: 640, initial: 320 },
+  jobPanel: { min: 280, max: 900, initial: 380 },
 };
 
 interface UiState {
@@ -183,6 +186,9 @@ export const useUi = create<UiState>()(
         diff: PANEL_LIMITS.diff.initial,
         changes: PANEL_LIMITS.changes.initial,
         terminal: PANEL_LIMITS.terminal.initial,
+        workflowYaml: PANEL_LIMITS.workflowYaml.initial,
+        stepInspector: PANEL_LIMITS.stepInspector.initial,
+        jobPanel: PANEL_LIMITS.jobPanel.initial,
       },
       theme: "system",
       rounded: true,

@@ -7,8 +7,9 @@ import { keys, useWorkflows } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { plural } from "../lib/text";
 import { toast } from "../lib/toast";
-import { ChangeWithPrompt, useDraftWorkflow } from "./ChangeWithPrompt";
+import { ChangeWithPrompt, useDraft } from "./ChangeWithPrompt";
 import { Menu } from "./Menu";
+import { LibraryView } from "./ViewHeader";
 import { WorkflowRuns } from "./WorkflowRuns";
 import { Button, IconButton } from "./ui";
 
@@ -18,32 +19,31 @@ export function WorkflowsView() {
   const { data: workflows = [], isFetched } = useWorkflows();
   const edit = useUi((s) => s.editWorkflow);
   const qc = useQueryClient();
-  const draftWorkflow = useDraftWorkflow();
+  const draft = useDraft();
 
   return (
-    <div className="main-view flex h-full flex-col">
-      <header data-tauri-drag-region className="main-view-header flex h-13 shrink-0 items-center gap-3 border-b border-line bg-bar px-5">
-        <WorkflowIcon size={15} className="text-muted" />
-        <h1 className="text-[14px] font-semibold">Workflows</h1>
-        <span className="text-xs text-muted">{plural(workflows.length, "workflow")} · for every project</span>
-        <span className="ml-auto" />
-        <ChangeWithPrompt
-          label="Write with a prompt"
-          placeholder="Plan the ticket, implement it, review it and go back to the implementer when the review fails."
-          onChange={async (request) => {
-            const created = await api.saveWorkflow(null, await draftWorkflow(request, null));
-            await qc.invalidateQueries({ queryKey: keys.workflows });
-            edit(created.id);
-          }}
-        />
-        <Button variant="primary" onClick={() => edit(null)}>
-          <Plus size={13} /> New workflow
-        </Button>
-      </header>
-      <div className="pane flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4 text-[13px]">
-        <p className="max-w-[720px] text-xs text-muted">
-          A workflow is a chain of steps: experts, prompts and your OK. Run it in a worktree now, or let a job run it on a schedule.
-        </p>
+    <LibraryView
+      icon={<WorkflowIcon size={15} className="text-muted" />}
+      title="Workflows"
+      count={`${plural(workflows.length, "workflow")} · for every project`}
+      intro="A workflow is a chain of steps: experts, prompts and your OK. Run it in a worktree now, or let a job run it on a schedule."
+      actions={
+        <>
+          <ChangeWithPrompt
+            label="Write with a prompt"
+            placeholder="Plan the ticket, implement it, review it and go back to the implementer when the review fails."
+            onChange={async (request) => {
+              const created = await api.saveWorkflow(null, await draft.workflow(request, null));
+              await qc.invalidateQueries({ queryKey: keys.workflows });
+              edit(created.id);
+            }}
+          />
+          <Button variant="primary" onClick={() => edit(null)}>
+            <Plus size={13} /> New workflow
+          </Button>
+        </>
+      }
+    >
         {isFetched && workflows.length === 0 ? (
           <p className="py-10 text-center text-muted">No workflows yet.</p>
         ) : (
@@ -59,9 +59,8 @@ export function WorkflowsView() {
             ))}
           </div>
         )}
-        <WorkflowRuns />
-      </div>
-    </div>
+      <WorkflowRuns />
+    </LibraryView>
   );
 }
 

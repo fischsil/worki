@@ -190,10 +190,14 @@ fn row_to_run(r: &Row) -> rusqlite::Result<WorkflowRun> {
 }
 
 impl Store {
-    fn insert_workflow_run(&self, run: &WorkflowRun) -> Result<()> {
-        self.conn().execute(
+    /// Saves the run, and shows its state on the job run it is, if any.
+    fn put_workflow_run(&self, run: &WorkflowRun) -> Result<()> {
+        let conn = self.conn();
+        conn.execute(
             "INSERT INTO workflow_runs (id, project_id, job_run_id, worktree_path, plan, status, message, steps, started_at, finished_at, seen, workflow_id)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)",
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+             ON CONFLICT(id) DO UPDATE SET status = excluded.status, message = excluded.message,
+             steps = excluded.steps, finished_at = excluded.finished_at, seen = excluded.seen",
             params![
                 run.id,
                 run.project_id,
@@ -207,23 +211,6 @@ impl Store {
                 run.finished_at,
                 run.seen,
                 run.plan.workflow_id,
-            ],
-        )?;
-        Ok(())
-    }
-
-    /// Saves the run's state, and shows it on the job run it is, if any.
-    fn update_workflow_run_state(&self, run: &WorkflowRun) -> Result<()> {
-        let conn = self.conn();
-        conn.execute(
-            "UPDATE workflow_runs SET status = ?2, message = ?3, steps = ?4, finished_at = ?5, seen = ?6 WHERE id = ?1",
-            params![
-                run.id,
-                run.status.as_str(),
-                run.message,
-                serde_json::to_string(&run.steps)?,
-                run.finished_at,
-                run.seen,
             ],
         )?;
         if let Some(job_run) = &run.job_run_id {
@@ -247,12 +234,11 @@ impl Store {
         filter: &str,
         args: impl rusqlite::Params,
     ) -> Result<Vec<WorkflowRun>> {
-        let conn = self.conn();
-        let mut stmt = conn.prepare(&format!(
-            "{SELECT} {filter} ORDER BY started_at DESC, rowid DESC"
-        ))?;
-        let rows = stmt.query_map(args, row_to_run)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        self.query_all(
+            &format!("{SELECT} {filter} ORDER BY started_at DESC, rowid DESC"),
+            args,
+            row_to_run,
+        )
     }
 
     fn get_workflow_run(&self, id: &str) -> Result<WorkflowRun> {
@@ -319,7 +305,7 @@ impl ProjectService {
             finished_at: None,
             seen: false,
         };
-        self.store.insert_workflow_run(&run)?;
+        self.store.put_workflow_run(&run)?;
         self.store
             .prune_workflow_runs(&workflow.id, KEEP_RUNS, now() - KEEP_RUN_SECS)?;
         Ok(run)
@@ -367,7 +353,7 @@ impl ProjectService {
                 step.finished_at = Some(now());
             }
         }
-        self.store.update_workflow_run_state(&run)?;
+        self.store.put_workflow_run(&run)?;
         Ok(run)
     }
 
@@ -407,23 +393,15 @@ mod tests {
 
     use RunStatus::{Done, Failed};
 
+    fn go(step: usize, attempt: u32) -> Next {
+        Next::Start { step, attempt }
+    }
+
     #[test]
     fn steps_run_in_order_until_the_last() {
         let plan = [expert(OnFailure::Stop), Step::WaitForMe];
-        assert_eq!(
-            next(&plan, &[]),
-            Next::Start {
-                step: 0,
-                attempt: 1
-            }
-        );
-        assert_eq!(
-            next(&plan, &[ran(0, Done)]),
-            Next::Start {
-                step: 1,
-                attempt: 1
-            }
-        );
+        assert_eq!(next(&plan, &[]), go(0, 1));
+        assert_eq!(next(&plan, &[ran(0, Done)]), go(1, 1));
         assert_eq!(next(&plan, &[ran(0, Done), ran(1, Done)]), Next::Done);
         assert_eq!(next(&[], &[]), Next::Done);
     }
@@ -445,21 +423,9 @@ mod tests {
             expert(OnFailure::BackTo { step: 1, max: 2 }),
         ];
         let mut history = vec![ran(0, Done), ran(1, Failed)];
-        assert_eq!(
-            next(&plan, &history),
-            Next::Start {
-                step: 0,
-                attempt: 2
-            }
-        );
+        assert_eq!(next(&plan, &history), go(0, 2));
         history.extend([ran(0, Done), ran(1, Failed)]);
-        assert_eq!(
-            next(&plan, &history),
-            Next::Start {
-                step: 0,
-                attempt: 3
-            }
-        );
+        assert_eq!(next(&plan, &history), go(0, 3));
         history.extend([ran(0, Done), ran(1, Failed)]);
         assert!(
             matches!(next(&plan, &history), Next::Fail(m) if m.contains("after going back 2 times"))
@@ -480,13 +446,7 @@ mod tests {
         let mut history = vec![ran(0, Done), branch(0, Done), branch(1, Done)];
         assert_eq!(next(&plan, &history), Next::Done);
         history[2].status = Failed;
-        assert_eq!(
-            next(&plan, &history),
-            Next::Start {
-                step: 0,
-                attempt: 2
-            }
-        );
+        assert_eq!(next(&plan, &history), go(0, 2));
         let run = WorkflowRun {
             steps: history.clone(),
             ..stored_run()
@@ -540,9 +500,9 @@ mod tests {
             .insert_project(&crate::store::tests::project("p", "/r"))
             .unwrap();
         let mut run = stored_run();
-        store.insert_workflow_run(&run).unwrap();
+        store.put_workflow_run(&run).unwrap();
         run.status = RunStatus::Done;
-        store.update_workflow_run_state(&run).unwrap();
+        store.put_workflow_run(&run).unwrap();
         assert_eq!(store.get_workflow_run("w").unwrap(), run);
         store.prune_workflow_runs("ship", 0, 10).unwrap();
         assert!(store.get_workflow_run("w").is_err());

@@ -1,7 +1,7 @@
 import { Sparkles } from "lucide-react";
 import { useState } from "react";
 
-import { api, type WorkflowSpec, type Writer } from "../lib/api";
+import { api, type WorkflowSpec } from "../lib/api";
 import { askPrompt } from "../lib/askPrompts";
 import { useProjects } from "../lib/queries";
 import { useUi } from "../lib/store";
@@ -18,27 +18,19 @@ function useWriterPlace(): string | null {
   return selected ?? projects[0]?.repoPath ?? null;
 }
 
-function useDraft() {
+/** Has the writer agent write an expert's SKILL.md or a workflow: a new one when `current` is empty. */
+export function useDraft() {
   const worktreePath = useWriterPlace();
   const writer = useWriter();
-  return <T,>(draft: (worktreePath: string, writer: Writer) => Promise<T>) => {
+  const place = () => {
     if (!worktreePath) throw new Error("Add a project first");
-    return draft(worktreePath, writer);
+    return worktreePath;
   };
-}
-
-/** Has the writer agent write an expert's SKILL.md: a new one when `current` is empty. */
-export function useDraftExpert() {
-  const draft = useDraft();
-  return (request: string, current: string) =>
-    draft((worktreePath, writer) => api.draftExpert(worktreePath, askPrompt("expert"), request, current, writer));
-}
-
-/** Has the writer agent write a workflow: a change of `current`, or a new one without it. */
-export function useDraftWorkflow() {
-  const draft = useDraft();
-  return (request: string, current: WorkflowSpec | null) =>
-    draft((worktreePath, writer) => api.draftWorkflow(worktreePath, askPrompt("workflow"), request, current, writer));
+  return {
+    expert: (request: string, current: string) => api.draftExpert(place(), askPrompt("expert"), request, current, writer),
+    workflow: (request: string, current: WorkflowSpec | null) =>
+      api.draftWorkflow(place(), askPrompt("workflow"), request, current, writer),
+  };
 }
 
 /** The same "Change with a prompt" action for experts and workflows: asks what to change, then
