@@ -336,7 +336,9 @@ impl Tools for Delegation {
                 name: "run_agent".into(),
                 description: format!(
                 "Runs another coding agent once on a task and returns its final answer. It works \
-on its own, without this conversation, so give it everything it needs. Agents: {names}. \
+on its own, without this conversation, so give it everything it needs. For a task in your own \
+worktree that doesn't need a different agent, use your built-in subagents instead, if you have \
+them. Agents: {names}. \
 `list_projects` names the projects and worktrees it can run in."
             ),
                 input_schema: json!({

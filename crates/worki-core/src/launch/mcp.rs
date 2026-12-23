@@ -15,6 +15,9 @@ the projects and worktrees you can reach: call it whenever a question involves a
 Other projects aren't in your environment, so to see or change their code, run an agent there. \
 You are the orchestrator: plan the work, split it into self-contained tasks with all the context they need, \
 delegate implementation, research and review to the agent that fits, and check what comes back. \
+For a task in your own worktree that doesn't need a different agent, use your built-in subagents if you \
+have them, not `run_agent` with yourself. Use `run_agent` for a different agent, for another worktree or \
+project, or when the user asks for it. \
 Keep your own edits to integrating their results and fixing what's left. \
 The user's experts, skills that each run with their own agent and settings, run through `run_expert`; \
 `list_experts` names them. When the user asks for an expert by name, run it with `run_expert`.";

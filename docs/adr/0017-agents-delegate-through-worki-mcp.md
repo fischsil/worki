@@ -44,6 +44,11 @@ A host socket or port isn't reachable from every isolation ([0009](0009-agent-st
   every caller gets, says other projects' code is only reachable through an agent there and to call
   `list_projects`. That sentence is what makes agents look: with the list only in a tool
   description, which Claude loads on demand, Claude said it couldn't see another project's code.
+- **Subagents before self-delegation**: `ORCHESTRATOR_PROMPT` and `run_agent`'s description tell
+  the caller to use its built-in subagents for a task in its own worktree that doesn't need a
+  different agent. They run in the caller's session with its permissions, and the chat can show
+  their steps. This is guidance only: worki doesn't refuse a caller running its own agent, as not
+  every agent has subagents and another worktree or project needs `run_agent`.
 - **Callers**:
   - Claude, chat and terminal: `--mcp-config` and `MCP_TOOL_TIMEOUT`.
   - Codex, chat and terminal: `-c mcp_servers.worki.*`.
