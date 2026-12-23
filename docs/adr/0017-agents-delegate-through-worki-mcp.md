@@ -21,9 +21,10 @@ A host socket or port isn't reachable from every isolation ([0009](0009-agent-st
   no token. A request on a session's pipes can only come from that session.
 - **worki speaks MCP on its end** (`worki-pty/src/mcp.rs`). `initialize` is answered at any time,
   so an agent that restarts its server reconnects. Each call runs on its own thread.
-- **Delegates** (`crates/worki-app/src/delegate.rs`) go through `prepare` and `delegate_request`. They
-  print only their final answer (`claude -p`, `codex exec -o`, `agy -p`, `grok -p`,
-  `opencode run`). Their autonomy follows the target's isolation, the same as Codex chats: confined
+- **Delegates** (`crates/worki-app/src/delegate.rs`) go through `prepare` and `delegate_request`.
+  Claude (`-p --output-format stream-json`) and Codex (`exec --json`) print a JSON line per step,
+  which `delegate/output.rs` reads the answer from. `agy -p`, `grok -p` and `opencode run` print
+  only their final answer. Their autonomy follows the target's isolation, the same as Codex chats: confined
   skips permissions, None may only edit. `opencode run` turns down what would need asking, so on
   None a `permission` config in `OPENCODE_CONFIG_CONTENT` makes bash and web fetches ask; confined
   delegates set it to `{}` so they don't inherit their caller's config.
@@ -32,6 +33,13 @@ A host socket or port isn't reachable from every isolation ([0009](0009-agent-st
   timeouts (`MCP_TOOL_TIMEOUT_SECS`).
   An agy or Grok delegate that asks for a sign-in on stderr (it waits for a browser login) is
   stopped at once with the chat's sign-in hint.
+- **Progress**: while a delegate runs, worki reports its latest step, at most every 2 s, to two
+  places: as MCP `notifications/progress` for callers that send a `progressToken`, and as a
+  `ToolProgress` event in the caller's chat. The chat needs its own path because Claude's
+  stream-json and Codex's app-server drop MCP progress. The event names the tool call by the id
+  the caller passes in `_meta` (`claudecode/toolUseId`, Codex `callId`). ACP callers pass none, so
+  their chats show no steps. agy, Grok and OpenCode delegates only report that worki gets their
+  environment ready. `run_expert` reports nothing: its chat is open beside the caller's.
 - **Targets**: the caller's own project, any worktree. Another project only if it lets the
   caller's project in under "Agents from other projects may run tasks here"
   (`ProjectEnvironment::delegation`): no other project (the default), every project, or only the
@@ -44,6 +52,11 @@ A host socket or port isn't reachable from every isolation ([0009](0009-agent-st
   every caller gets, says other projects' code is only reachable through an agent there and to call
   `list_projects`. That sentence is what makes agents look: with the list only in a tool
   description, which Claude loads on demand, Claude said it couldn't see another project's code.
+- **Subagents before self-delegation**: `ORCHESTRATOR_PROMPT` and `run_agent`'s description tell
+  the caller to use its built-in subagents for a task in its own worktree that doesn't need a
+  different agent. They run in the caller's session with its permissions, and the chat can show
+  their steps. This is guidance only: worki doesn't refuse a caller running its own agent, as not
+  every agent has subagents and another worktree or project needs `run_agent`.
 - **Callers**:
   - Claude, chat and terminal: `--mcp-config` and `MCP_TOOL_TIMEOUT`.
   - Codex, chat and terminal: `-c mcp_servers.worki.*`.
@@ -75,8 +88,8 @@ A host socket or port isn't reachable from every isolation ([0009](0009-agent-st
 - **Claude** names the tool `mcp__worki__run_agent`.
 - **Codex** names it `worki.run_agent`.
   - It passes MCP servers only the variables in `env_vars`.
-  - `codex exec` waits on stdin, so delegates get `</dev/null`. Its stdout carries progress, so
-    the answer is read from `-o <file>`.
+  - `codex exec` waits on stdin, so delegates get `</dev/null`. With `--json` the last
+    `agent_message` is the answer.
   - Without approvals, an MCP tool is approved only by
     `default_tools_approval_mode="approve"`; `"auto"` still refuses.
 - **agy** names the tool `mcp_worki_run_agent`; in ACP it's a tool call of kind `other` with
@@ -96,8 +109,8 @@ A host socket or port isn't reachable from every isolation ([0009](0009-agent-st
 
 ## Consequences
 
-- One MCP client per session. A delegate is only visible as the tool's result; no tab opens. The
-  chat shows the delegate's icon while it works.
+- One MCP client per session. A delegate is only visible in its tool call; no tab opens. The
+  chat shows the delegate's icon and latest step while it works.
 - A delegate acts with the target's isolation, secrets and accounts. That's why other projects
   must opt in.
 - A Codex chat in None isolation switched to the `never` policy can't run `run_agent`.

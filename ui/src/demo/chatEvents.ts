@@ -156,7 +156,9 @@ export const chatEvents: object[] = [
  * its end-to-end tests, each in its own sandbox. Stamped like the hero's steps. */
 const delegate = (id: string, agent: string, task: string, answer: string | null) => [
   { type: "toolCall", id, name: "mcp__worki__run_agent", parent: null, input: { agent, task } },
-  ...(answer === null ? [] : [{ type: "toolResult", id, parent: null, isError: false, output: answer }]),
+  answer === null
+    ? { type: "toolProgress", id, text: "Bash pnpm test checkout" }
+    : { type: "toolResult", id, parent: null, isError: false, output: answer },
 ];
 
 export const agentsSteps: [number, object[]][] = [

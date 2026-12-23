@@ -1,10 +1,11 @@
 import { save } from "../lib/native";
 import DOMPurify from "dompurify";
 import { Download, Maximize2, X, ZoomIn, ZoomOut } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 
 import { api, errorMessage } from "../lib/api";
+import { openUrl } from "../lib/native";
 import { useBackCloses } from "../lib/back";
 import { useIsDark } from "../lib/theme";
 import { toast } from "../lib/toast";
@@ -137,6 +138,7 @@ const LIGHT = {
   darkMode: false,
   fontFamily: FONT,
   fontSize: "14px",
+  strokeWidth: 1.25,
   background: "#ffffff",
   primaryColor: "#eaf2fd",
   primaryBorderColor: "#93b9ec",
@@ -176,11 +178,25 @@ const DARK = {
   clusterBorder: "#3a3a3c",
   noteBkgColor: "#3a3220",
   noteBorderColor: "#7a6224",
+  noteTextColor: "#f5f5f7",
   actorBkg: "#1f2d42",
   actorBorder: "#4c97f0",
   signalColor: "#a1a1a6",
   labelBoxBkgColor: "#1f2d42",
 };
+
+const MERMAID_CSS = `
+  &.mermaid-flowchart .node rect:is(:not([rx]), [rx="5"]), & .statediagram-state rect { rx: 8px; ry: 8px; }
+  & .cluster rect { rx: 12px; ry: 12px; }
+  & .flowchart-link:not([stroke-width]), & .transition:not([stroke-width]) { stroke-width: 1.5px; }
+  & .edgeLabel rect { rx: 4px; ry: 4px; stroke: none; }
+  & text:not([font-weight]) { font-weight: 450; }
+`;
+
+/** Mermaid takes no stylesheet of ours, so it goes into the drawing, where exports carry it too. */
+function styled(svg: string, id: string): string {
+  return svg.replace(/^<svg[^>]*>/, (root) => `${root}<style>${MERMAID_CSS.replaceAll("&", `#${id}`)}</style>`);
+}
 
 function MermaidDiagram({ source }: { source: string }) {
   const dark = useIsDark();
@@ -197,14 +213,16 @@ function MermaidDiagram({ source }: { source: string }) {
         securityLevel: "strict",
         theme: "base",
         themeVariables: dark ? DARK : LIGHT,
-        flowchart: { curve: "basis", padding: 14, nodeSpacing: 36, rankSpacing: 48 },
+        // Literal colors: apps that open saved SVG files don't all support CSS variables.
+        output: { cssVariables: false },
+        flowchart: { padding: 14, nodeSpacing: 36, rankSpacing: 48 },
         sequence: { actorMargin: 60, boxMargin: 8, mirrorActors: false },
       });
       try {
         if (!(await mermaid.parse(source, { suppressErrors: true }))) throw new Error("incomplete");
         const { svg } = await mermaid.render(`chat-mermaid-${id}`, source);
         if (!cancelled) {
-          setSvg(svg);
+          setSvg(styled(svg, `chat-mermaid-${id}`));
           setFailed(false);
         }
       } catch {
@@ -221,6 +239,15 @@ function MermaidDiagram({ source }: { source: string }) {
   return <Drawing svg={svg} name="diagram" className="border border-line bg-panel" background={dark ? DARK.background : LIGHT.background} />;
 }
 
+function followLink(e: MouseEvent<Element>) {
+  const link = (e.target as Element).closest("a");
+  if (!link) return;
+  e.preventDefault();
+  e.stopPropagation();
+  const href = link.getAttribute("href") ?? link.getAttribute("xlink:href");
+  if (href && /^(https?|mailto):/i.test(href)) openUrl(href).catch(() => {});
+}
+
 function Drawing({ svg, name, className, background }: { svg: string; name: string; className: string; background: string }) {
   const box = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
@@ -229,6 +256,7 @@ function Drawing({ svg, name, className, background }: { svg: string; name: stri
       <div
         ref={box}
         onClick={() => setOpen(true)}
+        onClickCapture={followLink}
         title="Click to open"
         className={`flex cursor-zoom-in justify-center overflow-x-auto rounded-md p-3 [&_svg]:h-auto [&_svg]:max-w-full ${className}`}
         dangerouslySetInnerHTML={{ __html: svg }}
@@ -295,6 +323,7 @@ function Viewer({
     >
       <div
         ref={content}
+        onClickCapture={followLink}
         className={`rounded-md p-3 select-none ${className} ${className.includes("bg-") ? "" : "bg-panel"}`}
         dangerouslySetInnerHTML={{ __html: sized }}
       />
@@ -413,6 +442,7 @@ function ZoomViewer({ tools, onClose, children }: { tools?: ReactNode; onClose: 
         ref={stage}
         className="relative min-h-0 flex-1 cursor-grab touch-none overflow-hidden active:cursor-grabbing"
         onPointerDown={(e) => {
+          if ((e.target as Element).closest("a")) return;
           pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
           e.currentTarget.setPointerCapture(e.pointerId);
           startGesture();

@@ -5,7 +5,7 @@
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Child, ChildStdin, Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -56,10 +56,50 @@ impl Cancel {
     }
 }
 
+/// A running tool call, as far as the tool needs to know its caller.
+pub struct Call {
+    pub cancel: Cancel,
+    /// The id the caller's conversation has for this call, from the agents that pass it on.
+    pub tool_call_id: Option<String>,
+    progress_token: Value,
+    progress_sent: AtomicU64,
+    send: Reply,
+}
+
+impl Call {
+    fn new(params: &Value, cancel: Cancel, send: Reply) -> Self {
+        let meta = &params["_meta"];
+        Self {
+            cancel,
+            tool_call_id: meta["claudecode/toolUseId"]
+                .as_str()
+                .or(meta["callId"].as_str())
+                .map(str::to_owned),
+            progress_token: meta["progressToken"].clone(),
+            progress_sent: AtomicU64::new(0),
+            send,
+        }
+    }
+
+    /// Tells the caller's MCP client what the call is doing, if it asked to know.
+    pub fn progress(&self, message: &str) {
+        if self.progress_token.is_null() {
+            return;
+        }
+        (self.send)(
+            json!({ "jsonrpc": "2.0", "method": "notifications/progress", "params": {
+                "progressToken": self.progress_token,
+                "progress": self.progress_sent.fetch_add(1, Ordering::SeqCst) + 1,
+                "message": message,
+            }}),
+        );
+    }
+}
+
 /// The tools of one session. Calls may block for as long as they run.
 pub trait Tools: Send + Sync {
     fn list(&self) -> Vec<ToolSpec>;
-    fn call(&self, name: &str, args: Value, cancel: &Cancel) -> ToolOutcome;
+    fn call(&self, name: &str, args: Value, call: &Call) -> ToolOutcome;
 }
 
 type Reply = Arc<dyn Fn(Value) + Send + Sync>;
@@ -128,8 +168,9 @@ impl Server {
         let (tools, calls) = (self.tools.clone(), self.calls.clone());
         let name = params["name"].as_str().unwrap_or_default().to_owned();
         let args = params["arguments"].clone();
+        let call = Call::new(params, cancel, send.clone());
         std::thread::spawn(move || {
-            let outcome = tools.call(&name, args, &cancel);
+            let outcome = tools.call(&name, args, &call);
             lock(&calls).remove(&key);
             send(json!({ "jsonrpc": "2.0", "id": id, "result": {
                 "content": [{ "type": "text", "text": outcome.text }],
@@ -230,9 +271,14 @@ mod tests {
             }]
         }
 
-        fn call(&self, name: &str, args: Value, cancel: &Cancel) -> ToolOutcome {
+        fn call(&self, name: &str, args: Value, call: &Call) -> ToolOutcome {
+            if args["report"] == true {
+                call.progress("one");
+                call.progress("two");
+                return ToolOutcome::ok(call.tool_call_id.clone().unwrap_or_default());
+            }
             if args["wait"] == true {
-                while !cancel.is_cancelled() {
+                while !call.cancel.is_cancelled() {
                     std::thread::sleep(Duration::from_millis(10));
                 }
                 return ToolOutcome::error("cancelled");
@@ -294,6 +340,31 @@ mod tests {
             send,
         );
         assert_eq!(recv(&rx)["error"]["code"], -32601);
+    }
+
+    #[test]
+    fn reports_progress_before_the_result_to_callers_that_ask() {
+        let server = Server::new(Arc::new(Echo));
+        let (send, rx) = collect();
+        server.handle(
+            r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"echo","arguments":{"report":true},"_meta":{"claudecode/toolUseId":"toolu_1","progressToken":2}}}"#,
+            send.clone(),
+        );
+        for (progress, message) in [(1, "one"), (2, "two")] {
+            let sent = recv(&rx);
+            assert_eq!(sent["method"], "notifications/progress");
+            assert_eq!(
+                sent["params"],
+                json!({ "progressToken": 2, "progress": progress, "message": message })
+            );
+        }
+        assert_eq!(recv(&rx)["result"]["content"][0]["text"], "toolu_1");
+
+        server.handle(
+            r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"echo","arguments":{"report":true},"_meta":{"callId":"exec-1"}}}"#,
+            send,
+        );
+        assert_eq!(recv(&rx)["result"]["content"][0]["text"], "exec-1");
     }
 
     #[test]

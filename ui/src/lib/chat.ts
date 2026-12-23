@@ -27,6 +27,8 @@ export type ChatItem =
       name: string;
       input: Record<string, unknown>;
       result: { output: string; images: SentAttachment[]; isError: boolean } | null;
+      /** What the running call does now, when worki knows. */
+      progress: string | null;
       /** What a subagent did for this tool call. */
       children: ChatItem[];
     }
@@ -120,12 +122,18 @@ export class ChatModel {
             name: event.name,
             input: asObject(event.input),
             result: null,
+            progress: null,
             children: [],
           });
         break;
       case "toolResult": {
         const item = this.byKey.get(event.id);
         if (item?.kind === "tool") this.replace({ ...item, result: { output: event.output, images: event.images ?? [], isError: event.isError } });
+        break;
+      }
+      case "toolProgress": {
+        const item = this.byKey.get(event.id);
+        if (item?.kind === "tool") this.replace({ ...item, progress: event.text });
         break;
       }
       case "permission":

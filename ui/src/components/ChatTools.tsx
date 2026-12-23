@@ -65,6 +65,9 @@ function DelegatedCall({ tool }: { tool: Tool }) {
           </span>
         )}
       </button>
+      {!tool.result && tool.progress && (
+        <span className="ml-5 min-w-0 truncate px-1 fs-chat-xs text-faint">{tool.progress}</span>
+      )}
       {open && (
         <div className="ml-4 flex flex-col gap-2 border-l border-line py-1 pl-3">
           <MarkdownText text={delegated.task} />
