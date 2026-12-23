@@ -82,6 +82,11 @@ pub enum ChatEvent {
         is_error: bool,
         parent: Option<String>,
     },
+    /// What a tool call that's still running does now, from worki itself.
+    ToolProgress {
+        id: String,
+        text: String,
+    },
     /// The agent waits for the user to allow a tool call or answer its questions.
     Permission {
         request_id: String,

@@ -413,6 +413,18 @@ impl SessionHost {
         url.context("the image is gone")
     }
 
+    /// Shows what the running tool call `tool_call` of chat session `id` does now.
+    pub fn tool_progress(&self, id: &str, tool_call: &str, text: &str) -> Result<()> {
+        let session = self.get(id)?;
+        session.io.chat().context("not a chat session")?;
+        let event = ChatEvent::ToolProgress {
+            id: tool_call.into(),
+            text: text.into(),
+        };
+        emit(&session, &self.on_change, vec![event]);
+        Ok(())
+    }
+
     /// Stops what a chat agent is doing; it waits for the next message afterwards.
     pub fn interrupt(&self, id: &str) -> Result<()> {
         self.call(id, Call::Interrupt)

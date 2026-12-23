@@ -85,12 +85,13 @@ export function useDelegation(tool: Tool | undefined): Delegation | null {
 export function Activity({ chat, root }: { chat: Chat; root: string }) {
   const now = useNow(true);
   const tools = runningTools(chat.items);
-  const delegated = useDelegation(tools.at(-1));
+  const running = tools.at(-1);
+  const delegated = useDelegation(running);
   return (
     <div className="flex min-w-0 items-center gap-2 fs-chat-xs text-muted">
       {delegated ? <AgentIcon command={delegated.command} /> : <Spinner seed={chat.turnStarted ?? 0} />}
       <span className="shimmer min-w-0 truncate">
-        {delegated ? `${delegated.name} is working on: ${delegated.task}` : activityLabel(chat, tools, root)}…
+        {delegated ? `${delegated.name}: ${running?.progress ?? delegated.task}` : activityLabel(chat, tools, root)}…
       </span>
       {chat.turnStarted && <span className="shrink-0 text-faint tabular-nums">{elapsed(chat.turnStarted, now)}</span>}
     </div>
