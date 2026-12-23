@@ -182,15 +182,6 @@ const DARK = {
   labelBoxBkgColor: "#1f2d42",
 };
 
-const MERMAID_CSS = `
-  .node rect, .node polygon, .node circle, .node ellipse, .node path { stroke-width: 1.25px; }
-  .node rect { rx: 8px; ry: 8px; }
-  .cluster rect { rx: 12px; ry: 12px; }
-  .edgePath .path, .flowchart-link { stroke-width: 1.5px; }
-  .edgeLabel rect { rx: 4px; ry: 4px; }
-  .label, .nodeLabel, text { font-weight: 450; }
-`;
-
 function MermaidDiagram({ source }: { source: string }) {
   const dark = useIsDark();
   const id = useId().replace(/[^a-zA-Z0-9]/g, "");
@@ -206,10 +197,7 @@ function MermaidDiagram({ source }: { source: string }) {
         securityLevel: "strict",
         theme: "base",
         themeVariables: dark ? DARK : LIGHT,
-        themeCSS: MERMAID_CSS,
-        // Plain SVG text instead of HTML labels, so the diagram also converts to PNG.
-        htmlLabels: false,
-        flowchart: { htmlLabels: false, curve: "basis", padding: 14, nodeSpacing: 36, rankSpacing: 48 },
+        flowchart: { curve: "basis", padding: 14, nodeSpacing: 36, rankSpacing: 48 },
         sequence: { actorMargin: 60, boxMargin: 8, mirrorActors: false },
       });
       try {
