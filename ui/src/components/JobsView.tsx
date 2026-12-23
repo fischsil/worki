@@ -1,5 +1,5 @@
 import clsx from "clsx";
-import { Clock, MoreHorizontal, Pause, Pencil, Play, Search, Trash2 } from "lucide-react";
+import { Clock, MoreHorizontal, Pause, Play, Search, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { type JobOverview, type JobRun, runNeedsUser } from "../lib/api";
@@ -116,7 +116,6 @@ export function JobsView() {
                   place={placeLabel(group, projects.find((p) => p.id === group.projectId))}
                   open={selected?.groupId === group.groupId}
                   onToggle={() => select(selected?.groupId === group.groupId ? null : group.groupId)}
-                  onEdit={() => select(group.groupId)}
                 />
               ))}
               {shown.length === 0 && <p className="py-6 text-center text-xs text-muted">No job matches these filters.</p>}
@@ -154,10 +153,8 @@ function JobRow({
   place,
   open,
   onToggle,
-  onEdit,
 }: {
   job: JobGroup;
-  onEdit: () => void;
   projectName: string;
   place: string;
   open: boolean;
@@ -190,11 +187,6 @@ function JobRow({
             )}
             items={[
               { label: "Run now", icon: <Play size={13} />, onSelect: () => run.mutate() },
-              {
-                label: "Edit job…",
-                icon: <Pencil size={13} />,
-                onSelect: onEdit,
-              },
               {
                 label: job.enabled ? "Pause" : "Turn on",
                 icon: job.enabled ? <Pause size={13} /> : <Play size={13} />,
