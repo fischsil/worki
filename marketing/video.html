@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>worki video</title>
+<style>
+  :root { --bg: #0b0b0f; --fg: #f4f4f6; --muted: #c4c4c9; --faint: #9a9aa0; --accent: #4c97f0;
+    --violet: #a855f7; --pink: #ec4899; --green: #34d399; --amber: #fbbf24; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { width: 1920px; height: 1080px; overflow: hidden; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  #stage { position: absolute; inset: 0; }
+  #bg { position: absolute; inset: 0; overflow: hidden; }
+  .orb { position: absolute; width: 1400px; height: 1400px; border-radius: 50%; }
+  #floor { position: absolute; left: -1000px; right: -1000px; top: 560px; height: 1400px; transform-origin: 50% 0;
+    transform: perspective(700px) rotateX(72deg);
+    background-image: linear-gradient(rgb(76 151 240 / 0.35) 2px, transparent 2px), linear-gradient(90deg, rgb(76 151 240 / 0.35) 2px, transparent 2px);
+    background-size: 120px 120px;
+    -webkit-mask-image: linear-gradient(to bottom, transparent, black 25%, black 50%, transparent); }
+  .dot { position: absolute; border-radius: 50%; background: #fff; }
+  #vignette { position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(ellipse at center, transparent 45%, rgb(0 0 0 / 0.75) 100%); }
+  #flash { position: absolute; inset: 0; background: #fff; opacity: 0; pointer-events: none; }
+  #bars { position: absolute; inset: 0; pointer-events: none; }
+  #bars div { position: absolute; left: 0; right: 0; height: 0; background: #000; }
+
+  .scene { position: absolute; inset: 0; display: none; perspective: 1800px; }
+  .w { display: inline-block; white-space: pre; }
+  .eyebrow { font-size: 26px; font-weight: 700; letter-spacing: 0.22em; text-transform: uppercase; color: var(--accent); }
+  .headline { font-size: 76px; font-weight: 800; letter-spacing: -0.03em; line-height: 1.05; }
+  .grad .w { background: linear-gradient(90deg, var(--accent), var(--violet) 55%, var(--pink)); padding-bottom: 0.08em;
+    -webkit-background-clip: text; background-clip: text; color: transparent; }
+  .caption { position: absolute; left: 0; right: 0; top: 52px; text-align: center; z-index: 5; }
+  .caption .headline { margin-top: 10px; }
+  .card { position: absolute; border-radius: 22px; overflow: hidden; background: #000;
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12), 0 40px 120px rgb(0 0 0 / 0.75), 0 0 80px rgb(76 151 240 / 0.18); }
+  .card img { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+  .glare { position: absolute; top: -20%; bottom: -20%; width: 40%; left: 0;
+    background: linear-gradient(100deg, transparent, rgb(255 255 255 / 0.16) 45%, rgb(255 255 255 / 0.28) 50%, rgb(255 255 255 / 0.16) 55%, transparent); }
+  .mono { font-family: "SF Mono", ui-monospace, Menlo, monospace; font-variant-ligatures: none; }
+  .ring { position: absolute; left: 50%; top: 50%; border-radius: 50%; border: 6px solid var(--accent); }
+  .center { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; }
+
+  #intro .icon { width: 230px; height: 230px; }
+  #intro .word { font-size: 120px; font-weight: 900; letter-spacing: -0.04em; margin-top: 10px; }
+  #streak { position: absolute; left: 0; right: 0; top: 539px; height: 2px;
+    background: linear-gradient(90deg, transparent, #fff, transparent); box-shadow: 0 0 30px 6px rgb(76 151 240 / 0.8); }
+
+  #names .name { position: absolute; left: 0; right: 0; top: 50%; text-align: center; font-size: 220px; font-weight: 900;
+    letter-spacing: -0.045em; line-height: 1; margin-top: -110px; }
+  #names .all { position: absolute; left: 0; right: 0; top: 50%; margin-top: -70px; text-align: center; font-size: 140px;
+    font-weight: 900; letter-spacing: -0.04em; }
+
+  #tag .big { font-size: 120px; font-weight: 900; letter-spacing: -0.045em; line-height: 1.08; }
+
+  #hero .card { left: 320px; top: 236px; width: 1280px; height: 800px; }
+  #fan .card { left: 460px; top: 270px; width: 1000px; height: 625px; }
+
+  #iso .card { left: 510px; top: 270px; width: 900px; height: 562px; }
+  .chip { position: absolute; padding: 22px 30px; border-radius: 20px; background: rgb(22 22 28 / 0.92);
+    box-shadow: inset 0 0 0 2px rgb(76 151 240 / 0.55), 0 20px 60px rgb(0 0 0 / 0.6), 0 0 40px rgb(76 151 240 / 0.25); }
+  .chip b { display: block; font-size: 34px; font-weight: 800; }
+  .chip span { font-size: 22px; color: var(--faint); }
+
+  #phones .phone { position: absolute; top: 250px; width: 344px; height: 744px; border-radius: 52px; overflow: hidden;
+    box-shadow: 0 0 0 10px #2a2a2e, 0 0 0 11px rgb(255 255 255 / 0.18), 0 40px 100px rgb(0 0 0 / 0.75), 0 0 90px rgb(168 85 247 / 0.25); }
+  #phones .phone img { width: 100%; height: 100%; }
+
+  .mont .card { left: 260px; top: 230px; width: 1400px; height: 875px; }
+  .mont .label { position: absolute; left: 0; right: 0; top: 70px; text-align: center; font-size: 104px; font-weight: 900; letter-spacing: -0.04em; }
+
+  #wall .grid { position: absolute; left: 50%; top: 50%; width: 3400px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 40px; }
+  #wall .grid img { width: 100%; border-radius: 16px; box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12), 0 20px 60px rgb(0 0 0 / 0.6); }
+  #wall .shade { position: absolute; inset: 0; background: radial-gradient(ellipse at center, rgb(11 11 15 / 0.88) 25%, rgb(11 11 15 / 0.35) 70%); }
+  #wall .headline { font-size: 104px; font-weight: 900; letter-spacing: -0.04em; }
+
+  #end .icon { width: 190px; height: 190px; }
+  #end .word { font-size: 150px; font-weight: 900; letter-spacing: -0.05em; margin-top: 4px; line-height: 1.05; }
+  #end .sub { font-size: 34px; color: var(--muted); margin-top: 6px; }
+  #cmd { margin-top: 48px; font-size: 36px; line-height: 1.6; padding: 26px 44px; border-radius: 18px; text-align: left; min-width: 780px;
+    background: #17171c; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.14), 0 0 60px rgb(76 151 240 / 0.25); }
+  #cmd .p { color: var(--green); }
+  .cursor { display: inline-block; width: 18px; height: 40px; background: var(--fg); vertical-align: -6px; margin-left: 4px; }
+  #end .meta { margin-top: 40px; font-size: 28px; color: var(--faint); }
+  #end .meta b { color: var(--fg); font-weight: 700; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div id="bg">
+    <div class="orb" id="orb1"></div><div class="orb" id="orb2"></div><div class="orb" id="orb3"></div>
+    <div id="floor"></div>
+  </div>
+
+  <div class="scene" id="intro">
+    <div id="streak"></div>
+    <div class="ring"></div><div class="ring"></div>
+    <div class="center"><img class="icon" src="assets/icon.png" alt=""><div class="word split">worki</div></div>
+  </div>
+
+  <div class="scene" id="names">
+    <div class="name">Claude Code</div><div class="name">Codex</div><div class="name">Antigravity</div>
+    <div class="name">Grok</div><div class="name">OpenCode</div>
+    <div class="all words">All at once.</div>
+  </div>
+
+  <div class="scene" id="tag">
+    <div class="center">
+      <div class="big words l1">Let coding agents run free.</div>
+      <div class="big words l2 grad">Locked in their own sandbox.</div>
+    </div>
+  </div>
+
+  <div class="scene" id="hero">
+    <div class="caption"><div class="eyebrow">One task, one worktree</div><div class="headline words">Every agent. Its own worktree.</div></div>
+    <div class="card"><img src="assets/hero.png" alt=""><div class="glare"></div></div>
+  </div>
+
+  <div class="scene" id="fan">
+    <div class="caption"><div class="eyebrow">Side by side</div><div class="headline words">Running in parallel.</div><div class="headline words h2 grad">Handing each other tasks.</div></div>
+    <div class="card"><img src="assets/chat.png" alt=""></div>
+    <div class="card"><img src="assets/terminal.png" alt=""></div>
+    <div class="card"><img src="assets/agents.png" alt=""><div class="glare"></div></div>
+  </div>
+
+  <div class="scene" id="iso">
+    <div class="caption"><div class="eyebrow">Isolation, built in</div><div class="headline words">Only the worktree. <span class="grad">Nothing else.</span></div></div>
+    <div class="ring"></div>
+    <div class="card"><img src="assets/isolation.png" alt=""><div class="glare"></div></div>
+    <div class="chip" style="left:110px;top:330px"><b>User Isolation</b><span>a hidden user</span></div>
+    <div class="chip" style="left:1440px;top:330px"><b>Docker (sbx)</b><span>a microVM per worktree</span></div>
+    <div class="chip" style="left:110px;top:720px"><b>Docker / Podman</b><span>a container per worktree</span></div>
+    <div class="chip" style="left:1440px;top:720px"><b>Apple containers</b><span>a lightweight VM</span></div>
+  </div>
+
+  <div class="scene" id="phones">
+    <div class="caption"><div class="eyebrow">On your phone</div><div class="headline words">Check in from the couch.</div></div>
+    <div class="phone"><img src="assets/phone-main.png" alt=""></div>
+    <div class="phone"><img src="assets/phone-chat.png" alt=""></div>
+    <div class="phone"><img src="assets/phone-jobs.png" alt=""></div>
+  </div>
+
+  <div class="scene mont" id="m1"><div class="label words">Scheduled jobs.</div><div class="card"><img src="assets/jobs.png" alt=""><div class="glare"></div></div></div>
+  <div class="scene mont" id="m2"><div class="label words">Several accounts.</div><div class="card"><img src="assets/accounts.png" alt=""><div class="glare"></div></div></div>
+  <div class="scene mont" id="m3"><div class="label words grad">Git, built in.</div><div class="card"><img src="assets/branch.png" alt=""><div class="glare"></div></div></div>
+
+  <div class="scene" id="wall">
+    <div class="grid">
+      <img src="assets/hero.png"><img src="assets/agents.png"><img src="assets/jobs.png"><img src="assets/isolation.png">
+      <img src="assets/branch.png"><img src="assets/chat.png"><img src="assets/accounts.png"><img src="assets/terminal.png">
+      <img src="assets/agents.png"><img src="assets/hero.png"><img src="assets/isolation.png"><img src="assets/jobs.png">
+      <img src="assets/accounts.png"><img src="assets/branch.png"><img src="assets/terminal.png"><img src="assets/chat.png">
+    </div>
+    <div class="shade"></div>
+    <div class="center"><div class="headline words">Built for running</div><div class="headline words grad">many agents at once.</div></div>
+  </div>
+
+  <div class="scene" id="end">
+    <div class="ring"></div><div class="ring"></div>
+    <div class="center">
+      <img class="icon" src="assets/icon.png" alt="">
+      <div class="word split">worki</div>
+      <div class="sub words">Coding agents in parallel, each in its own sandbox.</div>
+      <div id="cmd" class="mono"><div><span class="p">$</span> <span id="typed1"></span><span id="cursor1" class="cursor"></span></div><div><span class="p">$</span> <span id="typed2"></span><span id="cursor2" class="cursor"></span></div></div>
+      <div class="meta"><b>macOS</b> &amp; <b>Linux</b> · free and open source · <b>github.com/fischsil/worki</b></div>
+    </div>
+  </div>
+
+  <div id="vignette"></div>
+</div>
+<div id="bars"><div id="barT" style="top:0"></div><div id="barB" style="bottom:0"></div></div>
+<div id="flash"></div>
+
+<script>
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, x) => a + (b - a) * x;
+const out3 = x => 1 - Math.pow(1 - clamp(x), 3);
+const out5 = x => 1 - Math.pow(1 - clamp(x), 5);
+const inOut = x => { x = clamp(x); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+const in3 = x => Math.pow(clamp(x), 3);
+const back = (x, s = 2.2) => { x = clamp(x) - 1; return 1 + (s + 1) * x * x * x + s * x * x; };
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+function rand(i) { const x = Math.sin(i * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
+
+for (const el of $$('.words')) {
+  const walk = node => {
+    for (const c of [...node.childNodes]) {
+      if (c.nodeType === 3) {
+        const frag = document.createDocumentFragment();
+        c.textContent.split(/(\s+)/).forEach(part => {
+          if (!part) return;
+          if (/^\s+$/.test(part)) { frag.append(part); return; }
+          const s = document.createElement('span'); s.className = 'w'; s.textContent = part; frag.append(s);
+        });
+        c.replaceWith(frag);
+      } else walk(c);
+    }
+  };
+  walk(el);
+}
+for (const el of $$('.split')) {
+  el.innerHTML = [...el.textContent].map(ch => `<span class="w">${ch}</span>`).join('');
+}
+
+const bg = $('#bg');
+const DOTS = [...Array(80)].map((_, i) => {
+  const d = document.createElement('div'); d.className = 'dot'; bg.append(d);
+  return { d, x: rand(i) * 1920, y: rand(i + 99) * 1080, sp: 20 + rand(i + 7) * 90, r: 1 + rand(i + 3) * 3, a: 0.15 + rand(i + 5) * 0.5 };
+});
+
+function pop(el, t, at, { dur = 0.55, from = 0.3, blur = 18, y = 0, s = 2.2 } = {}) {
+  const p = (t - at) / dur;
+  if (p <= 0) { el.style.opacity = 0; return; }
+  const k = back(p, s);
+  el.style.opacity = clamp(p * 3);
+  el.style.transform = `translateY(${(1 - out3(p)) * y}px) scale(${lerp(from, 1, k)})`;
+  el.style.filter = p < 1 ? `blur(${(1 - out3(p)) * blur}px)` : 'none';
+}
+function popWords(el, t, at, gap = 0.07, opts = {}) {
+  $$('.w', el).forEach((w, i) => pop(w, t, at + i * gap, { y: 60, ...opts }));
+}
+
+// Scene windows [start, end]
+const S = {
+  intro: [0, 3.3], names: [3.2, 6.3], tag: [6.2, 9.4], hero: [9.3, 13.6], fan: [13.5, 18.2], iso: [18.1, 23.0],
+  phones: [22.9, 27.6], m1: [27.5, 29.4], m2: [29.3, 31.2], m3: [31.1, 33.1], wall: [33.0, 37.2], end: [37.1, 45],
+};
+const DURATION = 45;
+const FLASHES = [0.75, 3.2, 7.55, 9.3, 18.1, 27.5, 37.1];
+const SHAKES = [[0.75, 26], [7.55, 22], [9.55, 12], [18.6, 16], [37.35, 24]];
+
+function envelope(id, t) {
+  const [s, e] = S[id];
+  const el = $('#' + id);
+  if (t < s || t > e) { el.style.display = 'none'; return null; }
+  el.style.display = 'block';
+  const pin = out5((t - s) / 0.35), pout = in3((t - (e - 0.3)) / 0.3);
+  const isMont = el.classList.contains('mont');
+  if (id === 'intro' || id === 'end') { el.style.opacity = id === 'end' ? 1 : 1 - pout; el.style.transform = `scale(${1 + pout * 0.6})`; el.style.filter = 'none'; }
+  else if (isMont) {
+    el.style.opacity = 1;
+    el.style.transform = `translateX(${(1 - pin) * 1500 - pout * 1500}px) skewX(${(1 - pin) * -8 + pout * 8}deg)`;
+    el.style.filter = `blur(${(1 - pin) * 30 + pout * 30}px)`;
+  } else {
+    el.style.opacity = Math.min(pin, 1 - pout);
+    el.style.transform = `scale(${lerp(0.8, 1, pin) + pout * 0.35})`;
+    el.style.filter = pin < 1 || pout > 0 ? `blur(${(1 - pin) * 16 + pout * 24}px)` : 'none';
+  }
+  return t - s;
+}
+
+function card3d(card, lt, dur, { fromZ = -1600, fromRY = -45, fromRX = 25, drift = 10, delay = 0.1 } = {}) {
+  const p = out5((lt - delay) / 1.1);
+  const d = inOut((lt - 1) / (dur - 1));
+  card.style.opacity = clamp((lt - delay) * 4);
+  card.style.transform = `translateZ(${lerp(fromZ, 0, p)}px) rotateY(${lerp(fromRY, 0, p) + lerp(-drift / 2, drift / 2, d)}deg) rotateX(${lerp(fromRX, 0, p) + lerp(3, -2, d)}deg)`;
+  const g = $('.glare', card);
+  if (g) g.style.transform = `translateX(${lerp(-150, 400, out3((lt - 0.9) / 1.2))}%)`;
+}
+
+function rings(scene, t, at) {
+  $$('.ring', scene).forEach((r, i) => {
+    const p = (t - at - i * 0.12) / 1.0;
+    const sz = lerp(100, 2400, out3(p));
+    r.style.width = r.style.height = sz + 'px';
+    r.style.marginLeft = r.style.marginTop = -sz / 2 + 'px';
+    r.style.opacity = p > 0 && p < 1 ? (1 - p) * 0.9 : 0;
+    r.style.borderWidth = lerp(14, 1, clamp(p)) + 'px';
+  });
+}
+
+function seek(t) {
+  const hue = [[76, 151, 240], [168, 85, 247], [236, 72, 153]];
+  [['#orb1', 0], ['#orb2', 1], ['#orb3', 2]].forEach(([sel, i]) => {
+    const o = $(sel), [r, g, b] = hue[i];
+    o.style.background = `radial-gradient(circle, rgb(${r} ${g} ${b} / 0.22), transparent 62%)`;
+    o.style.left = `${260 + i * 400 + Math.sin(t * 0.35 + i * 2) * 500 - 700}px`;
+    o.style.top = `${540 + Math.cos(t * 0.28 + i * 1.7) * 320 - 700}px`;
+  });
+  const floorOn = t > 9.3 && t < 37.2 ? 1 : 0.35;
+  $('#floor').style.backgroundPosition = `0 ${t * 160}px`;
+  $('#floor').style.opacity = floorOn;
+  for (const p of DOTS) {
+    const y = ((p.y - t * p.sp) % 1100 + 1100) % 1100 - 10;
+    p.d.style.transform = `translate(${p.x + Math.sin(t + p.y) * 20}px, ${y}px)`;
+    p.d.style.width = p.d.style.height = p.r * 2 + 'px';
+    p.d.style.opacity = p.a;
+  }
+
+  let fl = 0;
+  for (const f of FLASHES) if (t >= f) fl = Math.max(fl, 0.85 * Math.exp(-(t - f) * 9));
+  $('#flash').style.opacity = fl;
+  let sx = 0, sy = 0, sr = 0;
+  for (const [at, amp] of SHAKES) if (t >= at) {
+    const k = amp * Math.exp(-(t - at) * 7);
+    sx += Math.sin(t * 83) * k; sy += Math.cos(t * 71) * k; sr += Math.sin(t * 61) * k * 0.03;
+  }
+  $('#stage').style.transform = `translate(${sx}px, ${sy}px) rotate(${sr}deg)`;
+  const bar = 90 * out3(t / 0.6) * (1 - out3((t - 2.6) / 0.6));
+  $('#barT').style.height = $('#barB').style.height = bar + 'px';
+
+  let lt;
+  if ((lt = envelope('intro', t)) !== null) {
+    const k = $('#intro');
+    const sp = out3(lt / 0.7);
+    $('#streak').style.transform = `scaleX(${sp})`;
+    $('#streak').style.opacity = 1 - clamp((lt - 0.7) / 0.3);
+    const icon = $('.icon', k);
+    pop(icon, t, 0.55, { dur: 0.5, from: 3.5, blur: 30, s: 1.6 });
+    rings(k, t, 0.75);
+    $$('.w', $('.word', k)).forEach((w, i) => pop(w, t, 1.15 + i * 0.07, { y: 80, from: 0.2 }));
+    const zoom = in3((lt - 2.7) / 0.6);
+    $('.center', k).style.transform = `scale(${1 + zoom * 4})`;
+  }
+
+  if ((lt = envelope('names', t)) !== null) {
+    const names = $$('.name', $('#names'));
+    const colors = ['#f4f4f6', '#4c97f0', '#a855f7', '#ec4899', '#34d399'];
+    names.forEach((n, i) => {
+      const a = 0.05 + i * 0.4, p = (lt - a) / 0.4;
+      const on = p >= 0 && p < 1;
+      n.style.opacity = on ? 1 : 0;
+      n.style.color = colors[i];
+      n.style.transform = `scale(${lerp(1.9, 1, out5(p / 0.4)) + p * 0.08}) translateX(${(i % 2 ? 1 : -1) * (1 - out5(p / 0.35)) * 200}px)`;
+      n.style.filter = `blur(${(1 - out5(p / 0.3)) * 24}px)`;
+    });
+    popWords($('.all', $('#names')), t, S.names[0] + 2.1, 0.12, { from: 2.4, y: 0, blur: 30, s: 1.4 });
+  }
+
+  if ((lt = envelope('tag', t)) !== null) {
+    const k = $('#tag');
+    popWords($('.l1', k), t, S.tag[0] + 0.15, 0.09);
+    popWords($('.l2', k), t, 7.35, 0.05, { from: 2.6, y: 0, blur: 30, s: 1.2 });
+  }
+
+  if ((lt = envelope('hero', t)) !== null) {
+    const k = $('#hero');
+    popWords($('.headline', k), t, S.hero[0] + 0.3, 0.08);
+    pop($('.eyebrow', k), t, S.hero[0] + 0.15, { from: 0.8, blur: 8 });
+    card3d($('.card', k), lt, 4.3, { fromZ: -2400, fromRY: 0, fromRX: 60, drift: 12 });
+    const img = $('.card img', k);
+    img.style.transformOrigin = '55% 45%';
+    img.style.transform = `scale(${lerp(1, 1.25, inOut((lt - 1.5) / 2.8))})`;
+  }
+
+  if ((lt = envelope('fan', t)) !== null) {
+    const k = $('#fan');
+    pop($('.eyebrow', k), t, S.fan[0] + 0.15, { from: 0.8, blur: 8 });
+    const swap = 2.4;
+    const [h1, h2] = $$('.headline', k);
+    popWords(h1, t, S.fan[0] + 0.3, 0.08);
+    h1.style.display = lt < swap ? 'block' : 'none';
+    h2.style.display = lt >= swap ? 'block' : 'none';
+    popWords(h2, t, S.fan[0] + swap, 0.07, { from: 2, y: 0, blur: 24, s: 1.4 });
+    const cards = $$('.card', k);
+    const target = [[-470, -320, 32], [470, -320, -32], [0, 0, 0]];
+    cards.forEach((c, i) => {
+      const p = out5((lt - 0.2 - i * 0.22) / 1.0);
+      const spread = out5((lt - swap) / 0.8);
+      const [x, z, ry] = target[i];
+      const sx = lerp(x * 0.35, x, spread) * p + (1 - p) * (i === 2 ? 0 : x * 2.5);
+      c.style.opacity = clamp((lt - 0.2 - i * 0.22) * 4);
+      c.style.zIndex = i === 2 ? 3 : 1;
+      c.style.transform = `translateX(${sx}px) translateY(${(1 - p) * 900}px) translateZ(${lerp(-1200, z, p)}px) rotateY(${ry * lerp(0.4, 1, spread) + Math.sin(lt * 0.9 + i) * 2}deg) rotateX(${(1 - p) * 40 + 4}deg)`;
+    });
+    const g = $('.glare', cards[2]);
+    g.style.transform = `translateX(${lerp(-150, 400, out3((lt - swap - 0.3) / 1.2))}%)`;
+  }
+
+  if ((lt = envelope('iso', t)) !== null) {
+    const k = $('#iso');
+    pop($('.eyebrow', k), t, S.iso[0] + 0.15, { from: 0.8, blur: 8 });
+    popWords($('.headline', k), t, S.iso[0] + 0.3, 0.08);
+    const card = $('.card', k);
+    card3d(card, lt, 4.9, { fromZ: -2000, fromRY: 70, fromRX: 0, drift: 8 });
+    const lock = out3((lt - 0.5) / 0.4);
+    card.style.boxShadow = `0 0 0 ${lerp(30, 3, lock)}px rgb(76 151 240 / ${0.9 * lock}), 0 0 ${lerp(200, 90, lock)}px rgb(76 151 240 / ${0.45 * lock}), 0 40px 120px rgb(0 0 0 / 0.75)`;
+    rings(k, t, S.iso[0] + 0.5);
+    $$('.chip', k).forEach((c, i) => {
+      const at = S.iso[0] + 1.1 + i * 0.28;
+      const p = (t - at) / 0.6;
+      const dir = i % 2 ? 1 : -1;
+      c.style.opacity = clamp(p * 3);
+      c.style.transform = `translateX(${(1 - out5(p)) * -dir * 380}px) scale(${lerp(0.2, 1, back(p, 2.4))}) translateY(${Math.sin(lt * 1.6 + i) * 6}px)`;
+      c.style.filter = p < 1 ? `blur(${(1 - out3(p)) * 16}px)` : 'none';
+    });
+  }
+
+  if ((lt = envelope('phones', t)) !== null) {
+    const k = $('#phones');
+    pop($('.eyebrow', k), t, S.phones[0] + 0.15, { from: 0.8, blur: 8 });
+    popWords($('.headline', k), t, S.phones[0] + 0.3, 0.08);
+    const layout = [[-12, -440, 50], [0, 0, 0], [12, 440, 50]];
+    $$('.phone', k).forEach((el, i) => {
+      const p = (lt - 0.3 - [1, 0, 2][i] * 0.18) / 1.0;
+      const [rot, dx, dy] = layout[i];
+      const e = out5(p), b = back(p, 1.8);
+      el.style.left = `${960 - 172 + dx * e}px`;
+      el.style.opacity = clamp(p * 4);
+      el.style.zIndex = i === 1 ? 2 : 1;
+      el.style.transform = `translateY(${(1 - b) * 900 + dy * e + Math.sin(lt * 1.4 + i) * 10}px) rotateY(${(1 - e) * 140 * (i - 1 || 1) + Math.sin(lt * 0.8 + i) * 6}deg) rotateZ(${rot * e * 0.6}deg)`;
+    });
+  }
+
+  for (const id of ['m1', 'm2', 'm3']) {
+    if ((lt = envelope(id, t)) === null) continue;
+    const k = $('#' + id);
+    popWords($('.label', k), t, S[id][0] + 0.15, 0.08, { from: 2.2, y: 0, blur: 24, s: 1.4 });
+    const card = $('.card', k);
+    card.style.transform = `perspective(1800px) rotateY(${lerp(-8, 8, lt / 2)}deg) scale(${lerp(0.96, 1.04, lt / 2)})`;
+    $('.glare', card).style.transform = `translateX(${lerp(-150, 400, out3((lt - 0.3) / 1.1))}%)`;
+  }
+
+  if ((lt = envelope('wall', t)) !== null) {
+    const k = $('#wall');
+    const p = inOut(lt / 4.2);
+    $('.grid', k).style.transform = `translate(-50%, -50%) rotateX(32deg) rotateZ(-14deg) translateY(${lerp(500, -350, p)}px) scale(${lerp(0.75, 0.95, p)})`;
+    $('.shade', k).style.opacity = out3((lt - 0.6) / 0.8);
+    const [h1, h2] = $$('.headline', k);
+    popWords(h1, t, S.wall[0] + 1.0, 0.09);
+    popWords(h2, t, S.wall[0] + 1.6, 0.09, { from: 2.2, y: 0, blur: 24, s: 1.4 });
+  }
+
+  if ((lt = envelope('end', t)) !== null) {
+    const k = $('#end');
+    pop($('.icon', k), t, S.end[0] + 0.15, { dur: 0.5, from: 4, blur: 30, s: 1.6 });
+    rings(k, t, S.end[0] + 0.3);
+    $$('.w', $('.word', k)).forEach((w, i) => pop(w, t, S.end[0] + 0.55 + i * 0.07, { y: 90, from: 0.2 }));
+    popWords($('.sub', k), t, S.end[0] + 1.0, 0.04, { from: 0.6, y: 30, blur: 10, s: 1.2 });
+    pop($('#cmd'), t, S.end[0] + 1.5, { from: 0.6, y: 40, blur: 12, s: 1.6 });
+    const lines = [['brew tap fischsil/tap', 2.0, 0.9], ['brew install --cask worki', 3.1, 1.1]];
+    lines.forEach(([text, at, dur], i) => {
+      const n = Math.floor(clamp((lt - at) / dur) * text.length);
+      $('#typed' + (i + 1)).textContent = text.slice(0, n);
+      const active = i === 0 ? lt < 3.1 : lt >= 3.1;
+      const blink = n < text.length || Math.floor(lt * 2) % 2 === 0;
+      $('#cursor' + (i + 1)).style.opacity = active && blink ? 1 : 0;
+    });
+    pop($('.meta', k), t, S.end[0] + 4.4, { from: 0.8, y: 20, blur: 8 });
+    $('.center', k).style.transform = `scale(${lerp(1, 1.04, lt / 7.9)})`;
+  }
+}
+
+window.DURATION = DURATION;
+window.seek = seek;
+window.ready = Promise.all($$('img').map(i => i.decode()));
+seek(Number(new URLSearchParams(location.search).get('t') || 0));
+</script>
+</body>
+</html>
