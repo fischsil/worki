@@ -2,13 +2,13 @@
 //! its environment, and its `run_agent` tool runs another agent once on a task, there or in a
 //! worktree of a project that allows it, and returns its final answer.
 
-use std::collections::{HashMap, VecDeque};
-use std::io::{BufRead, BufReader, Read};
+mod output;
+mod run;
+
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::App;
 use serde_json::{json, Value};
@@ -17,10 +17,11 @@ use worki_core::launch::{
 };
 use worki_core::{AgentProfile, DelegationAccess, Isolation, Project, Worktree};
 use worki_isolation::LaunchRequest;
-use worki_pty::mcp::{Cancel, McpLink, ToolOutcome, ToolSpec, Tools};
+use worki_pty::mcp::{Call, McpLink, ToolOutcome, ToolSpec, Tools};
 
 use crate::sessions::{prepare, Prepared};
 use crate::{blocking, err, AppState, State};
+use run::run;
 
 #[derive(Default)]
 pub struct McpLinks(Mutex<HashMap<String, McpLink>>);
@@ -71,6 +72,7 @@ pub async fn start_link(
     };
     let tools = Arc::new(Delegation {
         app: state.app.clone(),
+        session: id.to_owned(),
         project_id: project.id.clone(),
         worktree: worktree.to_owned(),
     });
@@ -95,6 +97,7 @@ pub async fn start_link(
 /// The tools of one agent session, which runs in `worktree` of `project_id`.
 struct Delegation {
     app: App,
+    session: String,
     project_id: String,
     worktree: PathBuf,
 }
@@ -259,7 +262,7 @@ impl Delegation {
         text
     }
 
-    fn run_expert(&self, args: &Value, cancel: &Cancel) -> Result<ToolOutcome, String> {
+    fn run_expert(&self, args: &Value, call: &Call) -> Result<ToolOutcome, String> {
         let text = |key: &str| args[key].as_str().filter(|s| !s.trim().is_empty());
         let expert = text("expert").ok_or("Name the expert to run.")?;
         let task = text("task").ok_or("Give the expert a task.")?;
@@ -269,11 +272,21 @@ impl Delegation {
             &self.worktree,
             expert,
             task,
-            cancel,
+            &call.cancel,
         )
     }
 
-    fn run_agent(&self, args: &Value, cancel: &Cancel) -> Result<ToolOutcome, String> {
+    /// Shows the caller what its call does: its MCP client, and its chat, as Claude and Codex
+    /// don't pass an MCP server's progress on to worki.
+    fn report(&self, call: &Call, text: &str) {
+        call.progress(text);
+        if let Some(id) = &call.tool_call_id {
+            let sessions = &self.state().sessions;
+            sessions.tool_progress(&self.session, id, text).ok();
+        }
+    }
+
+    fn run_agent(&self, args: &Value, call: &Call) -> Result<ToolOutcome, String> {
         let text = |key: &str| args[key].as_str().filter(|s| !s.trim().is_empty());
         let task = text("task").ok_or("Give the agent a task.")?;
         let wanted = text("agent").ok_or("Name the agent to run.")?;
@@ -288,6 +301,7 @@ impl Delegation {
             })?
             .clone();
         let target = self.target(text("project"), text("worktree"))?;
+        self.report(call, "Getting its environment ready");
         let state = self.state();
         let Prepared {
             isolation,
@@ -304,20 +318,21 @@ impl Delegation {
         let req = delegate_request(&profile, confined, &target.worktree.path, env, task)
             .ok_or_else(|| format!("{} can't take tasks from other agents", profile.name))?;
         let launch = isolation.backend().launch(&req).map_err(err)?;
-        let signed_out = ChatAgent::of(&profile)
-            .and_then(crate::sessions::acp_agent)
-            .map(|acp| {
-                format!(
-                    "{} isn't signed in where it runs, so it was stopped. {}",
-                    profile.name,
-                    acp.sign_in_hint(isolation.is_container())
-                )
-            });
+        let agent = ChatAgent::of(&profile);
+        let signed_out = agent.and_then(crate::sessions::acp_agent).map(|acp| {
+            format!(
+                "{} isn't signed in where it runs, so it was stopped. {}",
+                profile.name,
+                acp.sign_in_hint(isolation.is_container())
+            )
+        });
         run(
             launch.command(),
+            agent,
             Duration::from_secs(DELEGATE_MAX_RUN_SECS),
-            cancel,
+            &call.cancel,
             signed_out.as_deref(),
+            |step| self.report(call, step),
         )
     }
 }
@@ -385,120 +400,19 @@ the other projects that let your agents in."
         ]
     }
 
-    fn call(&self, name: &str, args: Value, cancel: &Cancel) -> ToolOutcome {
+    fn call(&self, name: &str, args: Value, call: &Call) -> ToolOutcome {
         match name {
             "run_agent" => self
-                .run_agent(&args, cancel)
+                .run_agent(&args, call)
                 .unwrap_or_else(ToolOutcome::error),
             "list_projects" => ToolOutcome::ok(self.list_projects()),
             "run_expert" => self
-                .run_expert(&args, cancel)
+                .run_expert(&args, call)
                 .unwrap_or_else(ToolOutcome::error),
             "list_experts" => ToolOutcome::ok(crate::workflows::ask::list(self.state())),
             _ => ToolOutcome::error(format!("worki has no tool {name}")),
         }
     }
-}
-
-/// agy and Grok print these and wait for a browser sign-in they can't get without a terminal.
-const SIGN_IN_PROMPTS: &[&str] = &[
-    "Authentication required",
-    "Please visit the URL to log in",
-    crate::accounts::GROK_SIGN_IN_PROMPT,
-];
-
-/// Runs a delegated agent until it answers, the caller cancels or it runs out of time. Closing
-/// its stdin tells it to stop (see [`delegate_request`]); it is killed if it doesn't. With
-/// `signed_out`, an agent that asks for a sign-in is stopped with that error.
-fn run(
-    mut command: Command,
-    limit: Duration,
-    cancel: &Cancel,
-    signed_out: Option<&str>,
-) -> Result<ToolOutcome, String> {
-    command
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped());
-    let mut child = command.spawn().map_err(err)?;
-    let mut stdin = child.stdin.take();
-    let mut stdout = child.stdout.take().expect("piped stdout");
-    let stderr = child.stderr.take().expect("piped stderr");
-    let answer = std::thread::spawn(move || {
-        let mut out = String::new();
-        stdout.read_to_string(&mut out).ok();
-        out
-    });
-    let asked_to_sign_in = Arc::new(AtomicBool::new(false));
-    let saw_sign_in = asked_to_sign_in.clone();
-    let watch_sign_in = signed_out.is_some();
-    let errors = std::thread::spawn(move || {
-        let mut tail = VecDeque::new();
-        for line in BufReader::new(stderr).lines().map_while(Result::ok) {
-            if watch_sign_in && SIGN_IN_PROMPTS.iter().any(|p| line.contains(p)) {
-                saw_sign_in.store(true, Ordering::Relaxed);
-            }
-            if tail.len() == 20 {
-                tail.pop_front();
-            }
-            tail.push_back(line);
-        }
-        Vec::from(tail).join("\n")
-    });
-
-    let deadline = Instant::now() + limit;
-    let mut stopping: Option<(Instant, &str)> = None;
-    let status = loop {
-        if let Some(status) = child.try_wait().map_err(err)? {
-            break status;
-        }
-        if stopping.is_none() {
-            let why = if cancel.is_cancelled() {
-                Some("It was cancelled.")
-            } else if Instant::now() > deadline {
-                Some("It ran out of time and was stopped.")
-            } else if asked_to_sign_in.load(Ordering::Relaxed) {
-                signed_out
-            } else {
-                None
-            };
-            if let Some(why) = why {
-                stdin.take();
-                stopping = Some((Instant::now(), why));
-            }
-        }
-        if let Some((since, _)) = stopping {
-            if since.elapsed() > Duration::from_secs(10) {
-                child.kill().ok();
-            }
-        }
-        std::thread::sleep(Duration::from_millis(200));
-    };
-    drop(stdin);
-    let out = answer.join().unwrap_or_default();
-    let errors = errors.join().unwrap_or_default();
-    if let Some((_, why)) = stopping {
-        return Ok(ToolOutcome::error(why));
-    }
-    if status.success() {
-        let out = out.trim();
-        return Ok(ToolOutcome::ok(if out.is_empty() {
-            "The agent finished without an answer."
-        } else {
-            out
-        }));
-    }
-    let code = status
-        .code()
-        .map_or("a signal".to_owned(), |c| format!("exit code {c}"));
-    Ok(ToolOutcome::error(format!(
-        "The agent failed with {code}.\n{}",
-        if errors.trim().is_empty() {
-            &out
-        } else {
-            &errors
-        }
-    )))
 }
 
 #[cfg(test)]
@@ -582,59 +496,5 @@ mod tests {
         );
         assert_eq!(path(pick(&targets, "a", own, Some("c"), None)), None);
         assert_eq!(path(pick(&targets, "a", own, None, Some("feat"))), None);
-    }
-
-    fn sh(script: &str, limit: Duration, cancel: &Cancel) -> ToolOutcome {
-        run(
-            worki_isolation::os::sh_c(script),
-            limit,
-            cancel,
-            Some("signed out"),
-        )
-        .unwrap()
-    }
-
-    const LONG: Duration = Duration::from_secs(30);
-
-    #[test]
-    fn a_run_answers_with_stdout_and_fails_with_stderr() {
-        let answer = sh("echo done", LONG, &Cancel::default());
-        assert!(!answer.is_error);
-        assert_eq!(answer.text, "done");
-        let big = sh(
-            "head -c 200000 /dev/zero | tr '\\0' x",
-            LONG,
-            &Cancel::default(),
-        );
-        assert_eq!(big.text.len(), 200_000);
-        let failed = sh("echo out; echo broke >&2; exit 3", LONG, &Cancel::default());
-        assert!(failed.is_error);
-        assert!(failed.text.contains("exit code 3") && failed.text.contains("broke"));
-    }
-
-    #[test]
-    fn cancelling_running_out_of_time_or_waiting_for_a_sign_in_stops_a_run() {
-        let started = Instant::now();
-        let cancel = Cancel::default();
-        let cancelling = cancel.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(300));
-            cancelling.cancel();
-        });
-        let cancelled = sh("cat >/dev/null; exit 1", LONG, &cancel);
-        assert_eq!(cancelled.text, "It was cancelled.");
-        let timed_out = sh(
-            "cat >/dev/null; exit 1",
-            Duration::from_millis(300),
-            &Cancel::default(),
-        );
-        assert_eq!(timed_out.text, "It ran out of time and was stopped.");
-        let signed_out = sh(
-            "echo 'Authentication required. Please visit the URL to log in:' >&2; cat >/dev/null",
-            LONG,
-            &Cancel::default(),
-        );
-        assert_eq!(signed_out.text, "signed out");
-        assert!(started.elapsed() < Duration::from_secs(5));
     }
 }

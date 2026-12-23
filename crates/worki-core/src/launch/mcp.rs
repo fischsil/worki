@@ -125,9 +125,10 @@ pub fn takes_mcp(profile: &AgentProfile) -> bool {
 }
 
 /// Runs `profile`'s agent once on `task` without a terminal, for another agent's `run_agent`:
-/// it prints only its final answer. Confined, it may do anything; on the Mac itself only edit
-/// files. Closing its stdin stops it: killing `docker exec` or `sbx exec` alone would leave it
-/// running. `None` for agents worki can't run that way.
+/// Claude and Codex print a JSON line per step, the others only their final answer. Confined, it
+/// may do anything; on the Mac itself only edit files. Closing its stdin stops it: killing
+/// `docker exec` or `sbx exec` alone would leave it running. `None` for agents worki can't run
+/// that way.
 pub fn delegate_request(
     profile: &AgentProfile,
     confined: bool,
@@ -155,26 +156,18 @@ pub fn delegate_request(
             format!("{command} {mode}")
         }
     };
-    let (before, agent, after) = match agent {
-        ChatAgent::Claude => (
-            String::new(),
-            format!("{} -p {task}", with_mode(&profile.command)),
-            String::new(),
+    let agent = match agent {
+        ChatAgent::Claude => format!(
+            "{} -p {task} --output-format stream-json --verbose",
+            with_mode(&profile.command)
         ),
-        // Codex prints its progress too; only the last message is the answer.
-        ChatAgent::Codex => (
-            "f=$(mktemp) || exit 1; ".to_owned(),
-            format!(
-                "{} exec {mode} --skip-git-repo-check -o \"$f\" {task} >/dev/null",
-                profile.executable().unwrap_or("codex")
-            ),
-            "[ \"$c\" -eq 0 ] && cat \"$f\"; rm -f \"$f\"; ".to_owned(),
+        ChatAgent::Codex => format!(
+            "{} exec {mode} --skip-git-repo-check --json {task}",
+            profile.executable().unwrap_or("codex")
         ),
-        ChatAgent::Antigravity | ChatAgent::Grok => (
-            String::new(),
-            format!("{} -p {task}", with_mode(&profile.command)),
-            String::new(),
-        ),
+        ChatAgent::Antigravity | ChatAgent::Grok => {
+            format!("{} -p {task}", with_mode(&profile.command))
+        }
         // `opencode run` turns down what would need asking, so on the Mac only bash and the web
         // are made to ask. The delegate sets its own config so it doesn't inherit its caller's.
         ChatAgent::OpenCode => {
@@ -184,23 +177,19 @@ pub fn delegate_request(
             } else {
                 OPENCODE_EDITS_ONLY
             };
-            (
-                String::new(),
-                format!(
-                    "{permission}{executable} run --standalone{} {task}",
-                    with_mode(&flags)
-                ),
-                String::new(),
+            format!(
+                "{permission}{executable} run --standalone{} {task}",
+                with_mode(&flags)
             )
         }
     };
     Some(LaunchRequest {
         cwd: cwd.into(),
         command: Some(format!(
-            "exec 3<&0; {before}{agent} </dev/null & p=$!; \
+            "exec 3<&0; {agent} </dev/null & p=$!; \
 (trap 'kill $r 2>/dev/null; exit' TERM; cat <&3 & r=$!; wait $r; \
 kill $p 2>/dev/null; sleep 3; kill -9 $p 2>/dev/null) >/dev/null 2>&1 & w=$!; \
-wait $p; c=$?; kill $w 2>/dev/null; {after}exit $c"
+wait $p; c=$?; kill $w 2>/dev/null; exit $c"
         )),
         interactive: false,
         stdin: true,
