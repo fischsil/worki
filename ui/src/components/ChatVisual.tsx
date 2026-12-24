@@ -247,7 +247,7 @@ function followLink(e: MouseEvent<Element>) {
   const href = link.getAttribute("href") ?? link.getAttribute("xlink:href");
   if (!href || !/^(https?|mailto):/i.test(href)) return;
   e.stopPropagation();
-  openUrl(href).catch(() => {});
+  if (e.detail < 2) openUrl(href).catch(() => {});
 }
 
 function Drawing({ svg, name, className, background }: { svg: string; name: string; className: string; background: string }) {
@@ -452,7 +452,7 @@ function ZoomViewer({ tools, onClose, children }: { tools?: ReactNode; onClose: 
         }}
         onPointerMove={(e) => {
           const last = pointers.current.get(e.pointerId);
-          if (!last) return;
+          if (!last || !e.buttons) return last && lift(e);
           if (!e.currentTarget.hasPointerCapture(e.pointerId)) {
             if (Math.hypot(e.clientX - last.x, e.clientY - last.y) < DRAG_SLOP) return;
             e.currentTarget.setPointerCapture(e.pointerId);
@@ -472,7 +472,7 @@ function ZoomViewer({ tools, onClose, children }: { tools?: ReactNode; onClose: 
         }}
         onPointerUp={lift}
         onPointerCancel={lift}
-        onDoubleClick={fit}
+        onDoubleClick={(e) => (e.target as Element).closest("a") || fit()}
         onDragStart={(e) => e.preventDefault()}
       >
         <div
