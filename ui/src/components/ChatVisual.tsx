@@ -1,11 +1,10 @@
-import { save } from "../lib/native";
+import { openUrl, save } from "../lib/native";
 import DOMPurify from "dompurify";
 import { Download, Maximize2, X, ZoomIn, ZoomOut } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 import { createPortal } from "react-dom";
 
 import { api, errorMessage } from "../lib/api";
-import { openUrl } from "../lib/native";
 import { useBackCloses } from "../lib/back";
 import { useIsDark } from "../lib/theme";
 import { toast } from "../lib/toast";
@@ -186,7 +185,7 @@ const DARK = {
 };
 
 const MERMAID_CSS = `
-  &.mermaid-flowchart .node rect:is(:not([rx]), [rx="5"]), & .statediagram-state rect { rx: 8px; ry: 8px; }
+  &.mermaid-flowchart .node rect:is(:not([rx]), [rx="5"]), & .statediagram-state:not(.statediagram-cluster) rect { rx: 8px; ry: 8px; }
   & .cluster rect { rx: 12px; ry: 12px; }
   & .flowchart-link:not([stroke-width]), & .transition:not([stroke-width]) { stroke-width: 1.5px; }
   & .edgeLabel rect { rx: 4px; ry: 4px; stroke: none; }
@@ -217,6 +216,8 @@ function MermaidDiagram({ source }: { source: string }) {
         output: { cssVariables: false },
         flowchart: { padding: 14, nodeSpacing: 36, rankSpacing: 48 },
         sequence: { actorMargin: 60, boxMargin: 8, mirrorActors: false },
+        // Its default of 1200 px shrinks the labels to fit the chat.
+        gantt: { useWidth: 720 },
       });
       try {
         if (!(await mermaid.parse(source, { suppressErrors: true }))) throw new Error("incomplete");
@@ -243,9 +244,10 @@ function followLink(e: MouseEvent<Element>) {
   const link = (e.target as Element).closest("a");
   if (!link) return;
   e.preventDefault();
-  e.stopPropagation();
   const href = link.getAttribute("href") ?? link.getAttribute("xlink:href");
-  if (href && /^(https?|mailto):/i.test(href)) openUrl(href).catch(() => {});
+  if (!href || !/^(https?|mailto):/i.test(href)) return;
+  e.stopPropagation();
+  openUrl(href).catch(() => {});
 }
 
 function Drawing({ svg, name, className, background }: { svg: string; name: string; className: string; background: string }) {
@@ -299,6 +301,7 @@ function DownloadButtons({ svg, name, background }: { svg: () => SVGSVGElement |
 
 const MIN_ZOOM = 0.1;
 const MAX_ZOOM = 20;
+const DRAG_SLOP = 4;
 
 /** The drawing full-window, with its save buttons. */
 function Viewer({
@@ -442,13 +445,18 @@ function ZoomViewer({ tools, onClose, children }: { tools?: ReactNode; onClose: 
         ref={stage}
         className="relative min-h-0 flex-1 cursor-grab touch-none overflow-hidden active:cursor-grabbing"
         onPointerDown={(e) => {
-          if ((e.target as Element).closest("a")) return;
           pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
-          e.currentTarget.setPointerCapture(e.pointerId);
+          // Capturing retargets the click, so a link is captured only once the pointer drags.
+          if (!(e.target as Element).closest("a")) e.currentTarget.setPointerCapture(e.pointerId);
           startGesture();
         }}
         onPointerMove={(e) => {
-          if (!pointers.current.has(e.pointerId)) return;
+          const last = pointers.current.get(e.pointerId);
+          if (!last) return;
+          if (!e.currentTarget.hasPointerCapture(e.pointerId)) {
+            if (Math.hypot(e.clientX - last.x, e.clientY - last.y) < DRAG_SLOP) return;
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }
           pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
           const start = gesture.current;
           if (!start) return;
@@ -465,6 +473,7 @@ function ZoomViewer({ tools, onClose, children }: { tools?: ReactNode; onClose: 
         onPointerUp={lift}
         onPointerCancel={lift}
         onDoubleClick={fit}
+        onDragStart={(e) => e.preventDefault()}
       >
         <div
           className="absolute top-1/2 left-1/2 w-max"
