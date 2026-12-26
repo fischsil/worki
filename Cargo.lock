@@ -6134,7 +6134,7 @@ dependencies = [
 
 [[package]]
 name = "worki"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -6163,7 +6163,7 @@ dependencies = [
 
 [[package]]
 name = "worki-app"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -6193,7 +6193,7 @@ dependencies = [
 
 [[package]]
 name = "worki-core"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -6215,7 +6215,7 @@ dependencies = [
 
 [[package]]
 name = "worki-isolation"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "core-foundation 0.10.1",
@@ -6232,7 +6232,7 @@ dependencies = [
 
 [[package]]
 name = "worki-macros"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -6241,7 +6241,7 @@ dependencies = [
 
 [[package]]
 name = "worki-pty"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -6255,7 +6255,7 @@ dependencies = [
 
 [[package]]
 name = "worki-server"
-version = "0.12.1"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "rust-embed",
