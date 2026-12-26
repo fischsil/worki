@@ -384,7 +384,7 @@ async fn run_script(
 }
 
 /// Runs blocking isolation work (backend calls may shell out or talk SSH) off the async runtime.
-async fn blocking<T: Send + 'static>(
+pub(crate) async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> anyhow::Result<T> + Send + 'static,
 ) -> Result<T> {
     tokio::task::spawn_blocking(crate::trace::carry(f))

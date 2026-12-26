@@ -1,14 +1,15 @@
 import { useQuery } from "@tanstack/react-query";
 import clsx from "clsx";
 import { Check, CircleAlert, Clock, LoaderCircle, Paperclip, Smartphone, X } from "lucide-react";
-import { isValidElement, memo, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from "react";
-import Markdown, { type Components } from "react-markdown";
+import { isValidElement, memo, type ReactNode, useContext, useLayoutEffect, useMemo, useRef, useState } from "react";
+import Markdown, { type Components, defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 
-import { api, type SentAttachment, type SessionInfo } from "../lib/api";
+import { api, errorMessage, type SentAttachment, type SessionInfo } from "../lib/api";
 import { openUrl } from "../lib/native";
 import { type ChatItem, useChat } from "../lib/chat";
 import { keys } from "../lib/queries";
+import { type RunTarget } from "../lib/runSnippet";
 import { useAsyncAction } from "../lib/useAsyncAction";
 import { ChatVisual, ImageViewer, VISUAL_LANGUAGES } from "./ChatVisual";
 import { CodeBlock, RunTargetContext, SnippetScope } from "./CodeBlock";
@@ -147,6 +148,7 @@ const markdown: Components = {
     );
   },
   code: ({ children }) => <code className="rounded bg-hover px-1 py-0.5 font-mono fs-chat-sm">{children}</code>,
+  img: ({ src, alt }) => <MarkdownImage src={typeof src === "string" ? src : ""} alt={alt ?? ""} />,
   table: ({ children }) => (
     <div className="my-2 overflow-x-auto">
       <table className="fs-chat-xs [&_td]:border [&_td]:border-line [&_td]:px-2 [&_td]:py-1 [&_th]:border [&_th]:border-line [&_th]:px-2 [&_th]:py-1">
@@ -156,10 +158,69 @@ const markdown: Components = {
   ),
 };
 
+const isWebUrl = (src: string) => /^(https?:)?\/\//i.test(src);
+
+/** `file:` links name image files too; react-markdown would drop them. */
+const urlTransform = (url: string, key: string) => (key === "src" && url.startsWith("file:") ? url : defaultUrlTransform(url));
+
+function filePath(src: string) {
+  const path = src.replace(/^file:(\/\/(localhost)?(?=\/))?/, "");
+  try {
+    return decodeURIComponent(path);
+  } catch {
+    return path;
+  }
+}
+
+function MarkdownImage({ src, alt }: { src: string; alt: string }) {
+  const target = useContext(RunTargetContext);
+  if (isWebUrl(src)) return <ViewableImage src={src} name={alt} className="max-h-96" />;
+  if (!target || !src) return <ImageFailed name={src || alt} />;
+  return <AgentImage target={target} path={filePath(src)} alt={alt} />;
+}
+
+function AgentImage({ target, path, alt }: { target: RunTarget; path: string; alt: string }) {
+  const message = useContext(SnippetScope);
+  const { data: url, error } = useQuery({
+    queryKey: keys.chatImageFile(target.sessionId, message, path),
+    queryFn: () => api.chatImageFile(target.worktreePath, path),
+    staleTime: Infinity,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  if (error) return <ImageFailed name={path} reason={errorMessage(error)} />;
+  if (!url) return <ImagePlaceholder />;
+  return <ViewableImage src={url} name={alt || path} className="max-h-96" />;
+}
+
+function ViewableImage({ src, name, className }: { src: string; name: string; className: string }) {
+  const [viewing, setViewing] = useState(false);
+  const [failed, setFailed] = useState(false);
+  if (failed) return <ImageFailed name={name || src} />;
+  return (
+    <>
+      <button onClick={() => setViewing(true)} title={name} className="max-w-full overflow-hidden rounded-md border border-line">
+        <img src={src} alt={name} onError={() => setFailed(true)} className={clsx("block max-w-full object-contain", className)} />
+      </button>
+      {viewing && <ImageViewer src={src} onClose={() => setViewing(false)} />}
+    </>
+  );
+}
+
+const ImagePlaceholder = () => <span className="inline-block size-24 animate-pulse rounded-md border border-line bg-hover" />;
+
+const ImageFailed = ({ name, reason }: { name: string; reason?: string }) => (
+  <span className="fs-chat-xs text-muted">
+    Couldn't load the image {name}
+    {reason && `: ${reason}`}
+  </span>
+);
+
 export function MarkdownText({ text }: { text: string }) {
   return (
     <div className="fs-chat break-words">
-      <Markdown remarkPlugins={[remarkGfm]} components={markdown}>
+      <Markdown remarkPlugins={[remarkGfm]} components={markdown} urlTransform={urlTransform}>
         {text}
       </Markdown>
     </div>
@@ -200,31 +261,24 @@ function UserMessage({ item, session }: { item: UserItem; session: SessionInfo }
 }
 
 export function ChatImages({ session, attachments }: { session: SessionInfo; attachments: SentAttachment[] }) {
-  const [viewing, setViewing] = useState<string | null>(null);
   const images = attachments.filter((a): a is SentAttachment & { image: number } => a.image !== null);
   if (images.length === 0) return null;
   return (
     <div className="flex flex-wrap gap-1.5">
       {images.map((a) => (
-        <ChatImage key={a.image} session={session} image={a.image} name={a.name} onOpen={setViewing} />
+        <ChatImage key={a.image} session={session} image={a.image} name={a.name} />
       ))}
-      {viewing && <ImageViewer src={viewing} onClose={() => setViewing(null)} />}
     </div>
   );
 }
 
-function ChatImage({ session, image, name, onOpen }: { session: SessionInfo; image: number; name: string; onOpen: (url: string) => void }) {
+function ChatImage({ session, image, name }: { session: SessionInfo; image: number; name: string }) {
   const { data: url } = useQuery({
     queryKey: keys.chatImage(session.id, image),
     queryFn: () => api.chatImage(session.id, image),
     staleTime: Infinity,
   });
-  if (!url) return <div className="size-24 animate-pulse rounded-md border border-line bg-hover" />;
-  return (
-    <button onClick={() => onOpen(url)} title={name} className="overflow-hidden rounded-md border border-line">
-      <img src={url} alt={name} className="block max-h-60 max-w-full object-contain" />
-    </button>
-  );
+  return url ? <ViewableImage src={url} name={name} className="max-h-60" /> : <ImagePlaceholder />;
 }
 
 /** Claude reads a message sent mid-turn only after its current step, which can be a long

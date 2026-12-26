@@ -4,13 +4,13 @@ import { type SelectHTMLAttributes, useEffect, useMemo, useRef, useState } from 
 
 import {
   api,
-  type ChatAttachment,
   type ChatCommand,
   type ChatSetting,
   errorMessage,
   type ModelChoice,
   type SessionInfo,
 } from "../lib/api";
+import { preview, useAttachments } from "../lib/attachments";
 import { useTauriEvent } from "../lib/events";
 import { open as openDialog } from "../lib/native";
 import { type Chat } from "../lib/chat";
@@ -80,40 +80,6 @@ function CommandList({
   );
 }
 
-interface Pending {
-  id: number;
-  name: string;
-  attachment: ChatAttachment;
-  /** Data URL of a pasted image, for its thumbnail. */
-  preview: string | null;
-}
-
-let nextPending = 0;
-
-/** The largest image Claude's API takes. */
-const MAX_IMAGE = 5 * 1024 * 1024;
-
-function readImage(file: File): Promise<Pending> {
-  return new Promise((resolve, reject) => {
-    if (file.size > MAX_IMAGE) {
-      reject(new Error(`${file.name || "The pasted image"} is too large to attach (images can be up to 5 MB)`));
-      return;
-    }
-    const reader = new FileReader();
-    reader.onerror = () => reject(reader.error);
-    reader.onload = () => {
-      const url = String(reader.result);
-      resolve({
-        id: nextPending++,
-        name: file.name || "Pasted image",
-        attachment: { kind: "image", name: file.name || "pasted image", mediaType: file.type, data: url.slice(url.indexOf(",") + 1) },
-        preview: url,
-      });
-    };
-    reader.readAsDataURL(file);
-  });
-}
-
 export function Composer({
   session,
   projectId,
@@ -130,9 +96,10 @@ export function Composer({
     if (text) localStorage.setItem(draftKey(session.id), text);
     else localStorage.removeItem(draftKey(session.id));
   }, [session.id, text]);
-  const [attached, setAttached] = useState<Pending[]>([]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const { attached, addFiles, addPaths, remove, clear } = useAttachments(session.id, setError);
+  const fileInput = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (canAutoFocus()) input.current?.focus();
@@ -166,7 +133,7 @@ export function Composer({
       const message = definitionMessage(text.trim(), experts, workflows) ?? text.trim();
       await api.sendChatMessage(session.id, message, attached.map((a) => a.attachment));
       setText("");
-      setAttached([]);
+      clear();
       onSend();
     } catch (e) {
       setError(errorMessage(e));
@@ -176,33 +143,21 @@ export function Composer({
   }
 
   async function pick() {
+    if (!offers("open_dialog")) return fileInput.current?.click();
     const picked = await openDialog({ multiple: true, title: "Attach files" }).catch(() => null);
     attachFiles(Array.isArray(picked) ? picked : picked ? [picked] : []);
   }
 
   function attachFiles(paths: string[]) {
-    setAttached((a) => [
-      ...a,
-      ...paths.map((path) => ({
-        id: nextPending++,
-        name: path.split("/").pop() ?? path,
-        attachment: { kind: "file" as const, path },
-        preview: null,
-      })),
-    ]);
+    addPaths(paths);
     input.current?.focus();
   }
 
-  async function paste(e: React.ClipboardEvent) {
+  function paste(e: React.ClipboardEvent) {
     const images = [...e.clipboardData.files].filter((f) => f.type.startsWith("image/"));
     if (images.length === 0) return;
     e.preventDefault();
-    try {
-      const read = await Promise.all(images.map(readImage));
-      setAttached((a) => [...a, ...read]);
-    } catch (err) {
-      setError(errorMessage(err));
-    }
+    void addFiles(images);
   }
 
   const [dropping, setDropping] = useState(false);
@@ -256,11 +211,11 @@ export function Composer({
             <div className="flex flex-wrap gap-1.5 px-1 pt-0.5">
               {attached.map((a) => (
                 <span key={a.id} className="flex items-center gap-1.5 rounded-md border border-line bg-elevated py-0.5 pr-1 pl-1.5 fs-chat-xs">
-                  {a.preview ? <img src={a.preview} alt="" className="size-5 rounded object-cover" /> : <Paperclip size={11} className="text-muted" />}
+                  {a.attachment.kind === "image" ? <img src={preview(a.attachment)} alt="" className="size-5 rounded object-cover" /> : <Paperclip size={11} className="text-muted" />}
                   <span className="max-w-40 truncate">{a.name}</span>
                   <button
                     aria-label={`Remove ${a.name}`}
-                    onClick={() => setAttached((all) => all.filter((x) => x.id !== a.id))}
+                    onClick={() => remove(a.id)}
                     className="flex size-4 items-center justify-center rounded text-muted hover:bg-hover hover:text-fg"
                   >
                     <X size={10} />
@@ -271,6 +226,16 @@ export function Composer({
           )}
         <div className="flex items-end gap-2">
           <div className={lineBox}>
+            <input
+              ref={fileInput}
+              type="file"
+              multiple
+              hidden
+              onChange={(e) => {
+                void addFiles([...(e.target.files ?? [])]);
+                e.target.value = "";
+              }}
+            />
             <button
               onClick={pick}
               title="Attach files (or drop or paste them)"

@@ -13,7 +13,9 @@ the font and these CSS variables for worki's light or dark theme: --fg, --muted,
 --panel, --elevated, --hover, --accent, --added, --removed, --warn. Use them instead of fixed \
 colors, keep the background transparent, and use rounded corners and generous spacing.
 - ```svg for static drawings: give it a viewBox, rounded shapes, 13-14px system-ui text and a \
-light palette (it is shown on white).";
+light palette (it is shown on white).
+To show an image file, such as a screenshot, write ![what it shows](/absolute/path.png). PNG, JPEG, \
+GIF and WebP files up to 5 MB work; write a space in the path as %20.";
 
 /// Writes commit messages and pull requests when the user hasn't set their own command.
 /// Without tools, MCP servers or skills: everything the writer needs is in the prompt, and

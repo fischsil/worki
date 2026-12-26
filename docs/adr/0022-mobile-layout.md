@@ -66,7 +66,12 @@ to change for each command and event, and the leaf views (chat, diff) are the sa
   also "not found", proves the socket alive; none within 3 s reloads the page. A socket that
   doesn't connect within 8 s also reloads it. Until the socket opens, `index.html` shows a static
   "Connecting to worki…" screen in `#root`; React replaces it.
-- **Attachments**: a browser `<input type=file>` opens the camera and the photos. Paste stays.
+- **Attachments**: a browser `<input type=file>` opens the camera, the photos and the files. Paste
+  stays. The page reads the files itself (`ui/src/lib/attachments.ts`): images and UTF-8 text, as on
+  the desktop. It turns images over 1 MB, or of a type agents don't take (HEIC), into JPEGs of at
+  most 2048 px, so photos upload fast and several fit one socket frame (16 MB). Unsent attachments
+  are kept in `sessionStorage`, as the camera can take long enough to drop the socket, which
+  reloads the page.
 - **Notifications (later step)**: Web Push from a service worker, for *needs you* and *done*.
   It needs HTTPS (for example `tailscale serve`).
   - Android (Chrome): works in a tab; notification `actions` give Allow and Deny for safe
@@ -113,7 +118,7 @@ A static sketch of the screens was made during the decision; it is not in the re
 - Dialogs are at most the screen width less 1.5 rem.
 - Checked in the demo at 375 × 812 and at 1280 × 800 (desktop unchanged). Not checked: a real
   phone, iOS Safari's keyboard over the composer, pinch zoom of the terminal.
-- Not done: attachments from the camera or photos. The inbox attaches each waiting chat's stream
+- Attachments from the camera and photos: checked in the demo only, not on a real phone. The inbox attaches each waiting chat's stream
   to find its open permission; a field on `SessionInfo` would be cheaper. `WorktreeView` still
   holds the phone branch; a `MobileWorktree` in the shell with a `ChangesPanel` would separate
   them.

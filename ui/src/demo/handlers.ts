@@ -232,6 +232,9 @@ export function handleFixture(cmd: string, args: Record<string, any>): unknown {
       return true;
     case "chat_image":
       return chatImages[args.image];
+    case "chat_image_file":
+      if (args.path.includes("missing")) throw new Error("there is no such file");
+      return chatImages[0];
     case "session_continue_command":
       return `sbx exec -it -w ${checkout} -e IS_SANDBOX=1 worki-feat-checkout-redesign-3f2a bash -lc 'claude --resume ${args.id}'`;
     case "check_update":

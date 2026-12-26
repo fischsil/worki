@@ -51,7 +51,8 @@ and chats again; the 4 MiB replay buffer fills them in.
   the Dock badge, the window theme and the updater are commands in `src-tauri/src/native.rs`
   that use the plugins' Rust APIs. Drag-and-drop paths come from the window's `DragDrop` event as
   the `drag-drop` event. `ui/src/lib/native.ts` keeps the plugins' function names.
-- Server: none of these. Projects are added by typing their path. Attachments by paste only.
+- Server: none of these. Projects are added by typing their path. Attachments by paste, or picked
+  with the browser's file input ([0022](0022-mobile-layout.md)).
   Confirm and message dialogs are the browser's `confirm` and `alert`. Dictation is hidden.
 - "Open in" in a browser opens editor links that connect over SSH
   (`vscode://vscode-remote/ssh-remote+<host><path>`, Cursor the same). The SSH host and the

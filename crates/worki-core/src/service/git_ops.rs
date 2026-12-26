@@ -145,6 +145,13 @@ impl ProjectService {
             .ok_or_else(|| Error::Isolation(format!("{name} didn't answer with commits")))
     }
 
+    pub(crate) fn project_at(&self, worktree: &Path) -> Result<Project> {
+        self.list_projects()?
+            .into_iter()
+            .find(|p| p.contains(worktree))
+            .ok_or_else(|| Error::ProjectNotFound(worktree.display().to_string()))
+    }
+
     /// Runs the writer once in the worktree's isolation on `prompt`; returns the agent's name
     /// and its answer.
     pub(super) async fn write_once(
@@ -153,11 +160,7 @@ impl ProjectService {
         writer: &Writer,
         prompt: String,
     ) -> Result<(String, String)> {
-        let project = self
-            .list_projects()?
-            .into_iter()
-            .find(|p| p.contains(worktree))
-            .ok_or_else(|| Error::ProjectNotFound(worktree.display().to_string()))?;
+        let project = self.project_at(worktree)?;
         let template = writer
             .command
             .as_deref()

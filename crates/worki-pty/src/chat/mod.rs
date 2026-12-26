@@ -242,6 +242,13 @@ impl Attachment {
         })
     }
 
+    pub fn text(name: String, text: String) -> anyhow::Result<Self> {
+        if text.len() as u64 > MAX_TEXT_ATTACHMENT {
+            anyhow::bail!("{name} is too large to attach (over 512 KB)");
+        }
+        Ok(Attachment::Text { name, text })
+    }
+
     pub fn sent(&self) -> SentAttachment {
         match self {
             Attachment::Text { name, .. } => SentAttachment::named(name),

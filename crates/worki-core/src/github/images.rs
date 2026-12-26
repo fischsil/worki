@@ -88,7 +88,7 @@ pub(super) fn signed_image_src(html: &str) -> Option<String> {
 }
 
 /// The bytes as a `data:` URL when they are a PNG, JPEG, GIF or WebP image.
-pub(super) fn image_data_uri(bytes: &[u8]) -> Option<String> {
+pub(crate) fn image_data_uri(bytes: &[u8]) -> Option<String> {
     use base64::Engine;
     let mime = if bytes.starts_with(b"\x89PNG") {
         "image/png"

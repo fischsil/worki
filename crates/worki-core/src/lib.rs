@@ -5,6 +5,7 @@ pub mod error;
 pub mod git;
 pub mod github;
 pub mod host;
+mod image_file;
 pub mod job_groups;
 pub mod jobs;
 pub mod launch;

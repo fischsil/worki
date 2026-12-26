@@ -59,6 +59,10 @@ alternative.
 - **Attachments** are read by worki itself (text ≤ 512 KB, images ≤ 5 MB) so they reach agents in
   any isolation. Images are kept out of replay history; events reference them by index
   (`chat_image` command).
+- **Image files in an answer** (`![…](/path/shot.png)`): the page can't load a path, least of all on
+  a phone, so `chat_image_file` reads the file (up to 5 MB) with a command run where the agent runs
+  (`Backend::launch`). So it works in every isolation, and shows only what the agent may read.
+  `CHAT_PROMPT` tells agents about it. Web images load from their URL. Not checked: containers, sandboxes and SSH.
 - **worki's MCP server**: chats get it like terminals do: Claude `--mcp-config`, Codex
   `-c mcp_servers.worki.*`, ACP `mcpServers` in `session/new` and `session/load`
   ([0017](0017-agents-delegate-through-worki-mcp.md)).

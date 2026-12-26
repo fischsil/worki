@@ -31,6 +31,7 @@ export const keys = {
   browserAccess: ["browserAccess"] as const,
   browserRemote: ["browserRemote"] as const,
   chatImage: (sessionId: string, image: number) => ["chatImage", sessionId, image] as const,
+  chatImageFile: (sessionId: string, message: string, path: string) => ["chatImageFile", sessionId, message, path] as const,
   activities: ["activities"] as const,
   worktrees: (projectId: string) => ["worktrees", projectId] as const,
   status: (path: string) => ["status", path] as const,

@@ -312,6 +312,7 @@ worki_macros::commands![
     sessions::send_chat_message,
     sessions::answer_chat_permission,
     sessions::chat_image,
+    sessions::chat_image_file,
     sessions::interrupt_chat,
     sessions::background_chat_commands,
     sessions::stop_chat_tasks,

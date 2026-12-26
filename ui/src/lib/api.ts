@@ -407,6 +407,7 @@ export const api = {
     call<SessionInfo>("spawn_chat_session", { projectId, worktreePath, profileId, resumeId }),
   /** An image sent in a chat session, as a data URL. */
   chatImage: (id: string, image: number) => call<string>("chat_image", { id, image }),
+  chatImageFile: (worktreePath: string, path: string) => call<string>("chat_image_file", { worktreePath, path }),
   sendChatMessage: (id: string, text: string, attachments: ChatAttachment[] = []) =>
     call<void>("send_chat_message", { id, text, attachments }),
   answerChatPermission: (id: string, requestId: string, answer: PermissionAnswer) =>

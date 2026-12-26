@@ -107,10 +107,11 @@ export interface SentAttachment {
   image: number | null;
 }
 
-/** A file worki reads and sends along, or an image pasted from the clipboard (base64). */
+/** A file worki reads and sends along, or what the page read itself: an image (base64) or a text file. */
 export type ChatAttachment =
   | { kind: "file"; path: string }
-  | { kind: "image"; name: string; mediaType: string; data: string };
+  | { kind: "image"; name: string; mediaType: string; data: string }
+  | { kind: "text"; name: string; text: string };
 
 export type ChatSetting =
   | { kind: "model"; value: string }

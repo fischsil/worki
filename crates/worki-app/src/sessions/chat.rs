@@ -341,6 +341,10 @@ pub enum AttachmentInput {
         media_type: String,
         data: String,
     },
+    Text {
+        name: String,
+        text: String,
+    },
 }
 
 #[worki_macros::command]
@@ -360,6 +364,7 @@ pub async fn send_chat_message(
                     media_type,
                     data,
                 } => Attachment::image(name, media_type, data),
+                AttachmentInput::Text { name, text } => Attachment::text(name, text),
             })
             .collect::<anyhow::Result<Vec<_>>>()
     })
@@ -435,6 +440,19 @@ pub fn background_chat_commands(state: State<'_, AppState>, id: String) -> CmdRe
 #[worki_macros::command]
 pub fn chat_image(state: State<'_, AppState>, id: String, image: usize) -> CmdResult<String> {
     state.sessions.chat_image(&id, image).map_err(err)
+}
+
+#[worki_macros::command]
+pub async fn chat_image_file(
+    state: State<'_, AppState>,
+    worktree_path: PathBuf,
+    path: PathBuf,
+) -> CmdResult<String> {
+    state
+        .projects
+        .image_file(&worktree_path, &path)
+        .await
+        .map_err(err)
 }
 
 #[worki_macros::command]
