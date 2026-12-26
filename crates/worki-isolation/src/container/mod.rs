@@ -50,9 +50,9 @@ const AGENT_CONTAINERFILE: &str = include_str!("../worki-agent.Containerfile");
 /// Environments worki creates; anything else belongs to the user and is never touched.
 const NAME_PREFIX: &str = "worki-";
 
-use crate::os::{AGENT_LOGIN_IN_FILE, ENGINES_IN_VM, INSTALL_PODMAN};
-
-const MACOS: bool = cfg!(target_os = "macos");
+use crate::os::{
+    AGENT_LOGIN_IN_FILE, DOCKER_SLOW_NETWORK_HINT, ENGINES_IN_VM, INSTALL_PODMAN, PROGRAM_DIRS,
+};
 
 /// Writes a command's stdin, e.g. a tar stream.
 type Feed = Box<dyn FnOnce(&mut std::process::ChildStdin) -> std::io::Result<()>>;
@@ -139,8 +139,8 @@ impl Engine {
     fn binary(self) -> Result<PathBuf> {
         let name = self.program();
         let mut foreign = None;
-        let found = ["/opt/homebrew/bin", "/usr/local/bin", "/usr/bin"]
-            .into_iter()
+        let found = PROGRAM_DIRS
+            .iter()
             .map(|dir| Path::new(dir).join(name))
             .filter(|p| p.is_file())
             .chain(host_which(name).map(PathBuf::from))

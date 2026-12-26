@@ -801,22 +801,24 @@ fn chat_runs_claude_in_its_json_mode() {
     assert_eq!(agent, ChatAgent::Claude);
     assert!(req.stdin && !req.interactive);
     let home = tempfile::tempdir().unwrap();
-    let out = sh_c(
-        &req.command
-            .unwrap()
-            .replacen("exec claude", "printf '%s|'", 1),
-    )
+    let out = sh_c(&req.command.unwrap().replacen(
+        "exec claude",
+        "printf '%s\\n' \"$HOME\"; printf '%s|'",
+        1,
+    ))
     .env("HOME", home.path())
     .env_remove("CLAUDE_CONFIG_DIR")
     .output()
     .unwrap();
+    let out = String::from_utf8(out.stdout).unwrap();
+    let (shell_home, args) = out.split_once('\n').unwrap();
     assert_eq!(
-        String::from_utf8(out.stdout).unwrap(),
+        args,
         "--model|opus|--name|acme/w|-p|--input-format|stream-json|--output-format|stream-json|--verbose|\
 --include-partial-messages|--replay-user-messages|--permission-prompt-tool|stdio|--add-dir|HOME/.worki/attachments/abc|--append-system-prompt|PROMPT|\
 --settings|{\"sandbox\":{\"allowUnsandboxedCommands\":true,\"enabled\":false,\"filesystem\":{\"allowWrite\":[\"/\"]},\"network\":{\"allowAllUnixSockets\":true}}}|--session-id|abc|"
             .replace("PROMPT", CHAT_PROMPT)
-            .replace("HOME", &home.path().to_string_lossy())
+            .replace("HOME", shell_home)
     );
 }
 

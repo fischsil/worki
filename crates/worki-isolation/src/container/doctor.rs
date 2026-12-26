@@ -200,9 +200,12 @@ pub(super) fn network_check(engine: Engine, probe: Probe) -> Option<Check> {
             "",
             format!("Connections from containers are slow ({secs:.1} s to {PROBE_HOST})"),
         )
-        .detail(match engine {
-            Engine::Docker if MACOS => "Agents time out like this. Docker Desktop is probably waiting on your Mac's automatic proxy discovery: in Docker Desktop → Settings → Resources → Proxies, turn on Manual proxy configuration and leave the fields empty.".to_string(),
-            _ => format!("Agents time out like this. Check the {} network and proxy settings.", engine.display()),
+        .detail(match (engine, DOCKER_SLOW_NETWORK_HINT) {
+            (Engine::Docker, Some(hint)) => format!("Agents time out like this. {hint}"),
+            _ => format!(
+                "Agents time out like this. Check the {} network and proxy settings.",
+                engine.display()
+            ),
         }),
         Probe::Failed(error) => Check::new(
             "network",

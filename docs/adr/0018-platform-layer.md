@@ -27,18 +27,21 @@ OS in several ways: `not(target_os = "macos")` meaning Linux, `cfg` blocks insid
 - **Traits only for choices made at run time**: `Backend` ([0002](0002-pluggable-isolation-backends.md)),
   `Acl`. An OS is fixed at compile time and gets modules.
 - **Every `cfg` names the OS it is for.** No `not(target_os = …)` or `!MACOS` stands for "the
-  other one": a branch between OSes asks an `os` fact. A hint that exists only on one
-  OS may still test that OS (`MACOS` for Docker Desktop's proxy discovery in `container/`).
+  other one": a branch between OSes asks an `os` fact, also for a hint that exists on one
+  OS only.
   Code that macOS and Linux share sits in `unix.rs` (selected with `unix`, or `pub use`d by
   `macos.rs` and `linux.rs`); a small difference inside it may use `cfg!(target_os = …)`.
 - **Missing features are implemented as "unsupported"** (`dictation_unsupported.rs`,
   `mac_user/unavailable.rs` for User Isolation on Windows), so callers need no `cfg`.
 - **The concerns**:
   - `worki-isolation::os`: `user_shell`, `sh`, `set_mode(path, Mode)`, `link`/`unlink`,
-    `shell_path`/`native_path` (a path in Git Bash's spelling, `/c/x`, and back), `checks`
+    `shell_path`/`native_path` (a path in Git Bash's spelling, `/c/x`, and back),
+    `native_path_word` (the same inside a shell command), `log_dir`,
+    `copy_to_clipboard`, `checks`
     (the doctor's checks of the host, such as a missing Git Bash), `move_to_trash`, and the
     facts callers branch on instead of the OS (`ENGINES_IN_VM`, `AGENT_LOGIN_IN_FILE`,
-    `APPLE_CONTAINERS`, `DOCKER_SANDBOXES`, `USER_ISOLATION`, `INSTALL_PODMAN`). A new difference between OSes
+    `APPLE_CONTAINERS`, `CAN_COPY`, `DOCKER_SANDBOXES`,
+    `DOCKER_SLOW_NETWORK_HINT`, `PROGRAM_DIRS`, `TAR_ARGS`, `USER_ISOLATION`, `INSTALL_PODMAN`). A new difference between OSes
     becomes a new fact, named for what it means.
   - `worki-isolation::vault`: `exists`, `key_names`, `read`, `write`, `check`; `file.rs` is the
     file store macOS debug builds and Linux without a Secret Service share ([0005](0005-secrets.md)).
@@ -48,6 +51,9 @@ OS in several ways: `not(target_os = "macos")` meaning Linux, `cfg` blocks insid
   - `worki-app::awake`: each OS file gives the `command()` that holds the computer awake;
     `unix.rs` runs it as a `Hold`, released on drop. `windows.rs` gives its own `hold()`, a
     thread that keeps `SetThreadExecutionState` until the `Hold` is dropped.
+  - `worki-server::shutdown`: the signals that stop the server.
+  - `src-tauri::platform`: the desktop window: `prepare_env`, `extend_menu`, `style_window`,
+    `is_reopen` (a click on the Dock icon).
   - `src-tauri::dictation`: picked by path in `lib.rs`.
   - `src-tauri::tray`: `HIDE_ON_CLOSE`, whether closing the window keeps worki running in the
     tray. Off on Linux, where some desktops show no tray icon. `TEMPLATE_ICON`: macOS gets a
@@ -69,9 +75,10 @@ OS in several ways: `not(target_os = "macos")` meaning Linux, `cfg` blocks insid
 
 ## Don't break
 
-- No `not(target_os = …)` for an OS, and no OS test in callers or components, except a hint
-  that exists on one OS only.
+- No `not(target_os = …)` for an OS, and no OS test in callers or components. That includes shell
+  commands: an OS's own tool (`cygpath`, `pbcopy`) is named only in its OS file.
 - Fixed shell paths and `std::os::unix` file calls go through `os`, or live in an OS file or a
   Unix-only module.
 - `Isolation::available()` and the UI's `unavailableIsolations` agree.
-- A `platform` module re-exports its items by name, so a missing item fails the build.
+- An item missing from an OS file fails that OS's build: a `mod.rs` re-exports its items by name,
+  and a module picked by path in `lib.rs` or `main.rs` is called by name.

@@ -5,14 +5,16 @@ mod browser;
 mod dictation;
 mod native;
 mod openers;
+#[cfg_attr(target_os = "macos", path = "platform/macos.rs")]
+#[cfg_attr(target_os = "linux", path = "platform/linux.rs")]
+#[cfg_attr(windows, path = "platform/windows.rs")]
+mod platform;
 mod rpc;
 mod tray;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-#[cfg(target_os = "macos")]
-use tauri::menu::{AboutMetadata, PredefinedMenuItem};
 use tauri::menu::{Menu, MenuItem};
 use tauri::{AppHandle, Manager, RunEvent, WindowEvent};
 use tauri_plugin_opener::OpenerExt;
@@ -43,29 +45,7 @@ const SHOW_LOGS: &str = "show-logs";
 /// folder under Help.
 fn app_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
     let menu = Menu::default(app)?;
-    #[cfg(target_os = "macos")]
-    if let Some(app_submenu) = menu.items()?.first().and_then(|item| item.as_submenu()) {
-        let info = app.package_info();
-        let config = app.config();
-        let about = PredefinedMenuItem::about(
-            app,
-            None,
-            Some(AboutMetadata {
-                name: Some(info.name.clone()),
-                version: Some(info.version.to_string()),
-                copyright: config.bundle.copyright.clone(),
-                authors: config.bundle.publisher.clone().map(|p| vec![p]),
-                icon: Some(tauri::include_image!("icons/128x128@2x.png")),
-                ..Default::default()
-            }),
-        )?;
-        app_submenu.remove_at(0)?;
-        app_submenu.insert(&about, 0)?;
-        let settings =
-            MenuItem::with_id(app, OPEN_SETTINGS, "Settings…", true, Some("CmdOrCtrl+,"))?;
-        app_submenu.insert(&settings, 2)?;
-        app_submenu.insert(&PredefinedMenuItem::separator(app)?, 3)?;
-    }
+    platform::extend_menu(app, &menu)?;
     let help = menu
         .items()?
         .iter()
@@ -91,6 +71,7 @@ pub(crate) const APP_NAME: &str = if cfg!(debug_assertions) {
 
 #[allow(clippy::too_many_lines)]
 pub fn run() {
+    platform::prepare_env();
     let context = tauri::generate_context!();
     let _guard = match worki_app::logging::init(&worki_app::logging::log_dir()) {
         Ok(guard) => Some(guard),
@@ -181,20 +162,7 @@ pub fn run() {
             if let Some(window) = app.get_webview_window("main") {
                 window.set_title(APP_NAME).ok();
                 fit_to_screen(&window);
-            }
-
-            #[cfg(target_os = "macos")]
-            if let Some(window) = app.get_webview_window("main") {
-                use window_vibrancy::{
-                    apply_vibrancy, NSVisualEffectMaterial, NSVisualEffectState,
-                };
-                apply_vibrancy(
-                    &window,
-                    NSVisualEffectMaterial::Sidebar,
-                    Some(NSVisualEffectState::FollowsWindowActiveState),
-                    None,
-                )
-                .ok();
+                platform::style_window(&window);
             }
             Ok(())
         })
@@ -215,8 +183,7 @@ pub fn run() {
                 _ => quit(app),
             }
         }
-        #[cfg(target_os = "macos")]
-        RunEvent::Reopen { .. } => show_window(app),
+        event if platform::is_reopen(&event) => show_window(app),
         RunEvent::WindowEvent {
             event: WindowEvent::DragDrop(drop),
             ..

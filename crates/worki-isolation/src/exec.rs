@@ -79,9 +79,7 @@ pub(crate) fn run_with_stdin(cmd: &mut Command, stdin: Option<&[u8]>) -> anyhow:
 /// and leaving out macOS-only metadata the other side can't restore.
 pub(crate) fn pack_home_files(from_home: &Path, paths: &[PathBuf]) -> Command {
     let mut args: Vec<&OsStr> = ["--no-acls", "--no-xattrs"].map(OsStr::new).to_vec();
-    if cfg!(target_os = "macos") {
-        args.extend(["--no-mac-metadata", "--no-fflags"].map(OsStr::new));
-    }
+    args.extend(os::TAR_ARGS.iter().map(OsStr::new));
     args.extend(["-h", "-cf", "-", "-C"].map(OsStr::new));
     args.push(from_home.as_os_str());
     args.extend(paths.iter().map(|p| p.as_os_str()));

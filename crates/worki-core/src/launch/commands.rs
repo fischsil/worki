@@ -84,9 +84,10 @@ pub(super) fn opencode_config(instructions: &str, mcp_server: bool) -> String {
     let (before, after) = config.split_once(DIR).expect("the instructions path");
     format!(
         "d={MCP_DIR}/opencode; mkdir -p \"$d\" && printf '%s\\n' {} > \"$d/AGENTS.md\" && \
-export OPENCODE_CONFIG_CONTENT={}\"$d\"{}; ",
+export OPENCODE_CONFIG_CONTENT={}{}{}; ",
         shell_quote(instructions),
         shell_quote(before),
+        native_path_word("d"),
         shell_quote(after)
     )
 }

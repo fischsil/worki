@@ -9,7 +9,7 @@
     "build": "tsc --noEmit && vite build",
     "typecheck": "tsc --noEmit",
     "tauri": "tauri",
-    "lint": "oxlint ui/src --deny-warnings && scripts/check_file_length.sh",
+    "lint": "oxlint ui/src --deny-warnings && sh scripts/check_file_length.sh",
     "check": "scripts/check.sh"
   },
   "dependencies": {

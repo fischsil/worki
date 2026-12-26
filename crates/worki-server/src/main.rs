@@ -1,5 +1,9 @@
 //! worki without a window: serves the UI and its WebSocket to a browser (ADR 0021).
 
+#[cfg_attr(unix, path = "shutdown/unix.rs")]
+#[cfg_attr(windows, path = "shutdown/windows.rs")]
+mod shutdown;
+
 use std::borrow::Cow;
 use std::sync::Arc;
 
@@ -43,23 +47,9 @@ fn main() -> anyhow::Result<()> {
         println!("worki is at {link}");
         tokio::select! {
             () = serving => {}
-            () = stopped() => tracing::info!("stopping"),
+            () = shutdown::requested() => tracing::info!("stopping"),
         }
         tokio::task::spawn_blocking(move || worki_app::stop_everything(&app)).await?;
         Ok(())
     })
-}
-
-async fn stopped() {
-    #[cfg(unix)]
-    {
-        use tokio::signal::unix::{signal, SignalKind};
-        let mut term = signal(SignalKind::terminate()).expect("watching SIGTERM");
-        tokio::select! {
-            _ = tokio::signal::ctrl_c() => {}
-            _ = term.recv() => {}
-        }
-    }
-    #[cfg(windows)]
-    tokio::signal::ctrl_c().await.ok();
 }

@@ -73,19 +73,6 @@ pub fn spawn_traced<T: Send + 'static>(
     runtime::handle().spawn_blocking(worki_core::trace::carry(f))
 }
 
-pub fn pipe_into(command: &str, input: &[u8]) -> std::io::Result<()> {
-    use std::io::Write;
-    let mut child = std::process::Command::new(command)
-        .stdin(std::process::Stdio::piped())
-        .spawn()?;
-    child
-        .stdin
-        .take()
-        .expect("stdin is piped")
-        .write_all(input)?;
-    child.wait().map(drop)
-}
-
 /// Runs blocking work off the async runtime; errors keep their whole context chain.
 pub async fn blocking<T: Send + 'static>(
     f: impl FnOnce() -> anyhow::Result<T> + Send + 'static,

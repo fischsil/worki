@@ -1,5 +1,6 @@
 use std::path::Path;
 
+use worki_isolation::os::native_path_word;
 use worki_isolation::ssh::shell_quote;
 use worki_isolation::{Isolation, LaunchRequest, SessionMeta};
 

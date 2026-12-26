@@ -80,6 +80,10 @@ pub fn native_path(shell: &str) -> String {
     shell.to_owned()
 }
 
+pub fn native_path_word(var: &str) -> String {
+    format!("\"${var}\"")
+}
+
 pub fn checks() -> Vec<crate::Check> {
     Vec::new()
 }

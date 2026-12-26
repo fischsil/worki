@@ -1,8 +1,8 @@
-#!/usr/bin/env bash
+#!/bin/sh
 # Fails when a Rust source file has more than 500 lines of code. Blank lines, comment lines and the
 # trailing `#[cfg(test)] mod …` are not counted; test files are skipped.
 # The TypeScript side of the same rule is `max-lines` in .oxlintrc.json.
-set -euo pipefail
+set -eu
 cd "$(dirname "$0")/.."
 
 max=500
@@ -18,12 +18,12 @@ count() {
 }
 
 status=0
-while IFS= read -r file; do
+for file in $(git ls-files '*.rs'); do
   case "$file" in */tests/* | */tests.rs) continue ;; esac
   lines=$(count "$file")
   if [ "$lines" -gt "$max" ]; then
     echo "$file: $lines lines of code, limit $max. Split the file."
     status=1
   fi
-done < <(git ls-files '*.rs')
+done
 exit $status

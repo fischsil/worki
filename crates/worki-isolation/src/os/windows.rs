@@ -10,6 +10,10 @@ pub const USER_ISOLATION: bool = false;
 pub const APPLE_CONTAINERS: bool = false;
 /// sbx mounts folders at their host path, which a Linux sandbox can't hold for `C:\…`.
 pub const DOCKER_SANDBOXES: bool = false;
+pub const CAN_COPY: bool = true;
+pub const DOCKER_SLOW_NETWORK_HINT: Option<&str> = None;
+pub const PROGRAM_DIRS: &[&str] = &[];
+pub const TAR_ARGS: &[&str] = &[];
 pub const ENGINES_IN_VM: bool = true;
 pub const INSTALL_PODMAN: &str =
     "Install Podman: https://podman.io (e.g. `winget install RedHat.Podman`)";
@@ -114,6 +118,11 @@ pub fn native_path(shell: &str) -> String {
     msys::from_msys(shell)
 }
 
+/// A container's shell has no `cygpath` and needs none.
+pub fn native_path_word(var: &str) -> String {
+    format!("\"$(cygpath -m \"${var}\" 2>/dev/null || printf %s \"${var}\")\"")
+}
+
 pub fn checks() -> Vec<Check> {
     vec![Check::new(
         "git-bash",
@@ -155,4 +164,17 @@ pub fn unlink(link: &Path) -> std::io::Result<()> {
 
 pub fn move_to_trash(path: &std::path::Path) -> anyhow::Result<()> {
     Ok(trash::delete(path)?)
+}
+
+pub fn copy_to_clipboard(text: &str) -> anyhow::Result<()> {
+    let mut copy = super::command("clip", [""; 0]);
+    let out = crate::run_with_stdin(&mut copy, Some(text.as_bytes()))?;
+    crate::check_output(out, "copying").map(drop)
+}
+
+pub fn log_dir(id: &str) -> std::path::PathBuf {
+    dirs::data_local_dir()
+        .unwrap_or_default()
+        .join(id)
+        .join("logs")
 }

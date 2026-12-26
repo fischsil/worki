@@ -5,6 +5,7 @@ use tauri::{AppHandle, Manager, Wry};
 
 use crate::browser;
 use worki_app::ws;
+use worki_isolation::os::{copy_to_clipboard, CAN_COPY};
 
 #[cfg_attr(target_os = "macos", path = "macos.rs")]
 #[cfg_attr(target_os = "linux", path = "linux.rs")]
@@ -72,7 +73,7 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
             &quit,
         ],
     )?;
-    if platform::COPY_COMMAND.is_none() {
+    if !CAN_COPY {
         menu.remove(&copy)?;
     }
     let mut tray = TrayIconBuilder::with_id("worki")
@@ -167,9 +168,6 @@ fn set_browser_remote(app: &AppHandle) {
 /// Copies the sign-in link, turning browser access on first. A Tailscale address, when there is
 /// one, works from the phone too.
 fn copy_link(app: &AppHandle) {
-    let Some(command) = platform::COPY_COMMAND else {
-        return;
-    };
     let app = app.clone();
     std::thread::spawn(move || {
         let link = match browser::link(&app) {
@@ -188,8 +186,8 @@ fn copy_link(app: &AppHandle) {
             (Some(origin), Ok(token)) => format!("{origin}/#token={token}"),
             _ => link,
         };
-        if let Err(e) = worki_app::pipe_into(command, link.as_bytes()) {
-            tracing::warn!("copy link: {e}");
+        if let Err(e) = copy_to_clipboard(&link) {
+            tracing::warn!("copy link: {e:#}");
         }
     });
 }

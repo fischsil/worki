@@ -17,21 +17,9 @@ const ID: &str = if cfg!(debug_assertions) {
     "io.fibe.worki"
 };
 
-/// Where Tauri puts the app's log folder, so the desktop app and `worki-server` log to the same one.
-#[cfg(target_os = "macos")]
+/// The desktop app's log folder, which `worki-server` logs to as well.
 pub fn log_dir() -> PathBuf {
-    dirs::home_dir()
-        .unwrap_or_default()
-        .join("Library/Logs")
-        .join(ID)
-}
-
-#[cfg(any(target_os = "linux", windows))]
-pub fn log_dir() -> PathBuf {
-    dirs::data_local_dir()
-        .unwrap_or_default()
-        .join(ID)
-        .join("logs")
+    worki_isolation::os::log_dir(ID)
 }
 
 /// Starts logging to `dir`; lines are written until the returned guard is dropped.
