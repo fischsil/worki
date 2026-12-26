@@ -42,6 +42,7 @@ export const keys = {
   setupScripts: (projectId: string) => ["setupScripts", projectId] as const,
   sessions: ["sessions"] as const,
   agentSettings: ["agentSettings"] as const,
+  agentOptions: (profileId: string) => ["agentOptions", profileId] as const,
   accountToken: (accountId: string) => ["accountToken", accountId] as const,
   projectEnvironment: (projectId: string) => ["projectEnvironment", projectId] as const,
   isolationSettings: ["isolationSettings"] as const,
@@ -79,6 +80,27 @@ const liveChats = (all: SessionInfo[]): LiveChat[] =>
 const useLiveChats = () =>
   useQuery({ queryKey: keys.sessions, queryFn: api.listSessions, select: liveChats }).data ?? NO_CHATS;
 const NO_CHATS: LiveChat[] = [];
+
+/** What an agent offers: from its last chat, else asked from the agent itself. The efforts are those of `model`, or all when it isn't listed. */
+export function useAgentOptions(profileId: string, model: string) {
+  const options = useUi((s) => s.agentOptions[profileId]);
+  const remember = useUi((s) => s.rememberAgentOptions);
+  const { isFetching: loading } = useQuery({
+    queryKey: keys.agentOptions(profileId),
+    queryFn: async () => {
+      const asked = await api.agentOptions(profileId);
+      remember(profileId, asked);
+      return asked;
+    },
+    enabled: !options && !!profileId,
+    retry: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+  const models = options?.models.filter((m) => m.value !== "default") ?? [];
+  const efforts = models.find((m) => m.value === model)?.effortLevels ?? [...new Set(models.flatMap((m) => m.effortLevels))];
+  return { models, efforts, permissionModes: options?.permissionModes ?? [], loading };
+}
 
 export const useExperts = () => useQuery({ queryKey: keys.experts, queryFn: api.listExperts });
 export const useWorkflows = () => useQuery({ queryKey: keys.workflows, queryFn: api.listWorkflows });

@@ -17,6 +17,7 @@ import {
 import { DAY_NAMES, dayPreset, EVERY_DAY, intervalName, WEEKDAYS, whenLabel } from "../lib/jobs";
 import {
   keys,
+  useAgentOptions,
   useAgentSettings,
   useBranches,
   useJobs,
@@ -73,7 +74,6 @@ export function JobDialog({
   const { data: projects = [] } = useProjects();
   const { data: jobs = [] } = useJobs();
   const { data: agents } = useAgentSettings();
-  const agentOptions = useUi((s) => s.agentOptions);
   const editWorkflow = useUi((s) => s.editWorkflow);
   const { data: workflows = [] } = useWorkflows();
   const existing = jobs.find((j) => j.id === jobId);
@@ -127,11 +127,7 @@ export function JobDialog({
   const reusing = canReuse && reuseSession && !runsWorkflow;
   const ownIsolation = git && !chosen.remote && place !== "main" && !keptPath;
   const profiles = agents?.profiles ?? [];
-  const options = agentOptions[profileId];
-  const models = options?.models.filter((m) => m.value !== "default") ?? [];
-  const effortLevels = models.find((m) => m.value === model)?.effortLevels ?? [
-    ...new Set(models.flatMap((m) => m.effortLevels)),
-  ];
+  const { models, efforts, permissionModes } = useAgentOptions(profileId, model);
   const schedule = scheduleOf(when, minutes, day, at);
   const { data: next } = useQuery({
     queryKey: ["nextJobRun", schedule],
@@ -236,7 +232,7 @@ export function JobDialog({
     </Pick>
   );
   const modelPicker = <ChipInput value={model} onChange={setModel} placeholder="default model" label="Model" options={models} />;
-  const effortPicker = <ChipInput value={effort} onChange={setEffort} placeholder="default effort" label="Effort" options={effortLevels.map((value) => ({ value }))} />;
+  const effortPicker = <ChipInput value={effort} onChange={setEffort} placeholder="default effort" label="Effort" options={efforts.map((value) => ({ value }))} />;
   const projectPicker = <ProjectsPick projects={projects} value={projectIds} onChange={setProjectIds} inline={narrow} />;
   const placePicker = (
     <Pick value={place} onChange={(e) => setPlace(e.target.value as JobPlace["kind"])} aria-label="Where">
@@ -363,7 +359,7 @@ export function JobDialog({
                 onChange={setPermissionMode}
                 placeholder="default"
                 label="Permission mode"
-                options={(options?.permissionModes ?? []).map((value) => ({ value }))}
+                options={permissionModes.map((value) => ({ value }))}
                 className={clsx(fieldClass, "h-8 w-full")}
               />
             </Field>

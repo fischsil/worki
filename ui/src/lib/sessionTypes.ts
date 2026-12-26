@@ -101,6 +101,11 @@ export interface ModelChoice {
   effortLevels: string[];
 }
 
+export interface AgentOptions {
+  models: ModelChoice[];
+  permissionModes: string[];
+}
+
 /** What the conversation shows of an attachment; `image` names one of the session's images, for `chatImage`. */
 export interface SentAttachment {
   name: string;

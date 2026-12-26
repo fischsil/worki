@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
-import type { ModelChoice, SessionKind } from "./api";
+import type { AgentOptions, SessionKind } from "./api";
 import type { AskPrompt } from "./askPrompts";
 import { useNarrow } from "./narrow";
 
@@ -23,12 +23,6 @@ export type SettingsTab = "general" | "appearance" | "openIn" | "agents" | "isol
 export interface PrDraft {
   title: string;
   body: string;
-}
-
-/** Models and permission modes an agent offered in its last chat, for the job dialog to suggest. */
-export interface AgentOptions {
-  models: ModelChoice[];
-  permissionModes: string[];
 }
 
 export type ChangesScope = "uncommitted" | "branch";

@@ -262,7 +262,7 @@ fn delete_leaves(agent: ChatAgent, home_env: &str, files: &[&str]) -> Vec<String
             std::fs::write(&path, t).unwrap();
         }
     }
-    let out = sh_c(&delete_conversation_command(agent, "abc"))
+    let out = sh_c(&delete_conversation_command(agent, "abc", None))
         .env("HOME", home.path())
         .env_remove(home_env)
         .env_remove("WORKI_AGY_DIR")
@@ -319,6 +319,7 @@ fn deleting_a_conversation_keeps_the_others() {
             &[
                 ".gemini/antigravity-cli/worki-sessions/{id}",
                 ".gemini/antigravity-cli/conversations/{t}.db",
+                ".gemini/antigravity-cli/conversations/{t}.db-wal",
                 ".gemini/antigravity-cli/brain/{t}/notes.md",
             ],
         ),
@@ -343,9 +344,27 @@ fn deleting_a_conversation_keeps_the_others() {
 }
 
 #[test]
+fn deletes_a_conversation_worki_did_not_record() {
+    let home = tempfile::tempdir().unwrap();
+    let saved = home.path().join(".grok/sessions/w/t-1");
+    std::fs::create_dir_all(&saved).unwrap();
+    let command = delete_conversation_command(ChatAgent::Grok, "abc", Some("t-1"));
+    let out = sh_c(&command)
+        .env("HOME", home.path())
+        .env_remove("GROK_HOME")
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert!(!saved.exists());
+}
+
+#[test]
 fn deleting_a_conversation_ignores_ids_that_could_widen_a_glob() {
     for id in ["", "*", "../x", "a b"] {
-        assert_eq!(delete_conversation_command(ChatAgent::Claude, id), "true");
+        assert_eq!(
+            delete_conversation_command(ChatAgent::Claude, id, None),
+            "true"
+        );
     }
 }
 
@@ -651,7 +670,11 @@ fn continues_and_deletes_opencode_conversations() {
     let resume = continue_command(&Isolation::None, Path::new("/w"), ChatAgent::OpenCode, "s1")
         .replace("cd '/w' && ", "");
     run(&resume);
-    run(&delete_conversation_command(ChatAgent::OpenCode, "s1"));
+    run(&delete_conversation_command(
+        ChatAgent::OpenCode,
+        "s1",
+        None,
+    ));
     assert_eq!(
         std::fs::read_to_string(&log).unwrap(),
         "--standalone --session ses_01a\nsession delete --standalone ses_01a\n"

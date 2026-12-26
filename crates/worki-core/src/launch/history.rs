@@ -110,15 +110,21 @@ pub fn chat_history_command(agent: ChatAgent, session_id: &str) -> String {
 }
 
 /// Deletes what the agent saved for the conversation `session_id`, run where the agent runs.
-/// Search indexes the agents keep beside it are left alone.
-pub fn delete_conversation_command(agent: ChatAgent, session_id: &str) -> String {
+/// Search indexes the agents keep beside it are left alone. `agent_id` is the agent's own id for
+/// the conversation, when worki has it rather than recorded it.
+pub fn delete_conversation_command(
+    agent: ChatAgent,
+    session_id: &str,
+    agent_id: Option<&str>,
+) -> String {
     if !is_plain_id(session_id) {
         return "true".into();
     }
     let id = shell_quote(session_id);
+    let agent_id = agent_id.map_or_else(|| "\"$(cat \"$f\" 2>/dev/null)\"".into(), shell_quote);
     let pointed = |sessions: &str, delete: &str| {
         format!(
-            "f={sessions}/{id}; t=\"$(cat \"$f\" 2>/dev/null)\"; \
+            "f={sessions}/{id}; t={agent_id}; \
              case \"$t\" in ''|*[!A-Za-z0-9_-]*) ;; *) {delete} ;; esac; rm -f \"$f\"; true"
         )
     };
@@ -141,7 +147,7 @@ pub fn delete_conversation_command(agent: ChatAgent, session_id: &str) -> String
             concat!(
                 "d=",
                 antigravity_home!(),
-                "; rm -rf \"$d\"/conversations/\"$t\".db \"$d\"/brain/\"$t\""
+                "; rm -rf \"$d\"/conversations/\"$t\".db* \"$d\"/brain/\"$t\""
             ),
         ),
         ChatAgent::Grok => pointed(

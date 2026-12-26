@@ -11,7 +11,7 @@ export const chip =
 
 type Suggestion = { value: string; label?: string };
 
-/** Free text with suggestions: models and effort levels are known only from an agent's last chat. */
+/** Free text with suggestions: an agent may take models it doesn't list. Typed text counts once the field is left. */
 export function ChipInput(props: ChipInputProps) {
   return useNarrow() ? <SuggestionSelect {...props} /> : <Chip {...props} />;
 }
@@ -34,10 +34,14 @@ function SuggestionSelect({ value, onChange, placeholder, label, options }: Omit
     return (
       <Input
         aria-label={label}
-        value={value}
+        key={value}
+        defaultValue={value}
         placeholder={placeholder}
-        onChange={(e) => onChange(e.target.value)}
-        onBlur={() => !value && setTyping(false)}
+        onBlur={(e) => {
+          const typed = e.target.value.trim();
+          if (typed !== value) onChange(typed);
+          setTyping(false);
+        }}
       />
     );
   const unknown = value && !options.some((o) => o.value === value);
@@ -60,10 +64,12 @@ function SuggestionSelect({ value, onChange, placeholder, label, options }: Omit
   );
 }
 
-function Chip({ value, onChange, placeholder, label, options: all, className }: ChipInputProps) {
+function Chip({ value: saved, onChange, placeholder, label, options: all, className }: ChipInputProps) {
   const input = useRef<HTMLInputElement>(null);
   const [at, setAt] = useState<DOMRect | null>(null);
   const [cursor, setCursor] = useState(0);
+  const [draft, setDraft] = useState<string | null>(null);
+  const value = draft ?? saved;
   const query = value.trim().toLowerCase();
   const picked = all.some((o) => o.value === value);
   const shown = picked || !query ? all : all.filter((o) => `${o.value} ${o.label ?? ""}`.toLowerCase().includes(query));
@@ -71,6 +77,7 @@ function Chip({ value, onChange, placeholder, label, options: all, className }: 
 
   const pick = (v: string) => {
     onChange(v);
+    setDraft(null);
     setAt(null);
   };
   const onKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
@@ -93,11 +100,11 @@ function Chip({ value, onChange, placeholder, label, options: all, className }: 
         ref={input}
         value={value}
         onChange={(e) => {
-          onChange(e.target.value);
+          setDraft(e.target.value);
           setCursor(0);
         }}
         onFocus={() => setAt(input.current?.getBoundingClientRect() ?? null)}
-        onBlur={() => setAt(null)}
+        onBlur={() => (draft === null ? setAt(null) : pick(draft.trim()))}
         onKeyDown={onKeyDown}
         placeholder={placeholder}
         aria-label={label}
@@ -118,7 +125,7 @@ function Chip({ value, onChange, placeholder, label, options: all, className }: 
               <button
                 key={o.value}
                 role="option"
-                aria-selected={o.value === value}
+                aria-selected={o.value === saved}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => pick(o.value)}
                 onMouseEnter={() => setCursor(i)}
@@ -127,7 +134,7 @@ function Chip({ value, onChange, placeholder, label, options: all, className }: 
                   i === cursor && "bg-selected",
                 )}
               >
-                <Check size={13} className={clsx("shrink-0 text-accent", o.value !== value && "invisible")} />
+                <Check size={13} className={clsx("shrink-0 text-accent", o.value !== saved && "invisible")} />
                 <span className="truncate">{o.label ?? o.value}</span>
                 {o.label && o.label !== o.value && <span className="ml-auto pl-3 font-mono text-[11px] text-faint">{o.value}</span>}
               </button>

@@ -1,5 +1,6 @@
 import { slug } from "../lib/text";
 import { nextRun } from "./schedule";
+import { codexOptions } from "./chatEvents";
 import { handleWorkflows } from "./workflows";
 
 import {
@@ -232,6 +233,9 @@ export function handleFixture(cmd: string, args: Record<string, any>): unknown {
       return true;
     case "chat_image":
       return chatImages[args.image];
+    case "agent_options":
+      if (args.profileId !== "codex") throw new Error("not installed");
+      return codexOptions;
     case "save_attachment":
       return `/home/dev/.worki/attachments/${args.id}/1/${args.name}`;
     case "chat_image_file":

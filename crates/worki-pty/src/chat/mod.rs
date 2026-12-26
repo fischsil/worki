@@ -7,6 +7,7 @@ mod claude;
 mod codex;
 mod host;
 mod journal;
+mod options;
 mod outcome;
 
 use std::collections::BTreeMap;
@@ -16,6 +17,7 @@ pub use claude::ClaudeProtocol;
 pub use codex::{CodexOptions, CodexProtocol};
 pub(crate) use host::Chat;
 pub use host::{ChatSpec, OnConversation};
+pub use options::{read_options, AgentOptions};
 pub use outcome::TurnOutcome;
 use serde::{Deserialize, Serialize};
 

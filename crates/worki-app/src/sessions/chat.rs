@@ -108,32 +108,18 @@ pub(super) async fn run_chat(
             blocking(move || backend_isolation.backend().launch(&req)).await?
         }
     };
-    let protocol: Box<dyn ChatProtocol> = match (agent, acp_agent(agent)) {
-        (_, Some(acp)) => {
-            let mut protocol =
-                AcpProtocol::new(acp, isolation.agent_path(&worktree_path).to_string_lossy())
-                    .with_rules(chat_prompt(mcp));
-            if isolation.is_container() {
-                protocol = protocol.in_container();
-            }
-            if with_api_key {
-                protocol = protocol.with_auth("gemini-api-key");
-            }
-            if mcp {
-                protocol = protocol.with_mcp_server(acp_mcp_server(&id));
-            }
-            Box::new(protocol)
-        }
-        (ChatAgent::Codex, None) => Box::new(CodexProtocol::new(
-            id.clone(),
-            CodexOptions {
-                developer_instructions: Some(chat_prompt(mcp)),
-                confined,
-                remote_control,
-            },
-        )),
-        (_, None) => Box::new(ClaudeProtocol::new(id.clone()).with_remote_control(remote_control)),
-    };
+    let protocol = chat_protocol(
+        agent,
+        &id,
+        &isolation.agent_path(&worktree_path),
+        &ProtocolOptions {
+            mcp,
+            in_container: isolation.is_container(),
+            with_api_key,
+            confined,
+            remote_control,
+        },
+    );
     let transcript = if resuming && !reattach {
         Some(read_transcript(&isolation, &worktree_path, agent, &id).await)
     } else {
@@ -176,6 +162,49 @@ pub(super) async fn run_chat(
         tracing::warn!("saving session {}: {e:#}", info.id);
     }
     Ok(info)
+}
+
+#[derive(Default)]
+#[allow(clippy::struct_excessive_bools)]
+pub(super) struct ProtocolOptions {
+    pub mcp: bool,
+    pub in_container: bool,
+    pub with_api_key: bool,
+    pub confined: bool,
+    pub remote_control: bool,
+}
+
+pub(super) fn chat_protocol(
+    agent: ChatAgent,
+    id: &str,
+    cwd: &Path,
+    options: &ProtocolOptions,
+) -> Box<dyn ChatProtocol> {
+    match (agent, acp_agent(agent)) {
+        (_, Some(acp)) => {
+            let mut protocol =
+                AcpProtocol::new(acp, cwd.to_string_lossy()).with_rules(chat_prompt(options.mcp));
+            if options.in_container {
+                protocol = protocol.in_container();
+            }
+            if options.with_api_key {
+                protocol = protocol.with_auth("gemini-api-key");
+            }
+            if options.mcp {
+                protocol = protocol.with_mcp_server(acp_mcp_server(id));
+            }
+            Box::new(protocol)
+        }
+        (ChatAgent::Codex, None) => Box::new(CodexProtocol::new(
+            id,
+            CodexOptions {
+                developer_instructions: Some(chat_prompt(options.mcp)),
+                confined: options.confined,
+                remote_control: options.remote_control,
+            },
+        )),
+        (_, None) => Box::new(ClaudeProtocol::new(id).with_remote_control(options.remote_control)),
+    }
 }
 
 /// Where worki records what it asked of a kept-alive chat's agent, to catch up after a restart.
@@ -282,7 +311,7 @@ pub(crate) async fn discard_conversations(
             by_place
                 .entry((&c.project_id, &c.worktree))
                 .or_default()
-                .push(delete_conversation_command(agent, &c.session_id));
+                .push(delete_conversation_command(agent, &c.session_id, None));
         }
     }
     for ((project_id, worktree), commands) in by_place {

@@ -2,8 +2,7 @@ import type { ComponentProps } from "react";
 
 import { canChat, type ExpertPermission, type ExpertSpec } from "../lib/api";
 import { useNarrow } from "../lib/narrow";
-import { useAgentSettings } from "../lib/queries";
-import { useUi } from "../lib/store";
+import { useAgentOptions, useAgentSettings } from "../lib/queries";
 import { chip, ChipInput } from "./ChipInput";
 import { Select } from "./ui";
 
@@ -23,13 +22,11 @@ export interface AgentChoice {
 /** An agent profile, a model and an effort, each chosen: experts and prompt steps need all three. */
 export function AgentChips({ value, onChange }: { value: AgentChoice; onChange: (v: AgentChoice) => void }) {
   const { data: agents } = useAgentSettings();
-  const options = useUi((s) => s.agentOptions[value.agent]);
-  const models = options?.models.filter((m) => m.value !== "default") ?? [];
-  const known = models.find((m) => m.value === value.model)?.effortLevels ?? [...new Set(models.flatMap((m) => m.effortLevels))];
+  const { models, efforts: known, loading } = useAgentOptions(value.agent, value.model);
   const efforts = known.length ? known : EFFORTS;
   return (
     <>
-      <Pick value={value.agent} onChange={(e) => onChange({ ...value, agent: e.target.value })} aria-label="Agent">
+      <Pick value={value.agent} onChange={(e) => onChange({ ...value, agent: e.target.value, model: "" })} aria-label="Agent">
         {(agents?.profiles ?? []).map((p) => (
           <option key={p.id} value={p.id} disabled={!canChat(p)}>
             {p.name}
@@ -37,7 +34,7 @@ export function AgentChips({ value, onChange }: { value: AgentChoice; onChange: 
           </option>
         ))}
       </Pick>{" "}
-      <ChipInput value={value.model} onChange={(model) => onChange({ ...value, model })} placeholder="model" label="Model" options={models} />{" "}
+      <ChipInput value={value.model} onChange={(model) => onChange({ ...value, model })} placeholder={loading ? "loading models…" : "model"} label="Model" options={models} />{" "}
       <ChipInput
         value={value.effort}
         onChange={(effort) => onChange({ ...value, effort })}

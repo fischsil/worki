@@ -96,6 +96,8 @@ worktrees, isolation and secrets.
   plus older runs that still need the user); each project lists its jobs, and their runs'
   worktrees, in a "Jobs" section. Models and effort levels are free text with suggestions the
   agent offered in its last chat (`agentOptions` in the UI store: hints only, not backend state).
+  Before the first chat with an agent, `agent_options` starts it on this computer, reads what it
+  offers over its chat protocol, stops it and deletes the conversation it opened.
 
 ## Consequences
 

@@ -76,6 +76,14 @@ export const claudeOptions = {
   ],
 };
 
+export const codexOptions = {
+  permissionModes: ["untrusted", "on-request", "never"],
+  models: [
+    { value: "gpt-6-luna", model: "gpt-6-luna", label: "GPT-6 Luna", description: null, effortLevels: ["low", "medium", "high", "xhigh", "max"] },
+    { value: "gpt-5.6-luna", model: "gpt-5.6-luna", label: "GPT-5.6 Luna", description: null, effortLevels: ["low", "medium", "high", "xhigh", "max"] },
+  ],
+};
+
 export const chatEvents: object[] = [
   { type: "options", ...claudeOptions },
   {

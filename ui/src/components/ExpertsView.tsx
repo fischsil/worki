@@ -124,8 +124,16 @@ function ExpertDetail({ expert, headerActions }: { expert: Expert; headerActions
   const { data: text } = useQuery({ queryKey: keys.expertText(id), queryFn: () => api.expertText(id) });
   const [draft, setDraft] = useState<string | null>(null);
   useEffect(() => setDraft(null), [text]);
+  const [runsWith, setRunsWith] = useState<Partial<ExpertSpec>>({});
+  useEffect(() => setRunsWith({}), [expert.hash]);
 
   const save = (change: Partial<ExpertSpec>) => saveExpert(id, () => api.saveExpert(id, { ...spec, ...change }));
+  const changeRunsWith = (change: Partial<ExpertSpec>) => {
+    const next = { ...runsWith, ...change };
+    setRunsWith(next);
+    const { model, effort } = { ...spec, ...next };
+    if (model && effort) save(next);
+  };
   const saveText = async () => {
     if (draft !== null && (await saveExpert(id, () => api.saveExpertText(id, draft)))) toast(`Saved ${expert.name}`, "info");
   };
@@ -148,7 +156,7 @@ function ExpertDetail({ expert, headerActions }: { expert: Expert; headerActions
         onChange={(e) => setDescription(e.target.value)}
         onBlur={() => description.trim() && description !== expert.description && save({ description: description.trim() })}
       />
-      <ExpertRunsWith value={spec} onChange={save} />
+      <ExpertRunsWith value={{ ...spec, ...runsWith }} onChange={changeRunsWith} />
       <span className="text-[12px] font-medium">SKILL.md</span>
       <Textarea
         className="min-h-[320px] font-mono text-[12px]"

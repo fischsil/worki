@@ -28,12 +28,14 @@ use crate::{blocking, err, err_chain, App, AppState, CmdResult, State};
 mod accounts;
 mod attachments;
 mod chat;
+mod options;
 mod prepare;
 mod restore;
 
 pub use accounts::*;
 pub use attachments::*;
 pub use chat::*;
+pub use options::*;
 pub use prepare::*;
 pub use restore::*;
 
