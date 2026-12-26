@@ -45,6 +45,13 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
 - **`/expert:<id> task`** in a chat's message box: the composer lists the experts beside the
   agent's own commands, and sends the message as a request to run that expert with `run_expert`,
   so it works with every chat agent. An agent's own terminal has no such command.
+- **Workflows are called the same way**: `run_workflow(workflow, input?)` and `list_workflows` on
+  worki's MCP server, and `/workflow:<id> input` in a chat's message box. The tool starts a normal
+  run in the caller's worktree (`workflows/ask.rs`), so it shows on the Workflows screen and under
+  "Needs you". It waits for the run to end, also through a `wait_for: me`, and returns the last final
+  message of a step. Only the user can give the OK; no tool does. Cancel stops the run. After
+  `DELEGATE_MAX_RUN_SECS` the tool returns and the run goes on, as a workflow may wait for the
+  user for hours. `ORCHESTRATOR_PROMPT` says to run a workflow only when the user asks for it.
 
 ### Workflows
 
@@ -195,7 +202,7 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
   `Host`). A read-only expert then needs a place for its output outside the worktree.
 - **Typed inputs and outputs** for steps, if the final message proves too loose.
 - **A repo source** for team workflows, which must bring their experts with them.
-- **`/expert` in agents' terminals**, through each agent's own skills or commands.
+- **`/expert` and `/workflow` in agents' terminals**, through each agent's own skills or commands.
 
 ## Don't break
 

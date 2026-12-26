@@ -74,6 +74,19 @@ impl Step {
             other => std::slice::from_ref(other),
         }
     }
+
+    /// What the step does, in a few words.
+    pub fn label(&self) -> String {
+        match self {
+            Self::Expert { expert, .. } => expert.clone(),
+            Self::Prompt { agent, .. } => format!("a prompt for {agent}"),
+            Self::WaitForMe => "wait for the user's OK".into(),
+            Self::Parallel { steps, .. } => {
+                let labels: Vec<String> = steps.iter().map(Self::label).collect();
+                format!("{} in parallel", labels.join(" and "))
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]

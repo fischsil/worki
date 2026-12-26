@@ -65,9 +65,7 @@ function DelegatedCall({ tool }: { tool: Tool }) {
           </span>
         )}
       </button>
-      {!tool.result && tool.progress && (
-        <span className="ml-5 min-w-0 truncate px-1 fs-chat-xs text-faint">{tool.progress}</span>
-      )}
+      <Progress tool={tool} />
       {open && (
         <div className="ml-4 flex flex-col gap-2 border-l border-line py-1 pl-3">
           <MarkdownText text={delegated.task} />
@@ -81,6 +79,11 @@ function DelegatedCall({ tool }: { tool: Tool }) {
       )}
     </div>
   );
+}
+
+function Progress({ tool }: { tool: Tool }) {
+  if (tool.result || !tool.progress) return null;
+  return <span className="ml-5 min-w-0 truncate px-1 fs-chat-xs text-faint">{tool.progress}</span>;
 }
 
 function PlainToolCall({ tool, session }: { tool: Tool; session: SessionInfo }) {
@@ -98,6 +101,7 @@ function PlainToolCall({ tool, session }: { tool: Tool; session: SessionInfo }) 
         <span className="min-w-0 truncate font-mono fs-chat-xs">{summary(tool.name, tool.input, root)}</span>
         {!tool.result && <LoaderCircle size={11} className="shrink-0 animate-spin" />}
       </button>
+      <Progress tool={tool} />
       {open && (
         <div className="ml-4 flex flex-col gap-2 border-l border-line py-1 pl-3">
           <ToolInput name={tool.name} input={tool.input} />

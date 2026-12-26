@@ -20,7 +20,9 @@ have them, not `run_agent` with yourself. Use `run_agent` for a different agent,
 project, or when the user asks for it. \
 Keep your own edits to integrating their results and fixing what's left. \
 The user's experts, skills that each run with their own agent and settings, run through `run_expert`; \
-`list_experts` names them. When the user asks for an expert by name, run it with `run_expert`.";
+`list_experts` names them. When the user asks for an expert by name, run it with `run_expert`. \
+The user's workflows, chains of expert and prompt steps, run through `run_workflow`; `list_workflows` names them. \
+Run a workflow only when the user asks for it.";
 
 /// What a chat's agent is told besides its own system prompt.
 pub fn chat_prompt(mcp: bool) -> String {

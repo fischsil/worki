@@ -68,6 +68,16 @@ fn groups(ran: &[StepRun]) -> impl DoubleEndedIterator<Item = &[StepRun]> {
     ran.chunk_by(|a, b| a.step == b.step && a.attempt == b.attempt)
 }
 
+/// The final messages of a step's step runs.
+fn output(group: &[StepRun]) -> Option<String> {
+    let outputs: Vec<&str> = group
+        .iter()
+        .filter_map(|r| r.output.as_deref().map(str::trim))
+        .filter(|o| !o.is_empty())
+        .collect();
+    (!outputs.is_empty()).then(|| outputs.join("\n\n---\n\n"))
+}
+
 impl WorkflowRun {
     /// The step runs of the step that runs now, or ran last.
     pub fn current(&self) -> &[StepRun] {
@@ -86,13 +96,27 @@ impl WorkflowRun {
 
     /// The final messages of the step before the current one.
     pub fn previous_output(&self) -> Option<String> {
-        let previous = groups(&self.steps).nth_back(1)?;
-        let outputs: Vec<&str> = previous
-            .iter()
-            .filter_map(|r| r.output.as_deref().map(str::trim))
-            .filter(|o| !o.is_empty())
-            .collect();
-        (!outputs.is_empty()).then(|| outputs.join("\n\n---\n\n"))
+        output(groups(&self.steps).nth_back(1)?)
+    }
+
+    /// The final messages of the last step that has any.
+    pub fn last_output(&self) -> Option<String> {
+        groups(&self.steps).rev().find_map(output)
+    }
+
+    /// Where the run is, such as "Step 2 of 5: reviewer".
+    pub fn progress(&self) -> Option<String> {
+        let at = self.current().first()?.step;
+        let needs_user = match self.status {
+            RunStatus::Waiting => " (needs you)",
+            _ => "",
+        };
+        Some(format!(
+            "Step {} of {}: {}{needs_user}",
+            at + 1,
+            self.plan.steps.len(),
+            self.plan.steps[at].label()
+        ))
     }
 
     pub fn step_conversations(&self) -> impl Iterator<Item = Conversation> + '_ {
@@ -451,6 +475,21 @@ mod tests {
             ..stored_run()
         };
         assert_eq!(run.previous_output().as_deref(), Some("a\n\n---\n\nb"));
+        assert_eq!(run.last_output().as_deref(), Some("a\n\n---\n\nb"));
+    }
+
+    #[test]
+    fn progress_names_the_current_step_and_whether_it_needs_the_user() {
+        let mut run = WorkflowRun {
+            status: RunStatus::Waiting,
+            ..stored_run()
+        };
+        assert_eq!(
+            run.progress().as_deref(),
+            Some("Step 1 of 1: wait for the user's OK (needs you)")
+        );
+        run.steps.clear();
+        assert_eq!(run.progress(), None);
     }
 
     fn stored_run() -> WorkflowRun {

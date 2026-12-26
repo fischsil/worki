@@ -40,6 +40,7 @@ A host socket or port isn't reachable from every isolation ([0009](0009-agent-st
   the caller passes in `_meta` (`claudecode/toolUseId`, Codex `callId`). ACP callers pass none, so
   their chats show no steps. agy, Grok and OpenCode delegates only report that worki gets their
   environment ready. `run_expert` reports nothing: its chat is open beside the caller's.
+  `run_workflow` reports the step it is at, and when that step needs the user.
 - **Targets**: the caller's own project, any worktree. Another project only if it lets the
   caller's project in under "Agents from other projects may run tasks here"
   (`ProjectEnvironment::delegation`): no other project (the default), every project, or only the
@@ -47,6 +48,8 @@ A host socket or port isn't reachable from every isolation ([0009](0009-agent-st
 - **`run_expert(expert, task)`** and **`list_experts`** run one of the user's experts in the
   caller's worktree and name them (ADR 0024). Unlike `run_agent`, an expert runs as a chat, so it
   gets the expert's model, effort and read-only mode; the tool returns the chat's final message.
+- **`run_workflow(workflow, input?)`** and **`list_workflows`** do the same for the user's workflows
+  (ADR 0024). The tool returns the last final message of a step.
 - **`list_projects`** lists the projects and worktrees `run_agent` can reach, read when it's
   called, so it follows worktree and access changes during a session. `ORCHESTRATOR_PROMPT`, which
   every caller gets, says other projects' code is only reachable through an agent there and to call
@@ -124,7 +127,7 @@ A host socket or port isn't reachable from every isolation ([0009](0009-agent-st
 - The link is up before the agent launches.
 - Delegates never get the MCP config, so delegation doesn't recurse.
 - Other projects only when they let the caller's project in.
-- A delegate is killed when its caller goes away.
+- A delegate is killed when its caller goes away; a workflow run is stopped.
 - Once the agent ends, nothing in the delegate's wrapper holds its output open: `sbx exec` and
   `docker exec` only return when all of it is closed, and worki closes stdin only after that.
 - No secrets in `--mcp-config` / `-c` / agy's `mcp_config.json`.

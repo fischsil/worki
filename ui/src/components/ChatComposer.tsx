@@ -14,11 +14,11 @@ import {
 import { useTauriEvent } from "../lib/events";
 import { open as openDialog } from "../lib/native";
 import { type Chat } from "../lib/chat";
+import { definitionCommands, definitionMessage } from "../lib/definitionCommands";
 import { useDictation } from "../lib/dictation";
-import { expertCommands, expertMessage } from "../lib/expertCommands";
 import { canAutoFocus } from "../lib/narrow";
 import { platform } from "../lib/platform";
-import { useExperts } from "../lib/queries";
+import { useExperts, useWorkflows } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { offers } from "../lib/transport";
 import { PERMISSION_MODES } from "./AgentStatus";
@@ -143,7 +143,11 @@ export function Composer({
   const [dismissed, setDismissed] = useState<string | null>(null);
   const [picked, setPicked] = useState(0);
   const { data: experts = [] } = useExperts();
-  const allCommands = useMemo(() => [...chat.commands, ...expertCommands(experts)], [chat.commands, experts]);
+  const { data: workflows = [] } = useWorkflows();
+  const allCommands = useMemo(
+    () => [...chat.commands, ...definitionCommands(experts, workflows)],
+    [chat.commands, experts, workflows],
+  );
   const commands = text !== dismissed ? matchingCommands(allCommands, text) : [];
   const highlighted = Math.min(picked, commands.length - 1);
   const choose = (command: ChatCommand) => {
@@ -159,7 +163,7 @@ export function Composer({
     setError(null);
     setSending(true);
     try {
-      const message = expertMessage(text.trim(), experts) ?? text.trim();
+      const message = definitionMessage(text.trim(), experts, workflows) ?? text.trim();
       await api.sendChatMessage(session.id, message, attached.map((a) => a.attachment));
       setText("");
       setAttached([]);

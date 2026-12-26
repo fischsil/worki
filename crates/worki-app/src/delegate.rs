@@ -20,6 +20,7 @@ use worki_isolation::LaunchRequest;
 use worki_pty::mcp::{Call, McpLink, ToolOutcome, ToolSpec, Tools};
 
 use crate::sessions::{prepare, Prepared};
+use crate::workflows::ask;
 use crate::{blocking, err, AppState, State};
 use run::run;
 
@@ -266,13 +267,28 @@ impl Delegation {
         let text = |key: &str| args[key].as_str().filter(|s| !s.trim().is_empty());
         let expert = text("expert").ok_or("Name the expert to run.")?;
         let task = text("task").ok_or("Give the expert a task.")?;
-        crate::workflows::ask::run(
+        ask::run_expert(
             self.state(),
             &self.project_id,
             &self.worktree,
             expert,
             task,
             &call.cancel,
+        )
+    }
+
+    fn run_workflow(&self, args: &Value, call: &Call) -> Result<ToolOutcome, String> {
+        let workflow = args["workflow"]
+            .as_str()
+            .ok_or("Name the workflow to run.")?;
+        ask::run_workflow(
+            self.state(),
+            &self.project_id,
+            &self.worktree,
+            workflow,
+            args["input"].as_str().unwrap_or_default(),
+            &call.cancel,
+            |step| self.report(call, step),
         )
     }
 
@@ -391,6 +407,28 @@ in a new chat without this conversation, so give it everything it needs. `list_e
                 input_schema: json!({ "type": "object", "properties": {} }),
             },
             ToolSpec {
+                name: "run_workflow".into(),
+                description: "Runs one of the user's workflows in your worktree, waits for it to end \
+and returns its last step's final answer. Its steps are new chats without this conversation, and \
+some may edit files, so don't change files while it runs. It may wait for the user's OK, which only \
+the user gives, in worki. `list_workflows` names them."
+                    .into(),
+                input_schema: json!({
+                    "type": "object",
+                    "properties": {
+                        "workflow": { "type": "string", "description": "The workflow's id, from `list_workflows`." },
+                        "input": { "type": "string", "description": "Given to every step: what to work on, with all the context they need." },
+                    },
+                    "required": ["workflow"],
+                }),
+            },
+            ToolSpec {
+                name: "list_workflows".into(),
+                description: "Lists the user's workflows that `run_workflow` can run, with their steps."
+                    .into(),
+                input_schema: json!({ "type": "object", "properties": {} }),
+            },
+            ToolSpec {
                 name: "list_projects".into(),
                 description: "Lists the projects and worktrees `run_agent` can run in: yours and \
 the other projects that let your agents in."
@@ -409,7 +447,11 @@ the other projects that let your agents in."
             "run_expert" => self
                 .run_expert(&args, call)
                 .unwrap_or_else(ToolOutcome::error),
-            "list_experts" => ToolOutcome::ok(crate::workflows::ask::list(self.state())),
+            "list_experts" => ToolOutcome::ok(ask::list_experts(self.state())),
+            "run_workflow" => self
+                .run_workflow(&args, call)
+                .unwrap_or_else(ToolOutcome::error),
+            "list_workflows" => ToolOutcome::ok(ask::list_workflows(self.state())),
             _ => ToolOutcome::error(format!("worki has no tool {name}")),
         }
     }

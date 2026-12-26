@@ -259,6 +259,12 @@ fn launch_steps(app: &App, run: WorkflowRun) {
                 }
             }
         }
+        if !run.status.is_active() {
+            for step in run.current_mut() {
+                end_step(state, step, RunStatus::Failed, Some("Stopped".into()));
+            }
+            close_step_chats(state, &run, false);
+        }
         save(state, run);
         starting(&app).remove(&id);
         rpc::changed(&app, &[Data::WorkflowRuns, Data::Jobs]);

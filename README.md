@@ -101,7 +101,7 @@ tailnet. To install worki as an app, the page needs HTTPS: `tailscale serve --bg
   a read-only reviewer on Opus. Any agent can ask an expert for help.
 - **Workflows.** Chain experts and prompts into steps: run some in parallel, wait for your OK,
   and on a failure stop, continue or go back to an earlier step. Draw it, write it in YAML, or
-  let an agent write it.
+  let an agent write it. Start one from any chat with `/workflow:<id>`.
 - **Scheduled jobs.** Run a prompt or a workflow on a schedule, in one or more projects: update
   the dependencies every weekday, fix flaky tests every four hours. Jobs run while worki is open.
 
