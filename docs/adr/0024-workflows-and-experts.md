@@ -87,7 +87,8 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
   or profile is gone fails with that message.
 - **Steps share the worktree, not typed data.** Each step is a new chat session in the run's
   worktree, so it sees what the earlier steps changed. worki also gives it the previous step's
-  final message and its own optional `input`. What an expert reads and produces is part of its
+  final message and its own optional `input`. The message passes through a `wait_for: me`, which
+  has none of its own. The editor's graph and step settings name the step it comes from. What an expert reads and produces is part of its
   SKILL.md or the step's prompt; the YAML has no typed inputs or outputs.
 - **A step passes or fails by the result line** (`RESULT_INSTRUCTION`, ADR 0020), which worki
   appends to every step's first message. A step that ends without one passes.

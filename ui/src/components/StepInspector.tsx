@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowUp, Trash2 } from "lucide-react";
 
-import { type Expert, type OnFailure, promptStep, stepNumber, type TaskStep, type WorkflowSpec, type WorkflowStep } from "../lib/api";
+import { type Expert, handoff, type OnFailure, promptStep, stepNumber, type TaskStep, type WorkflowSpec, type WorkflowStep } from "../lib/api";
 import { useAgentSettings } from "../lib/queries";
 import { AgentChips } from "./AgentChips";
 import { useExpertLine } from "./ExpertsView";
@@ -54,6 +54,7 @@ export function StepInspector({
     );
 
   const set = (next: WorkflowStep) => onChange({ ...spec, steps: spec.steps.map((s, i) => (i === index ? next : s)) });
+  const received = handoff(spec.steps, index);
   const actions = <StepActions spec={spec} index={index} onChange={onChange} />;
 
   if (step.kind === "parallel" && selected.branch !== null && step.steps[selected.branch]) {
@@ -69,6 +70,7 @@ export function StepInspector({
         <TaskFields
           step={step.steps[branch]}
           experts={experts}
+          received={received}
           onChange={(next) => next.kind !== "waitForMe" && set({ ...step, steps: step.steps.map((s, k) => (k === branch ? next : s)) })}
         />
         <div className="flex">
@@ -100,7 +102,7 @@ export function StepInspector({
   return (
     <div className="flex flex-col gap-3">
       <h2 className="font-semibold">Step {index + 1}</h2>
-      <TaskFields step={step} experts={experts} onChange={set} canWait />
+      <TaskFields step={step} experts={experts} received={received} onChange={set} canWait />
       {step.kind !== "waitForMe" && <FailureField step={step} index={index} onChange={(onFailure) => set({ ...step, onFailure })} />}
       {actions}
     </div>
@@ -128,15 +130,17 @@ function StepActions({ spec, index, onChange }: { spec: WorkflowSpec; index: num
   );
 }
 
-/** Who does a step and what they get; `canWait` also offers waiting for the user's OK. */
+/** Who does a step and what they get; `received` names the earlier step's messages; `canWait` also offers waiting for the user's OK. */
 function TaskFields({
   step,
   experts,
+  received,
   onChange,
   canWait = false,
 }: {
   step: TaskStep | { kind: "waitForMe" };
   experts: Expert[];
+  received: string | null;
   onChange: (step: TaskStep | { kind: "waitForMe" }) => void;
   canWait?: boolean;
 }) {
@@ -150,6 +154,7 @@ function TaskFields({
     else onChange({ kind: "expert", expert: value.slice(2), input: step.kind === "expert" ? step.input : "", onFailure });
   };
   const expert = step.kind === "expert" ? experts.find((e) => e.id === step.expert) : undefined;
+  const receivedNote = received && `This step also gets the ${received}.`;
 
   return (
     <>
@@ -175,7 +180,7 @@ function TaskFields({
               <span className="mt-1 block font-mono text-[11px] text-faint">{line(expert)}</span>
             </p>
           )}
-          <Field label="Input" hint="Extra text for this step. It also gets the previous step's final message.">
+          <Field label="Input" hint="Extra text for this step." note={receivedNote}>
             <Textarea rows={3} value={step.input} onChange={(e) => onChange({ ...step, input: e.target.value })} />
           </Field>
         </>
@@ -185,7 +190,7 @@ function TaskFields({
           <div className="leading-9">
             <AgentChips value={step} onChange={(v) => onChange({ ...step, ...v })} />
           </div>
-          <Field label="Prompt">
+          <Field label="Prompt" note={receivedNote}>
             <Textarea rows={5} value={step.prompt} onChange={(e) => onChange({ ...step, prompt: e.target.value })} />
           </Field>
         </>

@@ -94,9 +94,13 @@ impl WorkflowRun {
         &self.plan.steps[ran.step].branches()[ran.branch]
     }
 
-    /// The final messages of the step before the current one.
+    /// The final messages of the last step before the current one that isn't the user's OK.
     pub fn previous_output(&self) -> Option<String> {
-        output(groups(&self.steps).nth_back(1)?)
+        groups(&self.steps)
+            .rev()
+            .skip(1)
+            .find(|g| !matches!(self.plan.steps[g[0].step], Step::WaitForMe))
+            .and_then(output)
     }
 
     /// The final messages of the last step that has any.
@@ -470,12 +474,35 @@ mod tests {
             output: Some(text.into()),
             ..ran(0, Done)
         };
-        let run = WorkflowRun {
+        let mut run = WorkflowRun {
             steps: vec![output(0, "a"), output(1, "b"), ran(1, RunStatus::Running)],
             ..stored_run()
         };
+        run.plan.steps = vec![expert(OnFailure::Stop), expert(OnFailure::Stop)];
         assert_eq!(run.previous_output().as_deref(), Some("a\n\n---\n\nb"));
         assert_eq!(run.last_output().as_deref(), Some("a\n\n---\n\nb"));
+    }
+
+    #[test]
+    fn a_final_message_passes_through_the_users_ok_only() {
+        let mut run = stored_run();
+        run.plan.steps = vec![
+            expert(OnFailure::Stop),
+            Step::WaitForMe,
+            expert(OnFailure::Stop),
+            expert(OnFailure::Stop),
+        ];
+        run.steps = vec![
+            StepRun {
+                output: Some("review".into()),
+                ..ran(0, Done)
+            },
+            ran(1, Done),
+            ran(2, RunStatus::Running),
+        ];
+        assert_eq!(run.previous_output().as_deref(), Some("review"));
+        run.steps.push(ran(3, RunStatus::Running));
+        assert_eq!(run.previous_output(), None);
     }
 
     #[test]

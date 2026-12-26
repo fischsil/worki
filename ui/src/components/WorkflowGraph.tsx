@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { type ReactNode, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Columns2, Hand, MessageSquare, Plus, RotateCcw, UserRound } from "lucide-react";
 
-import { type Expert, stepNumber, type TaskStep, type WorkflowStep } from "../lib/api";
+import { type Expert, handoff, stepNumber, type TaskStep, type WorkflowStep } from "../lib/api";
 import { layoutLoops, type Loop } from "../lib/loops";
 import { useAgentNameOf } from "../lib/queries";
 import { useExpertLine } from "./ExpertsView";
@@ -28,6 +28,10 @@ export function stepTitle(step: WorkflowStep, experts: Expert[], agentName: (id:
 function FailureNote({ step }: { step: WorkflowStep }) {
   if (step.kind === "waitForMe" || step.onFailure.kind !== "continue") return null;
   return <span className="mt-1 flex items-center gap-1 text-[11px] text-muted">↓ continues on failure</span>;
+}
+
+function HandoffNote({ text }: { text: string | null }) {
+  return text && <span className="text-[11px] text-muted">↓ {text}</span>;
 }
 
 export function WorkflowGraph({
@@ -88,6 +92,7 @@ export function WorkflowGraph({
             <StepCard step={step} index={i} label={`STEP ${i + 1}`} experts={experts} selected={is(i)} onClick={() => onSelect({ step: i, branch: null })} />
           )}
           <AddButton label={`Add a step at ${i + 2}`} kinds={STEP_KINDS} onAdd={(kind) => onAdd(i + 1, kind)} />
+          <HandoffNote text={handoff(steps, i + 1)} />
         </div>
       ))}
     </div>
