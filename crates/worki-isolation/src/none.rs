@@ -3,12 +3,13 @@ use crate::trace::Traced;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
+use anyhow::Context;
 use serde::{Deserialize, Serialize};
 
 use crate::ssh::shell_quote;
 use crate::{
-    command_path, Backend, BuiltInAgent, Check, DirEnv, Isolation, Launch, LaunchRequest,
-    Workspace, BUILT_IN_AGENTS,
+    command_path, ensure_relative, Backend, BuiltInAgent, Check, DirEnv, Isolation, Launch,
+    LaunchRequest, Workspace, BUILT_IN_AGENTS,
 };
 
 /// Resolves `command` the way the human's own terminal would (login + interactive shell, so
@@ -71,6 +72,22 @@ impl Backend for NoIsolation {
     fn home(&self) -> Option<PathBuf> {
         dirs::home_dir()
     }
+
+    fn write_home_file(&self, path: &Path, data: &[u8]) -> anyhow::Result<()> {
+        write_private(&self.home().context("no home folder")?, path, data)
+    }
+}
+
+fn write_private(home: &Path, path: &Path, data: &[u8]) -> anyhow::Result<()> {
+    ensure_relative(path)?;
+    let file = home.join(path);
+    if let Some(dir) = file.parent().filter(|dir| !dir.exists()) {
+        std::fs::create_dir_all(dir)?;
+        os::set_mode(dir, Mode::Private)?;
+    }
+    std::fs::write(&file, data)?;
+    os::set_mode(&file, Mode::Private)?;
+    Ok(())
 }
 
 /// The variables that tell a project's agents on the Mac their own folders. Recorded per
@@ -213,6 +230,15 @@ mod tests {
         let l = with_mac_agents(Path::new("/nonexistent"), &req(None, true));
         assert!(!l.clear_env);
         assert_eq!(l.env, [("A".to_string(), "1".to_string())]);
+    }
+
+    #[test]
+    fn writes_only_below_the_home_folder() {
+        let home = tempfile::tempdir().unwrap();
+        write_private(home.path(), Path::new("a/b/it's $(x).bin"), b"\0data").unwrap();
+        let written = std::fs::read(home.path().join("a/b/it's $(x).bin")).unwrap();
+        assert_eq!(written, b"\0data");
+        assert!(write_private(home.path(), Path::new("../out"), b"").is_err());
     }
 
     #[test]

@@ -325,56 +325,6 @@ pub(super) async fn read_transcript(
         .unwrap_or_default()
 }
 
-/// Something the user attaches: a file worki reads, or an image pasted from the clipboard.
-#[derive(serde::Deserialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "camelCase",
-    rename_all_fields = "camelCase"
-)]
-pub enum AttachmentInput {
-    File {
-        path: PathBuf,
-    },
-    Image {
-        name: String,
-        media_type: String,
-        data: String,
-    },
-    Text {
-        name: String,
-        text: String,
-    },
-}
-
-#[worki_macros::command]
-pub async fn send_chat_message(
-    state: State<'_, AppState>,
-    id: String,
-    text: String,
-    attachments: Vec<AttachmentInput>,
-) -> CmdResult<()> {
-    let attachments = blocking(move || {
-        attachments
-            .into_iter()
-            .map(|a| match a {
-                AttachmentInput::File { path } => Attachment::from_path(&path),
-                AttachmentInput::Image {
-                    name,
-                    media_type,
-                    data,
-                } => Attachment::image(name, media_type, data),
-                AttachmentInput::Text { name, text } => Attachment::text(name, text),
-            })
-            .collect::<anyhow::Result<Vec<_>>>()
-    })
-    .await?;
-    state
-        .sessions
-        .send_message(&id, &text, &attachments)
-        .map_err(err)
-}
-
 #[worki_macros::command]
 pub fn answer_chat_permission(
     state: State<'_, AppState>,

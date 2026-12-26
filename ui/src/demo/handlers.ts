@@ -232,6 +232,8 @@ export function handleFixture(cmd: string, args: Record<string, any>): unknown {
       return true;
     case "chat_image":
       return chatImages[args.image];
+    case "save_attachment":
+      return `/home/dev/.worki/attachments/${args.id}/1/${args.name}`;
     case "chat_image_file":
       if (args.path.includes("missing")) throw new Error("there is no such file");
       return chatImages[0];

@@ -1,4 +1,5 @@
 pub mod agents;
+pub mod attachment_files;
 pub mod config;
 pub mod definitions;
 pub mod error;

@@ -135,6 +135,10 @@ fn lifecycle(isolation: Isolation) {
     instance
         .write_home_file(Path::new(".worki-test/note.txt"), b"hello")
         .unwrap();
+    let large: Vec<u8> = (0..10_000_000u32).map(|i| (i % 251) as u8).collect();
+    let large_file = Path::new(".worki-test/large.bin");
+    instance.write_home_file(large_file, &large).unwrap();
+    assert!(instance.read_home_file(large_file).unwrap().unwrap() == large);
     assert_eq!(
         instance
             .read_home_file(Path::new(".worki-test/note.txt"))

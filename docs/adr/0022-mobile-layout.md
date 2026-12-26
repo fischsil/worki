@@ -67,8 +67,9 @@ to change for each command and event, and the leaf views (chat, diff) are the sa
   doesn't connect within 8 s also reloads it. Until the socket opens, `index.html` shows a static
   "Connecting to worki…" screen in `#root`; React replaces it.
 - **Attachments**: a browser `<input type=file>` opens the camera, the photos and the files. Paste
-  stays. The page reads the files itself (`ui/src/lib/attachments.ts`): images and UTF-8 text, as on
-  the desktop. It turns images over 1 MB, or of a type agents don't take (HEIC), into JPEGs of at
+  stays. The page reads the files itself (`ui/src/lib/attachments.ts`): images and UTF-8 text up to
+  512 KB. Any other file up to 10 MB, or an image the browser can't read, is uploaded when it is picked (`save_attachment`) and saved
+  where the agent runs ([0011](0011-chat-over-agent-protocols.md)), so the message only names its path. It turns images over 1 MB, or of a type agents don't take (HEIC), into JPEGs of at
   most 2048 px, so photos upload fast and several fit one socket frame (16 MB). Unsent attachments
   are kept in `sessionStorage`, as the camera can take long enough to drop the socket, which
   reloads the page.

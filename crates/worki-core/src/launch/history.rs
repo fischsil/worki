@@ -122,7 +122,7 @@ pub fn delete_conversation_command(agent: ChatAgent, session_id: &str) -> String
              case \"$t\" in ''|*[!A-Za-z0-9_-]*) ;; *) {delete} ;; esac; rm -f \"$f\"; true"
         )
     };
-    match agent {
+    let conversation = match agent {
         ChatAgent::Claude => format!(
             "d={}; rm -rf \"$d\"/projects/*/{id}.jsonl \"$d\"/projects/*/{id} \
              \"$d\"/file-history/{id} \"$d\"/session-env/{id} \"$d\"/todos/{id}-*; true",
@@ -152,7 +152,9 @@ pub fn delete_conversation_command(agent: ChatAgent, session_id: &str) -> String
             OPENCODE_SESSIONS,
             "opencode session delete --standalone \"$t\" >/dev/null 2>&1",
         ),
-    }
+    };
+    let attachments = crate::attachment_files::folder(session_id);
+    format!("{conversation}; rm -rf {attachments}; true")
 }
 
 /// Guards the globs in [`delete_conversation_command`]: an empty or odd id must never widen one.

@@ -310,6 +310,7 @@ worki_macros::commands![
     sessions::spawn_worktree_shell,
     sessions::spawn_chat_session,
     sessions::send_chat_message,
+    sessions::save_attachment,
     sessions::answer_chat_permission,
     sessions::chat_image,
     sessions::chat_image_file,

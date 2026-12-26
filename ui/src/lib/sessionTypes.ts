@@ -107,11 +107,13 @@ export interface SentAttachment {
   image: number | null;
 }
 
-/** A file worki reads and sends along, or what the page read itself: an image (base64) or a text file. */
+/** A file worki reads and sends along, what the page read itself (an image in base64, or a text
+ * file), or a file `saveAttachment` put where the agent runs. */
 export type ChatAttachment =
   | { kind: "file"; path: string }
   | { kind: "image"; name: string; mediaType: string; data: string }
-  | { kind: "text"; name: string; text: string };
+  | { kind: "text"; name: string; text: string }
+  | { kind: "saved"; name: string; path: string };
 
 export type ChatSetting =
   | { kind: "model"; value: string }

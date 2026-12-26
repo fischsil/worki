@@ -410,6 +410,7 @@ export const api = {
   chatImageFile: (worktreePath: string, path: string) => call<string>("chat_image_file", { worktreePath, path }),
   sendChatMessage: (id: string, text: string, attachments: ChatAttachment[] = []) =>
     call<void>("send_chat_message", { id, text, attachments }),
+  saveAttachment: (id: string, name: string, data: string) => call<string>("save_attachment", { id, name, data }),
   answerChatPermission: (id: string, requestId: string, answer: PermissionAnswer) =>
     call<void>("answer_chat_permission", { id, requestId, answer }),
   interruptChat: (id: string) => call<void>("interrupt_chat", { id }),

@@ -57,7 +57,13 @@ alternative.
   `session/load` (replay), `set_config_option` and full prompt turns with tool calls were tried
   against `opencode` 2.6.6. worki needs OpenCode 2 or later.
 - **Attachments** are read by worki itself (text ≤ 512 KB, images ≤ 5 MB) so they reach agents in
-  any isolation. Images are kept out of replay history; events reference them by index
+  any isolation. **Any other file** (larger, or not text) would overflow the model's context, so
+  worki writes it where the agent runs, to `$HOME/.worki/attachments/<session>/<random>/<name>`,
+  with `Backend::write_home_file` (`attachment_files.rs`). The message
+  names the path in the usual `<attached-file>` form. Limits: 100 MB for a file on worki's
+  computer, 10 MB from a browser. The folder is outside the worktree, so nothing shows in git, and
+  goes with the conversation (`delete_conversation_command`). Claude gets it as `--add-dir`, so
+  reading it needs no permission; other agents may ask. Images are kept out of replay history; events reference them by index
   (`chat_image` command).
 - **Image files in an answer** (`![…](/path/shot.png)`): the page can't load a path, least of all on
   a phone, so `chat_image_file` reads the file (up to 5 MB) with a command run where the agent runs

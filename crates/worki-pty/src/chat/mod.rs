@@ -260,8 +260,9 @@ impl Attachment {
         }
     }
 
-    /// Reads a file as an image (by its extension) or as UTF-8 text.
-    pub fn from_path(path: &std::path::Path) -> anyhow::Result<Self> {
+    /// Reads a file as an image (by its extension) or as UTF-8 text; `None` when it is too large
+    /// for a message or neither.
+    pub fn from_path(path: &std::path::Path) -> anyhow::Result<Option<Self>> {
         use base64::Engine;
         let name = path
             .file_name()
@@ -280,21 +281,20 @@ impl Attachment {
         };
         if let Some(media_type) = image {
             if std::fs::metadata(path)?.len() > MAX_IMAGE {
-                anyhow::bail!("{name} is too large to attach (images can be up to 5 MB)");
+                return Ok(None);
             }
             let bytes = std::fs::read(path)?;
-            return Ok(Attachment::Image {
+            return Ok(Some(Attachment::Image {
                 name,
                 media_type: media_type.into(),
                 data: base64::engine::general_purpose::STANDARD.encode(bytes),
-            });
+            }));
         }
         if std::fs::metadata(path)?.len() > MAX_TEXT_ATTACHMENT {
-            anyhow::bail!("{name} is too large to attach (over 512 KB)");
+            return Ok(None);
         }
-        let text = String::from_utf8(std::fs::read(path)?)
-            .map_err(|_| anyhow::anyhow!("{name} isn't a text file or an image"))?;
-        Ok(Attachment::Text { name, text })
+        let text = String::from_utf8(std::fs::read(path)?).ok();
+        Ok(text.map(|text| Attachment::Text { name, text }))
     }
 }
 
@@ -445,7 +445,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn refuses_images_over_5_mb() {
+    fn only_small_images_and_text_go_into_the_message() {
         let image = |bytes: usize| {
             Attachment::image(
                 "a.png".into(),
@@ -459,21 +459,18 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let big = dir.path().join("big.png");
         std::fs::write(&big, vec![0u8; 5 * 1024 * 1024 + 1]).unwrap();
-        assert!(Attachment::from_path(&big)
-            .unwrap_err()
-            .to_string()
-            .contains("5 MB"));
+        assert_eq!(Attachment::from_path(&big).unwrap(), None);
         let notes = dir.path().join("notes.md");
         std::fs::write(&notes, "# Notes").unwrap();
         assert_eq!(
             Attachment::from_path(&notes).unwrap(),
-            Attachment::Text {
+            Some(Attachment::Text {
                 name: "notes.md".into(),
                 text: "# Notes".into()
-            }
+            })
         );
         let binary = dir.path().join("data.bin");
         std::fs::write(&binary, [0xff, 0xfe, 0x00]).unwrap();
-        assert!(Attachment::from_path(&binary).is_err());
+        assert_eq!(Attachment::from_path(&binary).unwrap(), None);
     }
 }

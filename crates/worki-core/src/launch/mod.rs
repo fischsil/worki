@@ -155,14 +155,15 @@ pub fn chat_request(
                     shell_quote(&serde_json::Value::from(claude.settings.clone()).to_string())
                 )
             };
+            let attachments = crate::attachment_files::folder(session_id);
             let (export, mcp_config, prompt) = if mcp {
                 (claude_mcp_export(), claude_mcp_config(), chat_prompt(true))
             } else {
                 (String::new(), String::new(), chat_prompt(false))
             };
             format!(
-                "{export}{} exec {}{} -p --input-format stream-json --output-format stream-json --verbose \
---include-partial-messages --replay-user-messages --permission-prompt-tool stdio --append-system-prompt {}{settings}{mcp_config} \"$@\"",
+                "{export}a={attachments}; mkdir -p \"$a\"; {} exec {}{} -p --input-format stream-json --output-format stream-json --verbose \
+--include-partial-messages --replay-user-messages --permission-prompt-tool stdio --add-dir \"$a\" --append-system-prompt {}{settings}{mcp_config} \"$@\"",
                 claude_conversation(session_id),
                 profile.command,
                 claude_name(&claude.name),

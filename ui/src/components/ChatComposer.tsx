@@ -1,6 +1,6 @@
 import clsx from "clsx";
-import { ArrowUp, Mic, Paperclip, Square, X } from "lucide-react";
-import { type SelectHTMLAttributes, useEffect, useMemo, useRef, useState } from "react";
+import { ArrowUp, LoaderCircle, Mic, Paperclip, Square, X } from "lucide-react";
+import { memo, type SelectHTMLAttributes, useEffect, useMemo, useRef, useState } from "react";
 
 import {
   api,
@@ -10,7 +10,7 @@ import {
   type ModelChoice,
   type SessionInfo,
 } from "../lib/api";
-import { preview, useAttachments } from "../lib/attachments";
+import { type ImageAttachment, preview, useAttachments } from "../lib/attachments";
 import { useTauriEvent } from "../lib/events";
 import { open as openDialog } from "../lib/native";
 import { type Chat } from "../lib/chat";
@@ -80,6 +80,11 @@ function CommandList({
   );
 }
 
+/** Memoized: its data URL is megabytes, too much to rebuild on each keystroke. */
+const Thumbnail = memo(({ image }: { image: ImageAttachment }) => (
+  <img src={preview(image)} alt="" className="size-5 rounded object-cover" />
+));
+
 export function Composer({
   session,
   projectId,
@@ -98,13 +103,13 @@ export function Composer({
   }, [session.id, text]);
   const [sending, setSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { attached, addFiles, addPaths, remove, clear } = useAttachments(session.id, setError);
+  const { attached, adding, addFiles, addPaths, remove, clear } = useAttachments(session.id, setError);
   const fileInput = useRef<HTMLInputElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     if (canAutoFocus()) input.current?.focus();
   }, [session.id]);
-  const ready = !!text.trim() || attached.length > 0;
+  const ready = !adding && (!!text.trim() || attached.length > 0);
   const busy = session.activity !== "idle";
   const suggestion = !busy && !text && attached.length === 0 ? chat.suggestion : null;
   const [dismissed, setDismissed] = useState<string | null>(null);
@@ -207,11 +212,11 @@ export function Composer({
           {commands.length > 0 && (
             <CommandList commands={commands} picked={highlighted} onPick={setPicked} onChoose={choose} />
           )}
-          {attached.length > 0 && (
+          {(attached.length > 0 || adding) && (
             <div className="flex flex-wrap gap-1.5 px-1 pt-0.5">
               {attached.map((a) => (
                 <span key={a.id} className="flex items-center gap-1.5 rounded-md border border-line bg-elevated py-0.5 pr-1 pl-1.5 fs-chat-xs">
-                  {a.attachment.kind === "image" ? <img src={preview(a.attachment)} alt="" className="size-5 rounded object-cover" /> : <Paperclip size={11} className="text-muted" />}
+                  {a.attachment.kind === "image" ? <Thumbnail image={a.attachment} /> : <Paperclip size={11} className="text-muted" />}
                   <span className="max-w-40 truncate">{a.name}</span>
                   <button
                     aria-label={`Remove ${a.name}`}
@@ -222,6 +227,12 @@ export function Composer({
                   </button>
                 </span>
               ))}
+              {adding && (
+                <span className="flex items-center gap-1.5 rounded-md border border-dashed border-line px-1.5 py-0.5 fs-chat-xs text-muted">
+                  <LoaderCircle size={11} className="animate-spin" />
+                  <span className="max-w-40 truncate">{adding}</span>
+                </span>
+              )}
             </div>
           )}
         <div className="flex items-end gap-2">

@@ -332,6 +332,7 @@ fn deleting_a_conversation_keeps_the_others() {
         ),
     ];
     for (agent, home_env, files) in cases {
+        let files = &[files, &[".worki/attachments/{id}/1/a.log"][..]].concat();
         let mut kept: Vec<String> = files
             .iter()
             .map(|f| f.replace("{id}", "keep").replace("{t}", "t-2"))
@@ -812,9 +813,10 @@ fn chat_runs_claude_in_its_json_mode() {
     assert_eq!(
         String::from_utf8(out.stdout).unwrap(),
         "--model|opus|--name|acme/w|-p|--input-format|stream-json|--output-format|stream-json|--verbose|\
---include-partial-messages|--replay-user-messages|--permission-prompt-tool|stdio|--append-system-prompt|PROMPT|\
+--include-partial-messages|--replay-user-messages|--permission-prompt-tool|stdio|--add-dir|HOME/.worki/attachments/abc|--append-system-prompt|PROMPT|\
 --settings|{\"sandbox\":{\"allowUnsandboxedCommands\":true,\"enabled\":false,\"filesystem\":{\"allowWrite\":[\"/\"]},\"network\":{\"allowAllUnixSockets\":true}}}|--session-id|abc|"
             .replace("PROMPT", CHAT_PROMPT)
+            .replace("HOME", &home.path().to_string_lossy())
     );
 }
 

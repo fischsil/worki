@@ -26,11 +26,13 @@ use crate::delegate::{start_link, McpLinks};
 use crate::{blocking, err, err_chain, App, AppState, CmdResult, State};
 
 mod accounts;
+mod attachments;
 mod chat;
 mod prepare;
 mod restore;
 
 pub use accounts::*;
+pub use attachments::*;
 pub use chat::*;
 pub use prepare::*;
 pub use restore::*;
