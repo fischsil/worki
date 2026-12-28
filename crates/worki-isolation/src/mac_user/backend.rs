@@ -210,19 +210,17 @@ impl Backend for MacUser {
         home_path(&self.sudo_output(&[crate::os::sh().as_str(), "-c", "echo \"$HOME\""])?)
     }
 
-    /// Grants read-only access to the install (the directory holding the resolved binary, so
-    /// self-updates that add versions next to it stay readable) and links it into
+    /// Grants read-only access to the install (see [`install_of`]) and links it into
     /// `~/.local/bin`, which the agent's `.zprofile` puts on PATH.
     fn share_host_executable(&self, name: &str, host_path: &Path) -> Result<()> {
         ensure_relative(Path::new(name))?;
         let resolved = canonical(host_path)?;
-        let install_dir = resolved
-            .parent()
-            .context("executable has no parent folder")?
-            .to_path_buf();
-        ACL.confine(&[host_path.to_path_buf(), install_dir.clone()], &self.user)?;
-        ACL.grant_tree(&install_dir, &[&self.user], Access::ReadOnly)?;
-        platform::shared_install(&self.user, &[host_path.to_path_buf(), install_dir])?;
+        let install = install_of(&resolved, dirs::home_dir().as_deref())?;
+        let mut shared = vec![host_path.to_path_buf(), install.clone()];
+        shared.dedup();
+        ACL.confine(&shared, &self.user)?;
+        ACL.grant_tree(&install, &[&self.user], Access::ReadOnly)?;
+        platform::shared_install(&self.user, &shared)?;
         let out = self.sh(
             r#"mkdir -p .local/bin && ln -sfn "$1" ".local/bin/$2""#,
             &[&host_path.to_string_lossy(), name],

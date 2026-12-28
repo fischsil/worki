@@ -35,7 +35,9 @@ later run as the human.
   agent gets the whole folder (`grant_folder`) and Linux binds it back in
   ([0019](0019-plain-folder-projects.md)).
 - "Use my installation": `share_host_executable` grants read-only on the install dir and symlinks
-  the binary into the agent's `~/.local/bin`.
+  the binary into the agent's `~/.local/bin`. A binary that is a real file in your `~/.local/bin`
+  or `~/bin` (`agy`) is shared alone, since the files next to it are unrelated; if an update
+  replaces it, it may need sharing again.
 
 ## Linux
 

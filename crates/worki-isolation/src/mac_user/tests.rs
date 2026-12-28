@@ -34,3 +34,16 @@ fn rejects_env_names_that_could_smuggle_options() {
     };
     assert!(backend().launch(&req).is_err());
 }
+
+#[test]
+fn shares_only_the_binary_from_a_general_bin_folder() {
+    let dir = tempfile::tempdir().unwrap();
+    let home = dir.path().canonicalize().unwrap();
+    for bin in [".local/bin", "bin", ".codex/bin"] {
+        std::fs::create_dir_all(home.join(bin)).unwrap();
+    }
+    let install = |binary: &str| install_of(&home.join(binary), Some(&home)).unwrap();
+    assert_eq!(install(".local/bin/agy"), home.join(".local/bin/agy"));
+    assert_eq!(install("bin/tool"), home.join("bin/tool"));
+    assert_eq!(install(".codex/bin/codex"), home.join(".codex/bin"));
+}

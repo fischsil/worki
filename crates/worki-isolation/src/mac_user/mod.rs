@@ -34,6 +34,19 @@ fn linked_worktree(repo: &Path, worktree: &Path) -> anyhow::Result<PathBuf> {
     Ok(worktree)
 }
 
+/// What to share of an install: the folder holding the binary, so files it needs and
+/// updates in place stay readable, but only the binary itself in your general `bin` folders,
+/// where the files next to it are unrelated.
+fn install_of(binary: &Path, home: Option<&Path>) -> Result<PathBuf> {
+    let dir = binary.parent().context("executable has no parent folder")?;
+    let general = home.is_some_and(|home| {
+        [".local/bin", "bin"]
+            .iter()
+            .any(|bin| crate::same_dir(&home.join(bin), dir))
+    });
+    Ok(if general { binary } else { dir }.to_path_buf())
+}
+
 fn canonical(path: &Path) -> anyhow::Result<PathBuf> {
     path.canonicalize()
         .with_context(|| format!("resolve {}", path.display()))

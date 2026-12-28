@@ -417,6 +417,31 @@ mod tests {
             .any(|l| l.contains("add_subdirectory")));
     }
 
+    #[test]
+    fn shares_one_file_of_a_folder() {
+        let root = tempfile::tempdir().unwrap();
+        let bin = root.path().join("bin");
+        std::fs::create_dir(&bin).unwrap();
+        for name in ["agy", "other"] {
+            std::fs::write(bin.join(name), "x").unwrap();
+        }
+        let agy = bin.join("agy");
+
+        confine_below(std::slice::from_ref(&agy), "nobody", root.path()).unwrap();
+        grant_tree(&agy, "nobody", READ_ONLY).unwrap();
+
+        let any = |p: &Path, text: &str| lines(p).iter().any(|l| l.contains(text));
+        assert!(any(&agy, "user:nobody allow read,execute"));
+        assert!(!any(&agy, "deny"));
+        assert!(any(&bin.join("other"), "user:nobody deny read"));
+        assert!(any(&bin, "user:nobody deny list"));
+
+        purge_routes(root.path(), "nobody").unwrap();
+        for p in [&agy, &bin.join("other"), &bin] {
+            assert!(!any(p, "user:nobody"), "{:?}", lines(p));
+        }
+    }
+
     /// A repository in folders everyone can enter (a 755 home, `/Users/Shared`): the folders
     /// next to it are still denied.
     #[test]
