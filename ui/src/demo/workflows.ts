@@ -95,7 +95,7 @@ function fromYaml(text: string): WorkflowSpec {
 
 const minutesAgo = (m: number) => Math.floor(Date.now() / 1000) - m * 60;
 const stepRun = (step: number, status: string, message: string | null, sessionId: string | null = null, attempt = 1) => ({
-  step, branch: 0, attempt, sessionId, profileId: sessionId ? "claude" : null, expertHash: null, status, message,
+  step, branch: 0, attempt, sessionId, profileId: ["claude", "codex", "claude", null, "claude"][step], expertHash: null, status, message,
   startedAt: minutesAgo(40 - step * 5), finishedAt: status === "running" || status === "waiting" ? null : minutesAgo(36 - step * 5),
 });
 

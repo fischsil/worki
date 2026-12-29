@@ -4,7 +4,8 @@ import { Columns2, Hand, MessageSquare, Plus, RotateCcw, UserRound } from "lucid
 
 import { type Expert, handoff, stepNumber, type TaskStep, type WorkflowStep } from "../lib/api";
 import { layoutLoops, type Loop } from "../lib/loops";
-import { useAgentNameOf } from "../lib/queries";
+import { useAgentCommand, useAgentNameOf } from "../lib/queries";
+import { AgentIcon } from "./AgentIcon";
 import { useExpertLine } from "./ExpertsView";
 import { Menu } from "./Menu";
 
@@ -23,6 +24,11 @@ export function stepTitle(step: WorkflowStep, experts: Expert[], agentName: (id:
   if (step.kind === "parallel") return step.steps.map((s) => stepTitle(s, experts, agentName)).join(" + ");
   if (step.kind === "prompt") return `Prompt · ${agentName(step.agent)}`;
   return experts.find((e) => e.id === step.expert)?.name ?? step.expert;
+}
+
+export function StepAgentIcon({ agent }: { agent: string | null }) {
+  const command = useAgentCommand(agent);
+  return command ? <AgentIcon command={command} size={14} /> : null;
 }
 
 function FailureNote({ step }: { step: WorkflowStep }) {
@@ -137,7 +143,10 @@ function StepCard({
         {label} · {step.kind === "expert" ? "EXPERT" : step.kind === "prompt" ? "PROMPT" : "YOU"}
         <LoopBadge step={step} />
       </span>
-      <span className="block truncate font-semibold">{stepTitle(step, experts, agentName)}</span>
+      <span className="flex items-center gap-1.5 font-semibold">
+        <StepAgentIcon agent={step.kind === "prompt" ? step.agent : (expert?.agent ?? null)} />
+        <span className="truncate">{stepTitle(step, experts, agentName)}</span>
+      </span>
       <span className="block truncate text-[11px] text-muted">
         {step.kind === "waitForMe"
           ? 'Waits under "Needs you"'

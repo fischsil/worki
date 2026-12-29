@@ -7,7 +7,7 @@ import { jobProjectName, useDismissWorkflowRun, useOpenChat, whenLabel } from ".
 import { useAct } from "../lib/useAct";
 import { keys, useAgentNameOf, useExperts, useProjects, useWorkflowRuns } from "../lib/queries";
 import { NeedsYouBox, NeedsYouRow, StatusPill } from "./jobParts";
-import { stepTitle } from "./WorkflowGraph";
+import { StepAgentIcon, stepTitle } from "./WorkflowGraph";
 import { Button, IconButton } from "./ui";
 
 
@@ -134,6 +134,7 @@ export function RunSteps({ run, className }: { run: WorkflowRun; className?: str
                 {stepNumber(s.step, run.plan.steps[s.step]?.kind === "parallel" ? s.branch : null)}
               </span>
             </span>
+            <StepAgentIcon agent={s.profileId} />
             <span className="min-w-0 flex-1 truncate">
               <span className="font-medium">{plan ? stepTitle(plan, experts, agentName) : "Removed step"}</span>
               {s.attempt > 1 && <span className="text-faint"> · try {s.attempt}</span>}
