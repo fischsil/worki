@@ -11,12 +11,9 @@ Status: Accepted
   `tauri.conf.json` version. The `macos` job builds the app + DMG for Apple silicon only (Intel
   Macs are not supported; a universal build doubled every download), signs, notarizes and verifies
   (`codesign`, `stapler`, `spctl`). The `linux` job builds a deb, an rpm and an AppImage on x86_64
-  and arm64 runners, all with signed update files. The `windows` job builds an NSIS installer
-  for x86_64, which is also its update file; it is Authenticode-signed when the
-  `WINDOWS_CERTIFICATE` secret (a base64 `.pfx`) is set, else unsigned with a warning. The
-  installer doesn't bundle Git for Windows: a hook (`src-tauri/windows/installer-hooks.nsh`)
-  offers its download page when it finds no Git where the app looks for it. `publish` writes one `latest.json`
-  (`darwin-*`, `linux-<arch>-{deb,rpm,appimage}`, `windows-x86_64`: the updater installs the
+  and arm64 runners, all with signed update files.
+  `publish` writes one `latest.json`
+  (`darwin-*`, `linux-<arch>-{deb,rpm,appimage}`: the updater installs the
   package type it was installed from), creates the GitHub release, and updates the Homebrew cask
   (`scripts/homebrew_cask.sh`) when the tap token is set.
 - Bundle id `io.fibe.worki`, macOS ≥ 13, hardened runtime.
@@ -26,6 +23,9 @@ Status: Accepted
 - **Rust version** is pinned in `rust-toolchain.toml`, so local, CI and release builds use the
   same compiler and clippy. CI and release install it with `rustup toolchain install`. Bump it in
   its own commit and fix new clippy warnings in the same commit.
+- **Windows is not released** while the port is untested. `src-tauri/tauri.windows.conf.json` can
+  still build an NSIS installer, whose hook (`src-tauri/windows/installer-hooks.nsh`) offers Git
+  for Windows' download page when it finds no Git where the app looks for it.
 - **Windows** runs every check in CI, and the shell code in tests runs through Git Bash
   (`os::sh`). Test failures there fail the job, as on the other OSes.
 - **Linux** is released next to macOS. CI runs every check on macOS and Ubuntu (one matrix job);
@@ -43,6 +43,11 @@ Status: Accepted
 - `pages.yml` publishes `site/` with the screenshots.
 - Local dev: `./start_dev.sh` (`pnpm tauri dev`); debug builds keep secrets in a file, not the
   Keychain ([0005](0005-secrets.md)).
+
+## Changed
+
+- Since 0.9.0, releases no longer build, sign or publish a Windows installer: the port has not been
+  tested.
 
 ## Don't break
 

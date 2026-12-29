@@ -11,6 +11,10 @@ and Docker Sandboxes (`sbx`, microVMs). The sbx spike is recorded in
 
 ## Decision
 
+- **Cleaning up after itself is a key feature of worki.** Agents make many worktrees, and each
+  environment and snapshot can take gigabytes, so whatever worki made and nothing needs anymore
+  goes without the user asking, and deleting it must really free its disk space: environments with
+  their worktree, leftover ones, unused snapshots, sbx's cached copies and old base images (below).
 - **One environment per worktree**, created lazily in `grant_access`. Name:
   `worki-<slug≤30>-<fnv1a(worktree path) & 0xffffff>`.
   - Docker/Podman/Apple: `run -d … sleep infinity`, label `worki.workdir=<worktree>`.
@@ -82,6 +86,8 @@ and Docker Sandboxes (`sbx`, microVMs). The sbx spike is recorded in
 
 ## Don't break
 
+- Anything new that worki leaves on an engine needs a way to go away again. Check that the space
+  is freed: sbx frees none when only the template is removed.
 - Only environments named `worki-` (and `worki_account-` throwaways) are ever listed, stopped or
   removed. Everything else belongs to the user.
 - Only delete a snapshot automatically if worki recorded saving it. A `worki-` name isn't proof: a
