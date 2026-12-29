@@ -107,6 +107,7 @@ pub trait Backend: Send + Sync {
             .into_iter()
             .map(|name| Template {
                 name,
+                id: None,
                 created: None,
                 size: None,
             })

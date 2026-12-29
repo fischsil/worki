@@ -85,39 +85,25 @@ impl ProjectService {
         users.extend(
             SnapshotEngine::snapshot_of(&global).map(|s| (s, "The default isolation".to_owned())),
         );
+        let own = |choice: &ProjectIsolation| {
+            SnapshotEngine::snapshot_of(&choice.resolve(&Isolation::None))
+        };
         for p in &projects {
-            if p.isolation != ProjectIsolation::Inherit {
-                users.extend(
-                    SnapshotEngine::snapshot_of(&p.isolation.resolve(&global))
-                        .map(|s| (s, p.name.clone())),
-                );
-            }
+            users.extend(own(&p.isolation).map(|s| (s, p.name.clone())));
         }
         for (path, choice) in self.worktree_choices()? {
-            if choice == ProjectIsolation::Inherit {
-                continue;
-            }
             let folder = Path::new(&path);
-            let by = match (
-                projects.iter().find(|p| p.contains(folder)),
-                folder.file_name(),
-            ) {
-                (Some(project), Some(name)) => {
-                    format!("{} › {}", project.name, name.to_string_lossy())
-                }
+            let project = projects.iter().find(|p| p.contains(folder));
+            let by = match (project, folder.file_name()) {
+                (Some(p), Some(name)) => format!("{} › {}", p.name, name.to_string_lossy()),
                 _ => path.clone(),
             };
-            users.extend(SnapshotEngine::snapshot_of(&choice.resolve(&global)).map(|s| (s, by)));
+            users.extend(own(&choice).map(|s| (s, by)));
         }
         for job in self.jobs()? {
-            let Some(project) = projects.iter().find(|p| p.id == job.project_id) else {
-                continue;
-            };
-            if job.spec.isolation != ProjectIsolation::Inherit {
-                users.extend(
-                    SnapshotEngine::snapshot_of(&job.spec.isolation.resolve(&global))
-                        .map(|s| (s, format!("{} › job {}", project.name, job.spec.name))),
-                );
+            if let Some(p) = projects.iter().find(|p| p.id == job.project_id) {
+                let by = format!("{} › job {}", p.name, job.spec.name);
+                users.extend(own(&job.spec.isolation).map(|s| (s, by)));
             }
         }
         Ok(users)
@@ -131,20 +117,28 @@ impl ProjectService {
         used.retain(|k| *k != key);
         self.store.set_setting(USED_SNAPSHOTS_KEY, &used)?;
         let mut saved = self.snapshot_keys(SNAPSHOTS_KEY)?;
-        if !saved.contains(&key) {
-            saved.push(key);
-        }
+        push_unique(&mut saved, [key]);
         self.store.set_setting(SNAPSHOTS_KEY, &saved)
+    }
+
+    /// Deletes the abandoned snapshots and returns their names. Engines refuse while an old
+    /// container still uses the image, which is normal after a project moved on.
+    pub async fn delete_abandoned_snapshots(&self) -> Result<Vec<String>> {
+        let mut deleted = Vec::new();
+        for (engine, name) in self.abandoned_snapshots().await? {
+            match self.delete_snapshot(engine, &name).await {
+                Ok(()) => deleted.push(name),
+                Err(e) => tracing::info!("keeping the unused snapshot {name} for now: {e}"),
+            }
+        }
+        Ok(deleted)
     }
 
     /// Snapshots to delete: worki saved them, a setting started environments from them, and none
     /// does anymore. One that was never used stays, as it was saved to be picked later. Those of
     /// engines that aren't running are left for the next time.
-    pub async fn abandoned_snapshots(&self) -> Result<Vec<SnapshotKey>> {
+    async fn abandoned_snapshots(&self) -> Result<Vec<SnapshotKey>> {
         let abandoned = self.note_snapshot_use()?;
-        if abandoned.is_empty() {
-            return Ok(abandoned);
-        }
         blocking(move || {
             let mut found = Vec::new();
             for engine in SnapshotEngine::ALL {
@@ -289,15 +283,11 @@ mod tests {
 
     fn project(svc: &ProjectService, dir: &Path) -> Project {
         let project = Project {
-            id: "p".into(),
             name: "app".into(),
             repo_path: dir.join("app"),
-            kind: ProjectKind::Git,
             worktree_root: dir.join("worktrees"),
-            default_base: "main".into(),
             isolation: ProjectIsolation::Inherit,
-            setup_script: None,
-            remote: None,
+            ..crate::store::tests::project("p", "")
         };
         svc.store.insert_project(&project).unwrap();
         project

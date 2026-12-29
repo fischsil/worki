@@ -347,24 +347,20 @@ fn hides_what_sbx_keeps_for_itself() {
 
 #[test]
 fn finds_the_copies_sbx_cached_of_a_snapshot() {
-    let image = |id: &str, name: &str, tag: &str| serde_json::json!({ "id": id, "repository": format!("docker.io/{name}"), "tag": tag });
-    let mut listed = vec![
-        image("a", "library/worki-sam", "1"),
-        image("a", "library/sandbox-kit-assembled", "03ae"),
-        image("a", "library/sandbox-kit-assembled", "0d85"),
-        image("b", "library/sandbox-kit-assembled", "5e1f"),
-        image("c", "docker/sandbox-templates", "shell-docker"),
-    ];
-    let copies = |listed: &[serde_json::Value], tag: &str| {
-        sbx_cached_copies(&serde_json::to_string(listed).unwrap(), tag)
-    };
+    let listed = parse_template_listing(
+        r#"[
+            {"id":"a","repository":"docker.io/library/worki-sam","tag":"1"},
+            {"id":"a","repository":"docker.io/library/worki-sam","tag":"2"},
+            {"id":"a","repository":"docker.io/library/sandbox-kit-assembled","tag":"03ae"},
+            {"id":"a","repository":"docker.io/library/sandbox-kit-assembled","tag":"0d85"},
+            {"id":"b","repository":"docker.io/library/sandbox-kit-assembled","tag":"5e1f"}
+        ]"#,
+    );
     assert_eq!(
-        copies(&listed, "worki-sam:1"),
+        sbx_cached_copies(&listed, "worki-sam:1"),
         ["sandbox-kit-assembled:03ae", "sandbox-kit-assembled:0d85"]
     );
-    assert!(copies(&listed, "worki-gone:1").is_empty());
-    listed.push(image("a", "library/worki-sam", "2"));
-    assert!(copies(&listed, "worki-sam:1").is_empty());
+    assert!(sbx_cached_copies(&listed, "worki-gone:1").is_empty());
 }
 
 #[test]
@@ -381,6 +377,7 @@ fn shortens_image_names() {
 fn template(name: &str, created: Option<i64>, size: Option<u64>) -> Template {
     Template {
         name: name.into(),
+        id: None,
         created,
         size,
     }
@@ -411,11 +408,10 @@ fn reads_template_listings() {
         parse_template_listing(
             r#"{"images":[{"tag":"myimage:v1.0","id":"abc","created":1700000000,"size":683901918},{"repository":"<none>","tag":"<none>"}]}"#
         ),
-        [template(
-            "myimage:v1.0",
-            Some(1_700_000_000),
-            Some(683_901_918)
-        )]
+        [Template {
+            id: Some("abc".into()),
+            ..template("myimage:v1.0", Some(1_700_000_000), Some(683_901_918))
+        }]
     );
     assert!(parse_template_listing("not json").is_empty());
     assert_eq!(

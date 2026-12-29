@@ -176,6 +176,7 @@ pub(super) fn parse_apple_image_listing(text: &str) -> Vec<Template> {
                 .filter(|&s| s > 0);
             Some(Template {
                 name,
+                id: None,
                 created,
                 size,
             })
@@ -185,31 +186,19 @@ pub(super) fn parse_apple_image_listing(text: &str) -> Vec<Template> {
 
 const SBX_ASSEMBLED: &str = "sandbox-kit-assembled:";
 
-/// sbx's cached copies of the snapshot `tag`, which keep its disk space in use after it is
-/// removed. None while another snapshot has the same content.
-pub(super) fn sbx_cached_copies(json: &str, tag: &str) -> Vec<String> {
-    let entries: Vec<serde_json::Value> = serde_json::from_str(json).unwrap_or_default();
-    let images: Vec<(&str, String)> = entries
-        .iter()
-        .filter_map(|e| {
-            let name = format!("{}:{}", e["repository"].as_str()?, e["tag"].as_str()?);
-            Some((e["id"].as_str()?, short_image_name(&name)))
-        })
-        .collect();
+/// sbx's cached copies of the template `tag`: what it made sandboxes from. Nothing needs them
+/// afterwards, and they keep the disk space in use when the template is removed.
+pub(super) fn sbx_cached_copies(listed: &[Template], tag: &str) -> Vec<String> {
     let tag = short_image_name(tag);
-    let Some((id, _)) = images.iter().find(|(_, name)| *name == tag) else {
+    let Some(template) = listed.iter().find(|t| short_image_name(&t.name) == tag) else {
         return Vec::new();
     };
-    let (copies, others): (Vec<String>, Vec<String>) = images
+    listed
         .iter()
-        .filter(|(other, name)| other == id && *name != tag)
-        .map(|(_, name)| name.clone())
-        .partition(|name| name.starts_with(SBX_ASSEMBLED));
-    if others.is_empty() {
-        copies
-    } else {
-        Vec::new()
-    }
+        .filter(|t| t.id.is_some() && t.id == template.id)
+        .map(|t| short_image_name(&t.name))
+        .filter(|name| name.starts_with(SBX_ASSEMBLED))
+        .collect()
 }
 
 /// Images sbx keeps for itself in its template list: kits assembled onto a base or snapshot (a
@@ -269,8 +258,10 @@ pub(super) fn parse_template_listing(json: &str) -> Vec<Template> {
             serde_json::Value::String(s) => parse_size(&s),
             _ => None,
         });
+        let id = field(e, &["id"]);
         let template = |name: String| Template {
             name,
+            id: id.clone(),
             created,
             size,
         };

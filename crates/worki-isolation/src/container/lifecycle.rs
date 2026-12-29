@@ -4,6 +4,8 @@ use super::*;
 /// debug build and a release can run side by side.
 static IN_USE: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 
+static CREATING: Mutex<()> = Mutex::new(());
+
 fn mark_in_use(name: &str) {
     IN_USE.lock().unwrap().insert(name.to_owned());
 }
@@ -156,12 +158,21 @@ impl Container {
                 ]);
             }
         }
+        let from_template = self.template.as_deref();
+        // Removing the copies while another sandbox is made from one could break that one.
+        let _creating = from_template.map(|_| CREATING.lock().unwrap_or_else(|e| e.into_inner()));
         let created = self.checked(&args, &format!("creating the {}", self.engine.noun()));
         if created.is_err() {
             self.clear_pins(name);
         }
         match created {
-            Ok(_) if self.engine == Engine::Sbx => self.start(name),
+            Ok(_) if self.engine == Engine::Sbx => {
+                self.start(name)?;
+                if let Some(template) = from_template {
+                    self.remove_sbx_copies(template).ok();
+                }
+                Ok(())
+            }
             Ok(_) => Ok(()),
             Err(e) if policy_missing(&format!("{e:#}")) => Err(no_policy()),
             // Created before but not found in the listing (e.g. the engine changed its output

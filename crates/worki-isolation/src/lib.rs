@@ -402,6 +402,8 @@ pub fn same_dir(a: &Path, b: &Path) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Template {
     pub name: String,
+    /// The image's id, from sbx.
+    pub id: Option<String>,
     /// Unix seconds.
     pub created: Option<i64>,
     /// Bytes.

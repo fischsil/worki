@@ -47,20 +47,15 @@ impl Container {
             },
         }
     }
-}
 
-impl Container {
-    fn sbx_copies(&self, tag: &str) -> Result<Vec<String>> {
+    /// Existing sandboxes don't need the copies, and new ones start as fast without them.
+    pub(super) fn remove_sbx_copies(&self, tag: &str) -> Result<()> {
         let listed = self.checked(["template", "ls", "--json"], "listing templates")?;
-        Ok(sbx_cached_copies(&listed, tag))
-    }
-
-    fn remove_sbx_copies(&self, copies: &[String]) -> Result<()> {
-        copies.iter().try_for_each(|copy| {
+        for copy in sbx_cached_copies(&parse_template_listing(&listed), tag) {
             let args = ["template", "rm", "--force", copy.as_str()];
-            self.checked(args, &format!("removing the cached {copy}"))
-                .map(drop)
-        })
+            self.checked(args, &format!("removing the cached {copy}"))?;
+        }
+        Ok(())
     }
 }
 
@@ -146,10 +141,6 @@ impl Backend for Container {
         if self.engine == Engine::Sbx && listed.running {
             self.checked(["stop", name.as_str()], "stopping the sandbox")?;
         }
-        let replaced = match self.engine {
-            Engine::Sbx => self.sbx_copies(tag)?,
-            _ => Vec::new(),
-        };
         let args: Vec<&str> = match self.engine {
             Engine::Sbx => vec!["template", "save", &name, tag],
             _ => vec!["commit", &name, tag],
@@ -158,7 +149,6 @@ impl Backend for Container {
             &args,
             &format!("saving a snapshot of the {} as {tag}", self.engine.noun()),
         )?;
-        self.remove_sbx_copies(&replaced).ok();
         Ok(self.isolation_with(Some(tag.to_owned())))
     }
 
@@ -201,6 +191,7 @@ impl Backend for Container {
                     let mut fields = l.split('\t');
                     Template {
                         name: fields.next().unwrap_or_default().to_owned(),
+                        id: None,
                         created: fields.next().and_then(parse_created),
                         size: fields.next().and_then(parse_size),
                     }
@@ -219,13 +210,15 @@ impl Backend for Container {
 
     fn delete_template(&self, tag: &str) -> Result<()> {
         crate::validate_image_ref(tag)?;
-        let removing = format!("removing the snapshot {tag}");
-        if self.engine != Engine::Sbx {
-            return self.checked(["image", "rm", tag], &removing).map(drop);
-        }
-        self.remove_sbx_copies(&self.sbx_copies(tag)?)?;
-        self.checked(["template", "rm", "--force", tag], &removing)
-            .map(drop)
+        let args: &[&str] = match self.engine {
+            Engine::Sbx => {
+                self.remove_sbx_copies(tag)?;
+                &["template", "rm", "--force", tag]
+            }
+            _ => &["image", "rm", tag],
+        };
+        self.checked(args, &format!("removing the snapshot {tag}"))?;
+        Ok(())
     }
 
     fn release(&self, ws: &Workspace) -> Result<()> {
