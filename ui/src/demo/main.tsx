@@ -449,6 +449,11 @@ localStorage.removeItem("worki-review");
 await import("../main");
 
 const { useUi } = await import("../lib/store");
+const clickOnce = (find: () => HTMLElement | null | undefined) => {
+  const element = find();
+  if (element) element.click();
+  else setTimeout(clickOnce, 100, find);
+};
 if (scene === "settings") useUi.getState().openDialog({ kind: "settings", tab: "isolation" });
 if (scene === "jobs") {
   if (phone) useUi.getState().setMobileTab("jobs");
@@ -456,7 +461,10 @@ if (scene === "jobs") {
 }
 if (scene === "workflows") {
   if (phone) useUi.getState().setMobileTab("workflows");
-  else useUi.getState().editWorkflow("ship-ticket");
+  else {
+    useUi.getState().editWorkflow("ship-ticket");
+    clickOnce(() => document.querySelector<HTMLElement>('[data-step="1"]'));
+  }
 }
 if (scene === "experts") useUi.getState().openPage("experts");
 if (phone && scene === "chat") {
@@ -469,12 +477,7 @@ if (phone && scene === "chat") {
 if (scene === "job") useUi.getState().openDialog({ kind: "job", jobId: null, projectId: "acme-web" });
 if (scene === "accounts") {
   useUi.getState().openDialog({ kind: "settings", tab: "agents" });
-  const open = () => {
-    const row = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("2 accounts"));
-    if (row) row.click();
-    else setTimeout(open, 100);
-  };
-  open();
+  clickOnce(() => [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("2 accounts")));
 }
 if (scene === "git") {
   useUi.getState().openDialog({ kind: "settings", tab: "agents" });
@@ -484,12 +487,7 @@ if (scene === "git") {
   );
 }
 if (scene === "activity") {
-  const open = () => {
-    const button = [...document.querySelectorAll("button")].find((b) => b.title.startsWith("Start Claude Code"));
-    if (button) button.click();
-    else setTimeout(open, 100);
-  };
-  open();
+  clickOnce(() => [...document.querySelectorAll("button")].find((b) => b.title.startsWith("Start Claude Code")));
 }
 if (scene === "agents") {
   const still = document.createElement("style");

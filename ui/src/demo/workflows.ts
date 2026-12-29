@@ -15,10 +15,11 @@ const expert = (id: string, agent: string, model: string, effort: string, descri
 
 let experts: Expert[] = [
   expert("planner", "claude", "opus", "high", "Reads the ticket and the code, and writes a plan with steps and risks."),
-  expert("implementer", "codex", "gpt-5", "medium", "Follows the plan in small commits and fixes what the review reports."),
-  expert("reviewer", "claude", "opus", "high", "Reviews the branch against the plan and the ADRs, and fails with a list of changes."),
-  expert("test-writer", "claude", "sonnet", "medium", "Adds tests for each new behaviour and runs the checks."),
-  expert("merger", "claude", "sonnet", "low", "Opens the PR and merges it when CI is green."),
+  expert("plan-reviewer", "agy", "gemini-3-pro", "high", "Checks the plan against the ticket and the code, and fails with a list of changes."),
+  expert("implementer", "claude", "opus", "high", "Follows the plan in small commits and fixes what the review reports."),
+  expert("code-reviewer", "codex", "gpt-5", "high", "Reviews the branch against the plan and the ADRs, and fails with a list of changes."),
+  expert("test-writer", "grok", "grok-4", "medium", "Adds tests for each new behaviour and runs the checks."),
+  expert("pr-author", "claude", "sonnet", "low", "Pushes the branch and opens a pull request that links the ticket."),
 ];
 
 const back = (step: number, max: number): OnFailure => ({ kind: "backTo", step, max });
@@ -27,7 +28,14 @@ const by = (id: string, onFailure: OnFailure = stop, input = ""): WorkflowStep =
 
 let workflows: Workflow[] = [
   { id: "ship-ticket", name: "Ship a ticket", source: "personal", hash: "a",
-    steps: [by("planner", stop, "Take the oldest open ticket."), by("implementer"), by("reviewer", back(2, 3)), { kind: "waitForMe" }, by("merger", { kind: "continue" })] },
+    steps: [
+      by("planner", stop, "Take the oldest open ticket."),
+      by("plan-reviewer", back(1, 3), "Agree only when no necessary change remains."),
+      by("implementer"),
+      { kind: "parallel", steps: [by("code-reviewer") as TaskStep, by("test-writer") as TaskStep], onFailure: back(3, 3) },
+      { kind: "waitForMe" },
+      by("pr-author"),
+    ] },
   { id: "fix-flaky-tests", name: "Fix flaky tests", source: "personal", hash: "b",
     steps: [{ kind: "prompt", prompt: "Find the flakiest test in CI.", agent: "claude", model: "sonnet", effort: "medium", onFailure: stop }, by("implementer"), by("test-writer", back(2, 2))] },
 ];
@@ -94,8 +102,9 @@ function fromYaml(text: string): WorkflowSpec {
 }
 
 const minutesAgo = (m: number) => Math.floor(Date.now() / 1000) - m * 60;
-const stepRun = (step: number, status: string, message: string | null, sessionId: string | null = null, attempt = 1) => ({
-  step, branch: 0, attempt, sessionId, profileId: ["claude", "codex", "claude", null, "claude"][step], expertHash: null, status, message,
+const RAN_BY = [["claude"], ["agy"], ["claude"], ["codex", "grok"], [null], ["claude"]];
+const stepRun = (step: number, status: string, message: string | null, { sessionId = null as string | null, attempt = 1, branch = 0 } = {}) => ({
+  step, branch, attempt, sessionId, profileId: RAN_BY[step][branch], expertHash: null, status, message,
   startedAt: minutesAgo(40 - step * 5), finishedAt: status === "running" || status === "waiting" ? null : minutesAgo(36 - step * 5),
 });
 
@@ -103,7 +112,16 @@ let runs: any[] = [
   { id: "run-1", projectId: "acme-web", jobRunId: null, worktreePath: "/Users/dev/acme-web/fix/login-race",
     plan: { workflowId: "ship-ticket", name: "Ship a ticket", source: "personal", hash: "a", steps: workflows[0].steps, input: "ACME-142" },
     status: "waiting", message: "Waits for your OK",
-    steps: [stepRun(0, "done", "Plan written"), stepRun(1, "done", "3 commits"), stepRun(2, "failed", "Missing a test for the retry", "s-rev"), stepRun(1, "done", "Added the test", null, 2), stepRun(2, "done", "Looks good", null, 2), stepRun(3, "waiting", "Waits for your OK")],
+    steps: [
+      stepRun(0, "done", "Plan written"),
+      stepRun(1, "failed", "The plan misses the retry after a timeout", { sessionId: "s-rev" }),
+      stepRun(0, "done", "Added the retry", { attempt: 2 }),
+      stepRun(1, "done", "Agrees with the plan", { attempt: 2 }),
+      stepRun(2, "done", "3 commits"),
+      stepRun(3, "done", "No changes needed"),
+      stepRun(3, "done", "Added 6 tests", { branch: 1 }),
+      stepRun(4, "waiting", "Waits for your OK"),
+    ],
     startedAt: minutesAgo(40), finishedAt: null, seen: false },
 ];
 
@@ -112,9 +130,8 @@ export function handleWorkflows(cmd: string, args: Record<string, any>): unknown
     case "draft_expert":
       return skill({ name: "Security reviewer", description: "Reviews a change for security problems and reports them.", agent: "claude", model: "opus", effort: "high", instructions: "Read the diff against the base branch. Report each security problem with its file and line. Change nothing." });
     case "draft_workflow": {
-      const steps = workflows[0].steps;
-      const reviewAndTest: WorkflowStep = { kind: "parallel", steps: [by("reviewer") as TaskStep, by("test-writer") as TaskStep], onFailure: back(2, 3) };
-      return { name: workflows[0].name, steps: [...steps.slice(0, 2), reviewAndTest, ...steps.slice(3)] };
+      const spec = args.current ?? workflows[0];
+      return { name: spec.name, steps: [...spec.steps, by("test-writer")] };
     }
     case "list_workflow_runs":
       return runs;

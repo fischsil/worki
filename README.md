@@ -94,14 +94,18 @@ tailnet. To install worki as an app, the page needs HTTPS: `tailscale serve --bg
 ## Workflows, experts and jobs
 
 <p align="center">
-  <img src="docs/screenshots/workflows.png" alt="A workflow with five steps: a planner, an implementer, a reviewer that goes back to step 2 when it fails, a wait for your OK, and a merger" width="900">
+  <img src="docs/screenshots/workflows.png" alt="A workflow with six steps and four agents: Claude plans, Antigravity reviews the plan, Claude implements it, Codex reviews the code while Grok writes tests, then your OK and a pull request. Both reviews send the work back when they fail" width="900">
 </p>
 
 - **Experts.** An expert is one skill with its own agent, model and effort, such as
   a reviewer on Opus. Any agent can ask an expert for help.
-- **Workflows.** Chain experts and prompts into steps: run some in parallel, wait for your OK,
-  and on a failure stop, continue or go back to an earlier step. Draw it, write it in YAML, or
-  let an agent write it. Start one from any chat with `/workflow:<id>`.
+- **Workflows.** Let the agents check each other. Here Claude plans a ticket and Antigravity
+  reviews the plan; Claude implements it, then Codex reviews the code while Grok adds the tests.
+  A failed review sends the work back. After your OK, Claude opens the pull request.
+- **Your steps, your rules.** Chain experts and prompts, run some in parallel, wait for your OK,
+  and on a failure stop, continue or go back. Each step gets the results of all steps before it.
+  Draw it, write it in YAML, or let an agent write it. Start one from any chat with
+  `/workflow:<id>`.
 - **Scheduled jobs.** Run a prompt or a workflow on a schedule, in one or more projects: update
   the dependencies every weekday, fix flaky tests every four hours. Jobs run while worki is open.
 
