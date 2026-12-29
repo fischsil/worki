@@ -327,7 +327,7 @@ async fn start_step(
     step: &StepRun,
 ) -> Result<Started, String> {
     let task = task(state, run.step_of(step))?;
-    let mut message = task_message(&task, &run.plan.input, run.previous_output().as_deref());
+    let mut message = task_message(&task, &run.plan.input, run.earlier_outputs().as_deref());
     message.push_str(&format!("\n\n{RESULT_INSTRUCTION}"));
     start_task(state, &run.project_id, &run.worktree_path, &task, &message).await
 }
@@ -357,8 +357,8 @@ pub(crate) async fn start_task(
 }
 
 /// A task's first message: the expert's instructions or the prompt, the run's and the task's
-/// input, and the previous step's final messages.
-pub(crate) fn task_message(task: &Task, run_input: &str, previous: Option<&str>) -> String {
+/// input, and the earlier steps' final messages.
+pub(crate) fn task_message(task: &Task, run_input: &str, earlier: Option<&str>) -> String {
     let mut parts = vec![task.body.trim().to_owned()];
     let input: Vec<&str> = [run_input, task.input.as_str()]
         .into_iter()
@@ -368,8 +368,10 @@ pub(crate) fn task_message(task: &Task, run_input: &str, previous: Option<&str>)
     if !input.is_empty() {
         parts.push(format!("## Your task\n\n{}", input.join("\n\n")));
     }
-    if let Some(previous) = previous.map(str::trim).filter(|p| !p.is_empty()) {
-        parts.push(format!("## The previous step ended with\n\n{previous}"));
+    if let Some(earlier) = earlier {
+        parts.push(format!(
+            "## The earlier steps ended with (the latest last)\n\n{earlier}"
+        ));
     }
     parts.join("\n\n")
 }

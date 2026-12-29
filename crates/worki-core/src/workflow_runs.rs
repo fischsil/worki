@@ -39,7 +39,7 @@ pub struct StepRun {
     pub expert_hash: Option<String>,
     pub status: RunStatus,
     pub message: Option<String>,
-    /// The agent's final message, for the next step.
+    /// The agent's final message, for the later steps.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub output: Option<String>,
     pub started_at: i64,
@@ -94,13 +94,29 @@ impl WorkflowRun {
         &self.plan.steps[ran.step].branches()[ran.branch]
     }
 
-    /// The final messages of the last step before the current one that isn't the user's OK.
-    pub fn previous_output(&self) -> Option<String> {
-        groups(&self.steps)
-            .rev()
-            .skip(1)
-            .find(|g| !matches!(self.plan.steps[g[0].step], Step::WaitForMe))
-            .and_then(output)
+    /// The latest final messages of every step that ran before the current one, in the order they
+    /// ended; a step that runs again gets its own earlier ones too.
+    pub fn earlier_outputs(&self) -> Option<String> {
+        let mut ran = groups(&self.steps);
+        ran.next_back();
+        let mut latest: Vec<&[StepRun]> = Vec::new();
+        for group in ran {
+            latest.retain(|g| g[0].step != group[0].step);
+            latest.push(group);
+        }
+        let outputs: Vec<String> = latest
+            .into_iter()
+            .filter_map(|g| {
+                let step = g[0].step;
+                let label = self.plan.steps[step].label();
+                let text = output(g)?;
+                Some(format!(
+                    "<step number=\"{}\" name=\"{label}\">\n{text}\n</step>",
+                    step + 1
+                ))
+            })
+            .collect();
+        (!outputs.is_empty()).then(|| outputs.join("\n\n"))
     }
 
     /// The final messages of the last step that has any.
@@ -467,42 +483,61 @@ mod tests {
         assert!(matches!(next(&plan, &history), Next::Fail(_)));
     }
 
-    #[test]
-    fn the_next_step_gets_every_final_message_of_the_previous() {
-        let output = |b, text: &str| StepRun {
-            branch: b,
+    fn said(step: usize, branch: usize, attempt: u32, text: &str) -> StepRun {
+        StepRun {
+            branch,
+            attempt,
             output: Some(text.into()),
-            ..ran(0, Done)
-        };
-        let mut run = WorkflowRun {
-            steps: vec![output(0, "a"), output(1, "b"), ran(1, RunStatus::Running)],
-            ..stored_run()
-        };
-        run.plan.steps = vec![expert(OnFailure::Stop), expert(OnFailure::Stop)];
-        assert_eq!(run.previous_output().as_deref(), Some("a\n\n---\n\nb"));
+            ..ran(step, Done)
+        }
+    }
+
+    #[test]
+    fn a_step_gets_the_final_messages_of_every_earlier_step() {
+        let mut run = stored_run();
+        run.plan.steps = vec![
+            expert(OnFailure::Stop),
+            Step::Parallel {
+                steps: vec![expert(OnFailure::Stop), expert(OnFailure::Stop)],
+                on_failure: OnFailure::Stop,
+            },
+            Step::WaitForMe,
+            expert(OnFailure::Stop),
+        ];
+        run.steps = vec![ran(0, RunStatus::Running)];
+        assert_eq!(run.earlier_outputs(), None);
+        run.steps = vec![
+            said(0, 0, 1, "plan"),
+            said(1, 0, 1, "a"),
+            said(1, 1, 1, "b"),
+            ran(2, Done),
+            ran(3, RunStatus::Running),
+        ];
+        assert_eq!(
+            run.earlier_outputs().as_deref(),
+            Some("<step number=\"1\" name=\"e\">\nplan\n</step>\n\n<step number=\"2\" name=\"e and e in parallel\">\na\n\n---\n\nb\n</step>")
+        );
         assert_eq!(run.last_output().as_deref(), Some("a\n\n---\n\nb"));
     }
 
     #[test]
-    fn a_final_message_passes_through_the_users_ok_only() {
+    fn a_step_that_runs_again_gets_its_own_message_and_only_the_latest_of_each_step() {
         let mut run = stored_run();
-        run.plan.steps = vec![
-            expert(OnFailure::Stop),
-            Step::WaitForMe,
-            expert(OnFailure::Stop),
-            expert(OnFailure::Stop),
-        ];
+        run.plan.steps = vec![expert(OnFailure::Stop), expert(OnFailure::Stop)];
         run.steps = vec![
+            said(0, 0, 1, "plan 1"),
+            said(1, 0, 1, "review 1"),
+            said(0, 0, 2, "plan 2"),
+            said(1, 0, 2, "review 2"),
             StepRun {
-                output: Some("review".into()),
-                ..ran(0, Done)
+                attempt: 3,
+                ..ran(0, RunStatus::Running)
             },
-            ran(1, Done),
-            ran(2, RunStatus::Running),
         ];
-        assert_eq!(run.previous_output().as_deref(), Some("review"));
-        run.steps.push(ran(3, RunStatus::Running));
-        assert_eq!(run.previous_output(), None);
+        assert_eq!(
+            run.earlier_outputs().as_deref(),
+            Some("<step number=\"1\" name=\"e\">\nplan 2\n</step>\n\n<step number=\"2\" name=\"e\">\nreview 2\n</step>")
+        );
     }
 
     #[test]

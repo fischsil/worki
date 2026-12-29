@@ -3,7 +3,9 @@ import { open } from "./native";
 import { useCallback, useState } from "react";
 
 import {
+  type AgentOptions,
   api,
+  canChat,
   errorMessage,
   FOLDER_ADDED,
   type Isolation,
@@ -84,22 +86,47 @@ const NO_CHATS: LiveChat[] = [];
 /** What an agent offers: from its last chat, else asked from the agent itself. The efforts are those of `model`, or all when it isn't listed. */
 export function useAgentOptions(profileId: string, model: string) {
   const options = useUi((s) => s.agentOptions[profileId]);
-  const remember = useUi((s) => s.rememberAgentOptions);
   const { isFetching: loading } = useQuery({
-    queryKey: keys.agentOptions(profileId),
-    queryFn: async () => {
-      const asked = await api.agentOptions(profileId);
-      remember(profileId, asked);
-      return asked;
-    },
+    ...agentOptionsQuery(profileId),
     enabled: !options && !!profileId,
-    retry: false,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
   });
-  const models = options?.models.filter((m) => m.value !== "default") ?? [];
+  const models = namedModels(options);
   const efforts = models.find((m) => m.value === model)?.effortLevels ?? [...new Set(models.flatMap((m) => m.effortLevels))];
   return { models, efforts, permissionModes: options?.permissionModes ?? [], loading };
+}
+
+const agentOptionsQuery = (profileId: string) => ({
+  queryKey: keys.agentOptions(profileId),
+  queryFn: async () => {
+    const asked = await api.agentOptions(profileId);
+    useUi.getState().rememberAgentOptions(profileId, asked);
+    return asked;
+  },
+  retry: false,
+});
+
+const namedModels = (options: AgentOptions | null | undefined) => options?.models.filter((m) => m.value !== "default") ?? [];
+
+export function useModelList() {
+  const qc = useQueryClient();
+  const { data: settings } = useAgentSettings();
+  const optionsOf = async (id: string) => {
+    const query = agentOptionsQuery(id);
+    // Asking starts the agent and can take 30 s, so one that just failed isn't asked again.
+    if (qc.getQueryState(query.queryKey)?.status === "error") return null;
+    return useUi.getState().agentOptions[id] ?? (await qc.fetchQuery(query).catch(() => null));
+  };
+  return async () => {
+    const lines = (settings?.profiles ?? []).filter(canChat).map(async ({ id }) => {
+      const models = namedModels(await optionsOf(id)).map((m) =>
+        m.effortLevels.length ? `${m.value} (effort: ${m.effortLevels.join(", ")})` : m.value,
+      );
+      return `- ${id}: ${models.join("; ") || "unknown; use this agent only if the user asks for it"}`;
+    });
+    return (await Promise.all(lines)).join("\n");
+  };
 }
 
 export const useExperts = () => useQuery({ queryKey: keys.experts, queryFn: api.listExperts });

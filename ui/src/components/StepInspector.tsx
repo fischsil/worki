@@ -87,7 +87,7 @@ export function StepInspector({
       <div className="flex flex-col gap-3">
         <h2 className="font-semibold">Step {index + 1} · in parallel</h2>
         <p className="text-xs text-muted">
-          These steps run at the same time in the worktree. The next step starts when all have ended, and gets their final messages.
+          These steps run at the same time in the worktree. The next step starts when all have ended. Every later step gets their final messages.
           Take care that they don't change the same files.
         </p>
         <FailureField step={step} index={index} onChange={(onFailure) => set({ ...step, onFailure })} />

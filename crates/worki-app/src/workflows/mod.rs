@@ -93,7 +93,7 @@ pub fn list_workflow_runs(state: State<'_, AppState>) -> CmdResult<Vec<WorkflowR
     Ok(runs)
 }
 
-/// A step's final message is only for the next step; the UI never shows it.
+/// A step's final message is only for the later steps; the UI never shows it.
 fn without_outputs(run: &mut WorkflowRun) {
     run.steps.iter_mut().for_each(|s| s.output = None);
 }

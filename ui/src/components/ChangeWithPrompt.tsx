@@ -3,10 +3,10 @@ import { useState } from "react";
 
 import { api, type WorkflowSpec } from "../lib/api";
 import { askPrompt } from "../lib/askPrompts";
-import { useProjects } from "../lib/queries";
+import { useModelList, useProjects } from "../lib/queries";
 import { useUi } from "../lib/store";
 import { useAsyncAction } from "../lib/useAsyncAction";
-import { useWriter } from "../lib/writer";
+import { useDefinitionWriter } from "../lib/writer";
 import { Dialog } from "./Dialog";
 import { Button, ErrorText, Textarea } from "./ui";
 
@@ -21,15 +21,21 @@ function useWriterPlace(): string | null {
 /** Has the writer agent write an expert's SKILL.md or a workflow: a new one when `current` is empty. */
 export function useDraft() {
   const worktreePath = useWriterPlace();
-  const writer = useWriter();
+  const writer = useDefinitionWriter();
+  const modelList = useModelList();
   const place = () => {
     if (!worktreePath) throw new Error("Add a project first");
     return worktreePath;
   };
+  const prompt = async (kind: "expert" | "workflow") => {
+    const text = askPrompt(kind);
+    return text.includes("{models}") ? askPrompt(kind, { models: await modelList() }) : text;
+  };
   return {
-    expert: (request: string, current: string) => api.draftExpert(place(), askPrompt("expert"), request, current, writer),
-    workflow: (request: string, current: WorkflowSpec | null) =>
-      api.draftWorkflow(place(), askPrompt("workflow"), request, current, writer),
+    expert: async (request: string, current: string) =>
+      api.draftExpert(place(), await prompt("expert"), request, current, writer),
+    workflow: async (request: string, current: WorkflowSpec | null) =>
+      api.draftWorkflow(place(), await prompt("workflow"), request, current, writer),
   };
 }
 
@@ -76,7 +82,7 @@ export function ChangeWithPrompt({
           }
         >
           <Textarea autoFocus rows={4} value={request} placeholder={placeholder} onChange={(e) => setRequest(e.target.value)} />
-          <p className="text-xs text-muted">The writing agent from the settings does it, as it writes commit messages.</p>
+          <p className="text-xs text-muted">The agent for experts and workflows does it; choose its model in the settings under Writing with an agent.</p>
           {error && <ErrorText>{error}</ErrorText>}
         </Dialog>
       )}

@@ -24,7 +24,7 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
   name and no reference. Workflow steps name experts by id, and jobs name workflows by id.
 - **Experts have no scope.** Every expert is available in every project, job and workflow.
 - **worki sends the skill itself.** When a step runs an expert, worki reads the SKILL.md on the
-  host and sends its body, the step input and the previous step's result as the first message
+  host and sends its body, the step input and the earlier steps' results as the first message
   through `start_chat`. Nothing is written into the user's or the project's `.claude/skills`
   (ADR 0009), nothing goes in argv (ADR 0005), and an isolated agent does not need to read
   `~/.worki` (ADR 0003, 0004). This works for every chat agent; agents with `canChat` false
@@ -82,16 +82,19 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
   again when a step starts. A step whose expert
   or profile is gone fails with that message.
 - **Steps share the worktree, not typed data.** Each step is a new chat session in the run's
-  worktree, so it sees what the earlier steps changed. worki also gives it the previous step's
-  final message and its own optional `input`. The message passes through a `wait_for: me`, which
-  has none of its own. The editor's graph and step settings name the step it comes from. What an expert reads and produces is part of its
-  SKILL.md or the step's prompt; the YAML has no typed inputs or outputs.
+  worktree, so it sees what the earlier steps changed. worki also gives it its own optional `input`
+  and the latest final message of every step that ran before it, marked with the step's number, in
+  the order they ended. So a plan still reaches the implementer after a review, without a file that
+  could be committed by mistake. A step that runs again gets its own earlier message too. A
+  `wait_for: me` has no message. The editor's graph and step settings name the steps the messages
+  come from. What an expert reads and produces is part of its SKILL.md or the step's prompt; the
+  YAML has no typed inputs or outputs.
 - **A step passes or fails by the result line** (`RESULT_INSTRUCTION`, ADR 0020), which worki
   appends to every step's first message. A step that ends without one passes.
-- **A `parallel` step's steps share the worktree too.** worki doesn't check that
-  they change different files; the editor tells the user to take care of it. The step ends when all of them
-  ended, and fails when one failed; its own `on_failure` applies, its steps have none. The next
-  step gets all their final messages.
+- **A `parallel` step's steps share the worktree too.** worki doesn't check that they change
+  different files; the editor tells the user to take care of it. The step ends when all of them
+  ended, and fails when one failed; its own `on_failure` applies, its steps have none. The later
+  steps get all their final messages.
 - **`wait_for: me`** sets the run to `waiting`, which shows under "Needs you" until the user
   continues or stops the run.
 - **Each step runs through `start_chat`** and so through `Backend::launch` (ADR 0002). Job runs,
@@ -135,15 +138,16 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
   the workflow as it was at the start (id, name, source, hash, steps, input), so changing the
   file doesn't change a running run. `steps` is the JSON list of step runs: step index, the branch in a `parallel` step, attempt
   (for `back_to_step` loops), session id, agent profile, expert hash, status, message and the
-  agent's final message for the next step. A run started from a worktree ("Run a workflow…")
+  agent's final message for the later steps. A run started from a worktree ("Run a workflow…")
   has no job and no `job_runs` row. Runs are pruned like `job_runs` (200 per workflow, 90 days).
 - **The runner** (`crates/worki-app/src/workflows/run.rs`) works in the jobs' 10 s tick: it reads
   each step's status from its chat with the same rules as a job run (ADR 0020), and the pure
-  `workflow_runs::next` decides the next step. A step's first message is the expert's
-  instructions or the prompt, the run's and the step's input, the previous step's final messages,
-  and the result line. A `parallel` step starts a chat for each of its steps at the same time. Runs active when worki quit fail at start, except one waiting for the
-  user's OK. A step's chat is forgotten when it ends, so worki doesn't reopen it at start; a
-  removed worktree deletes its steps' chats too.
+  `workflow_runs::next` decides the next step. A step's first message is the expert's instructions
+  or the prompt, the run's and the step's input, the earlier steps' final messages
+  (`WorkflowRun::earlier_outputs`), and the result line. A `parallel` step starts a chat for each of
+  its steps at the same time. Runs active when worki quit fail at start, except one waiting for the
+  user's OK. A step's chat is forgotten when it ends, so worki doesn't reopen it at start; a removed
+  worktree deletes its steps' chats too.
 - **Run status** follows the steps: any step `waiting` → `waiting`; a step failure without
   `on_failure` → `failed`; the last step ends → `done`. A job run of a workflow job keeps no
   status of its own: the job-run queries read status, message, worktree, end and `seen` from its
@@ -155,13 +159,16 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
 
 ### Creating
 
-- Experts and workflows are written the way commit messages and pull request descriptions are:
-  the writing command from the settings, which gets its prompt in `WORKI_PROMPT`, runs once
-  through `write_once`, in the isolation of the open worktree, or of the first project's checkout
-  when none is open. Its prompts, "Experts" and "Workflows", are editable next to the git
-  prompts; they take the user's request, the current file, and the agents (and experts) to pick
-  from. worki checks the answer: a SKILL.md must parse and name a known agent, a workflow must
-  parse. The user can edit the file after.
+- Experts and workflows are written the way commit messages and pull request descriptions are: a
+  command from the settings (their own, as they need a stronger model; else the user's changed
+  writing command), which gets its prompt in `WORKI_PROMPT`, runs once through `write_once`, in the
+  isolation of the open worktree, or of the first project's checkout when none is open. Its prompts,
+  "Experts" and "Workflows", are editable next to the git prompts; they take the user's request, the
+  current file, and the agents, their models (and the experts) to pick from. The workflow prompt
+  also says how a run works (new chats, the final message, the result line, what `wait_for: me`
+  can't do), as a valid file can still be a useless workflow; keep it in step with the runner. worki
+  checks the answer: a SKILL.md must parse and name a known agent, a workflow must parse. The user
+  can edit the file after.
 - **Change with an agent** is the same action for both, with the same button: one dialog asks
   what should change. An expert's SKILL.md is saved at once; a workflow's change lands in the
   editor, and the user checks it before saving. "Create with agent" on the Experts and Workflows
@@ -194,8 +201,9 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
 - An expert or workflow can't be shared with a team yet; a teammate needs their own copy.
 - Deleting an expert that a workflow uses is refused.
 - Nothing stops a reviewing expert from changing files, except its instructions.
-- A step can't hand structured data to the next one except through the worktree and its final
+- A step can't hand structured data to later ones except through the worktree and its final
   message.
+- The first messages grow with each step, as they carry every earlier step's final message.
 
 ## Open
 

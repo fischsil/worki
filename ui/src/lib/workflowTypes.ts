@@ -88,12 +88,14 @@ export function stepOf(plan: WorkflowStep[], ran: StepRun): WorkflowStep | undef
   return step?.kind === "parallel" ? step.steps[ran.branch] : step;
 }
 
-/** What step `index` (0-based) gets from the steps before it, such as "final message of step 1". */
+/** What step `index` (0-based) gets from the steps before it, such as "final messages of steps 1, 2". */
 export function handoff(steps: WorkflowStep[], index: number): string | null {
   if (!steps[index] || steps[index].kind === "waitForMe") return null;
-  const from = steps.slice(0, index).map((s) => s.kind !== "waitForMe").lastIndexOf(true);
-  if (from < 0) return null;
-  return `final message${steps[from].kind === "parallel" ? "s" : ""} of step ${from + 1}`;
+  const from = steps.slice(0, index).flatMap((s, i) => (s.kind === "waitForMe" ? [] : [i]));
+  if (!from.length) return null;
+  const several = from.length > 1;
+  const messages = several || steps[from[0]].kind === "parallel" ? "messages" : "message";
+  return `final ${messages} of step${several ? "s" : ""} ${from.map((i) => i + 1).join(", ")}`;
 }
 
 /** "3", or "3b" for a parallel step's second step; `step` is 0-based. */

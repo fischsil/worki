@@ -70,6 +70,8 @@ interface UiState {
   /** Command that writes commit messages and pull requests in the background; empty uses
    * `DEFAULT_WRITER_COMMAND`. */
   writerCommand: string;
+  /** The same for experts and workflows; empty uses a changed `writerCommand`, else `DEFAULT_DEFINITION_WRITER_COMMAND`. */
+  definitionWriterCommand: string;
   showChanges: boolean;
   /** The terminal panel below the sessions, a shell in the worktree outside its isolation. */
   showTerminal: boolean;
@@ -139,6 +141,7 @@ interface UiState {
   setPrDraft: (worktreePath: string, draft: PrDraft | null) => void;
   setAskPrompt: (kind: AskPrompt, text: string | null) => void;
   setWriterCommand: (command: string) => void;
+  setDefinitionWriterCommand: (command: string) => void;
   toggleChanges: () => void;
   toggleTerminal: () => void;
   setChangesScope: (scope: ChangesScope) => void;
@@ -176,6 +179,7 @@ export const useUi = create<UiState>()(
       prDrafts: {},
       askPrompts: {},
       writerCommand: "",
+      definitionWriterCommand: "",
       showChanges: true,
       showTerminal: true,
       changesScope: "uncommitted",
@@ -244,6 +248,7 @@ export const useUi = create<UiState>()(
           return { askPrompts: text === null ? rest : { ...rest, [kind]: text } };
         }),
       setWriterCommand: (writerCommand) => set({ writerCommand }),
+      setDefinitionWriterCommand: (definitionWriterCommand) => set({ definitionWriterCommand }),
       toggleChanges: () => set((s) => ({ showChanges: !s.showChanges })),
       toggleTerminal: () => set((s) => ({ showTerminal: !s.showTerminal })),
       setChangesScope: (changesScope) => set({ changesScope }),
@@ -306,6 +311,7 @@ export const useUi = create<UiState>()(
         prDrafts,
         askPrompts,
         writerCommand,
+        definitionWriterCommand,
         agentOptions,
         mobileTab,
         focusedJob,
@@ -341,6 +347,7 @@ export const useUi = create<UiState>()(
         prDrafts,
         askPrompts,
         writerCommand,
+        definitionWriterCommand,
         agentOptions,
         mobileTab,
         focusedJob,

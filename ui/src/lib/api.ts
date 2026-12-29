@@ -140,8 +140,12 @@ export interface Writer {
   command: string | null;
 }
 
-export const DEFAULT_WRITER_COMMAND =
-  'claude --model haiku {fork} --no-session-persistence --tools "" --strict-mcp-config --disable-slash-commands -p {prompt}';
+const writerCommandFor = (model: string) =>
+  `claude --model ${model} {fork} --no-session-persistence --tools "" --strict-mcp-config --disable-slash-commands -p {prompt}`;
+
+export const DEFAULT_WRITER_COMMAND = writerCommandFor("haiku");
+/** Experts and workflows need more thought than a commit message. */
+export const DEFAULT_DEFINITION_WRITER_COMMAND = writerCommandFor("sonnet");
 
 export interface AgentSettings {
   profiles: AgentProfile[];
