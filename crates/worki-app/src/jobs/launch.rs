@@ -101,7 +101,6 @@ async fn run_job(state: &AppState, job: &Job) -> Result<(String, PathBuf, Vec<St
         model: job.spec.model.clone(),
         effort: job.spec.effort.clone(),
         permission_mode: job.spec.permission_mode.clone(),
-        read_only: false,
         resume,
     };
     let message = format!("{}\n\n{RESULT_INSTRUCTION}", job.spec.prompt.trim_end());

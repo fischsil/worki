@@ -68,12 +68,11 @@ function Editor({ id, start, list }: { id: string | null; start: WorkflowSpec } 
     kind === "prompt" ? promptStep(agents?.defaultProfile ?? "claude") : { kind, expert, input: "", onFailure: { kind: "stop" } };
 
   const add = (at: number, kind: NewStep) => {
-    const readOnly = experts.filter((e) => e.permission === "read only");
     const step: WorkflowStep =
       kind === "waitForMe"
         ? { kind }
         : kind === "parallel"
-          ? { kind, steps: [task("expert", readOnly[0]?.id), task("expert", readOnly[1]?.id ?? experts[0]?.id)], onFailure: { kind: "stop" } }
+          ? { kind, steps: [task("expert"), task("expert", experts[1]?.id)], onFailure: { kind: "stop" } }
           : task(kind);
     const steps = [...spec.steps.slice(0, at), step, ...spec.steps.slice(at)].map((s, i): WorkflowStep =>
       i > at && s.kind !== "waitForMe" && s.onFailure.kind === "backTo" && s.onFailure.step > at

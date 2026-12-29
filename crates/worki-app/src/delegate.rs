@@ -387,7 +387,7 @@ them. Agents: {names}. \
                 name: "run_expert".into(),
                 description:
                     "Runs one of the user's experts on a task, in your worktree, and \
-returns its final answer. An expert is a skill with its own agent, model and permissions; it works \
+returns its final answer. An expert is a skill with its own agent, model and effort; it works \
 in a new chat without this conversation, so give it everything it needs. `list_experts` names them."
                         .into(),
                 input_schema: json!({

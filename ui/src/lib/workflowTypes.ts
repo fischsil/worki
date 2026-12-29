@@ -1,7 +1,5 @@
 import type { RunStatus } from "./jobTypes";
 
-export type ExpertPermission = "edit files" | "read only";
-
 export interface ExpertSpec {
   name: string;
   description: string;
@@ -9,7 +7,6 @@ export interface ExpertSpec {
   agent: string;
   model: string;
   effort: string;
-  permission: ExpertPermission;
   instructions: string;
 }
 

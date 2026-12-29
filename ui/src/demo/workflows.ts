@@ -1,25 +1,24 @@
 import type { Expert, ExpertSpec, OnFailure, TaskStep, Workflow, WorkflowSpec, WorkflowStep } from "../lib/workflowTypes";
 import { slug } from "../lib/text";
 
-const expert = (id: string, agent: string, model: string, effort: string, readOnly: boolean, description: string): Expert => ({
+const expert = (id: string, agent: string, model: string, effort: string, description: string): Expert => ({
   id,
   name: id,
   description,
   agent,
   model,
   effort,
-  permission: readOnly ? "read only" : "edit files",
   instructions: `# ${id}\n\n${description}`,
   source: "personal",
   hash: id,
 });
 
 let experts: Expert[] = [
-  expert("planner", "claude", "opus", "high", true, "Reads the ticket and the code, and writes a plan with steps and risks."),
-  expert("implementer", "codex", "gpt-5", "medium", false, "Follows the plan in small commits and fixes what the review reports."),
-  expert("reviewer", "claude", "opus", "high", true, "Reviews the branch against the plan and the ADRs, and fails with a list of changes."),
-  expert("test-writer", "claude", "sonnet", "medium", false, "Adds tests for each new behaviour and runs the checks."),
-  expert("merger", "claude", "sonnet", "low", false, "Opens the PR and merges it when CI is green."),
+  expert("planner", "claude", "opus", "high", "Reads the ticket and the code, and writes a plan with steps and risks."),
+  expert("implementer", "codex", "gpt-5", "medium", "Follows the plan in small commits and fixes what the review reports."),
+  expert("reviewer", "claude", "opus", "high", "Reviews the branch against the plan and the ADRs, and fails with a list of changes."),
+  expert("test-writer", "claude", "sonnet", "medium", "Adds tests for each new behaviour and runs the checks."),
+  expert("merger", "claude", "sonnet", "low", "Opens the PR and merges it when CI is green."),
 ];
 
 const back = (step: number, max: number): OnFailure => ({ kind: "backTo", step, max });
@@ -41,15 +40,13 @@ function newId(name: string, taken: string[]) {
 }
 
 function skill(e: ExpertSpec) {
-  return `---\nversion: 1\nname: ${e.name}\ndescription: ${e.description}\nagent: ${e.agent}\nmodel: ${e.model}\neffort: ${e.effort}\npermission: ${e.permission}\n---\n\n${e.instructions}\n`;
+  return `---\nversion: 1\nname: ${e.name}\ndescription: ${e.description}\nagent: ${e.agent}\nmodel: ${e.model}\neffort: ${e.effort}\n---\n\n${e.instructions}\n`;
 }
 
 function fromSkill(text: string): ExpertSpec {
   const [, front = "", body = ""] = text.split(/^---$/m);
   const field = (k: string) => front.match(new RegExp(`^${k}:\\s*(.*)$`, "m"))?.[1].trim() ?? "";
-  const permission = field("permission");
-  if (permission !== "edit files" && permission !== "read only") throw new Error("permission must be edit files or read only");
-  return { name: field("name"), description: field("description"), agent: field("agent"), model: field("model"), effort: field("effort"), permission, instructions: body.trim() };
+  return { name: field("name"), description: field("description"), agent: field("agent"), model: field("model"), effort: field("effort"), instructions: body.trim() };
 }
 
 function taskYaml(s: TaskStep, indent: string) {
@@ -113,7 +110,7 @@ let runs: any[] = [
 export function handleWorkflows(cmd: string, args: Record<string, any>): unknown {
   switch (cmd) {
     case "draft_expert":
-      return skill({ name: "Security reviewer", description: "Reviews a change for security problems and reports them.", agent: "claude", model: "opus", effort: "high", permission: "read only", instructions: "Read the diff against the base branch. Report each security problem with its file and line. Change nothing." });
+      return skill({ name: "Security reviewer", description: "Reviews a change for security problems and reports them.", agent: "claude", model: "opus", effort: "high", instructions: "Read the diff against the base branch. Report each security problem with its file and line. Change nothing." });
     case "draft_workflow": {
       const steps = workflows[0].steps;
       const reviewAndTest: WorkflowStep = { kind: "parallel", steps: [by("reviewer") as TaskStep, by("test-writer") as TaskStep], onFailure: back(2, 3) };

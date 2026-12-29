@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use std::path::Path;
 use std::sync::Mutex;
 
-use worki_core::definitions::{Permission, Step, Workflow};
+use worki_core::definitions::{Step, Workflow};
 use worki_core::jobs::RunStatus;
 use worki_core::workflow_runs::{self, Next, StepRun, WorkflowRun};
 use worki_pty::SessionInfo;
@@ -283,7 +283,6 @@ pub(crate) struct Task {
     profile: String,
     model: String,
     effort: String,
-    read_only: bool,
     pub body: String,
     input: String,
     expert_hash: Option<String>,
@@ -295,7 +294,6 @@ pub(crate) fn expert_task(state: &AppState, id: &str, input: &str) -> Result<Tas
         profile: e.spec.agent,
         model: e.spec.model,
         effort: e.spec.effort,
-        read_only: e.spec.permission == Permission::ReadOnly,
         body: e.spec.instructions,
         input: input.into(),
         expert_hash: Some(e.hash),
@@ -315,7 +313,6 @@ fn task(state: &AppState, step: &Step) -> Result<Task, String> {
             profile: agent.clone(),
             model: model.clone(),
             effort: effort.clone(),
-            read_only: false,
             body: prompt.clone(),
             input: String::new(),
             expert_hash: None,
@@ -347,7 +344,6 @@ pub(crate) async fn start_task(
     let settings = chat_task::Settings {
         model: Some(task.model.clone()),
         effort: Some(task.effort.clone()),
-        read_only: task.read_only,
         ..Default::default()
     };
     let started =

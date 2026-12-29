@@ -15,8 +15,8 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
 ### Experts
 
 - **An expert is one skill with its own agent settings**: `~/.worki/experts/<id>/SKILL.md`.
-  The frontmatter has `name`, `description`, `agent` (an agent profile id), `model`, `effort`,
-  `permission` (`edit files` or `read only`) and `version`. All of them are required; the body is the
+  The frontmatter has `name`, `description`, `agent` (an agent profile id), `model`, `effort`
+  and `version`. All of them are required; the body is the
   instructions.
 - **Ids, not names.** An expert's id is its folder name, and a workflow's id is its file name.
   worki makes the id from the first name (a slug, numbered to be unique) and never changes it,
@@ -30,16 +30,12 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
   `~/.worki` (ADR 0003, 0004). This works for every chat agent; agents with `canChat` false
   can't be experts.
 - **Settings** go through the normal chat-setting path, as for jobs (ADR 0020): model and effort.
-  `edit files` adds nothing: the step runs with the permissions configured for its agent profile
-  in the global settings, as any chat does. `read only` sets the agent's read-only mode
-  (`ChatAgent::read_only_mode`: Claude's `plan`), and the step fails if the chat refuses it.
-  Agents without one fail the step at its start: Codex has no such mode, and an ACP agent takes a
-  mode it doesn't know without an error, so a read-only expert never runs with write access. See "Open" for hard
-  enforcement.
+  The step runs with the permissions configured for its agent profile in the global settings, as any
+  chat does.
 - **Any agent can call an expert** through `run_expert(expert, task)` on worki's MCP server
   (ADR 0017); `list_experts` names them and `ORCHESTRATOR_PROMPT` mentions both. The expert runs
   as a step does (`workflows/run.rs` `start_task`): a new chat in the caller's worktree with the
-  expert's agent, model, effort and permission, its SKILL.md body and the task as the first
+  expert's agent, model and effort, its SKILL.md body and the task as the first
   message. The tool waits for the chat to end and returns its final message; the chat closes when
   it is done and stays open when it fails. Cancel and `DELEGATE_MAX_RUN_SECS` close it.
 - **`/expert:<id> task`** in a chat's message box: the composer lists the experts beside the
@@ -82,7 +78,7 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
   most `max` times; one more failure fails the run. Schedules are not in the YAML; they belong
   to jobs.
 - **A workflow is checked when it is saved** (every expert and agent profile exists, every
-  `back_to_step` points to an earlier step, at most one step of a `parallel` edits files) and
+  `back_to_step` points to an earlier step) and
   again when a step starts. A step whose expert
   or profile is gone fails with that message.
 - **Steps share the worktree, not typed data.** Each step is a new chat session in the run's
@@ -92,16 +88,15 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
   SKILL.md or the step's prompt; the YAML has no typed inputs or outputs.
 - **A step passes or fails by the result line** (`RESULT_INSTRUCTION`, ADR 0020), which worki
   appends to every step's first message. A step that ends without one passes.
-- **A `parallel` step's steps share the worktree too.** At most one of them edits files: a
-  prompt step or an "edit files" expert; the others are read-only experts. So they never write
-  the same files, and worki needs no extra worktrees or merges. The step ends when all of them
+- **A `parallel` step's steps share the worktree too.** worki doesn't check that
+  they change different files; the editor tells the user to take care of it. The step ends when all of them
   ended, and fails when one failed; its own `on_failure` applies, its steps have none. The next
   step gets all their final messages.
 - **`wait_for: me`** sets the run to `waiting`, which shows under "Needs you" until the user
   continues or stops the run.
 - **Each step runs through `start_chat`** and so through `Backend::launch` (ADR 0002). Job runs,
   workflow steps and `run_expert` start their chat and read its verdict through one module,
-  `chat_task`: the agent check, the read-only mode, the settings and the first message. The
+  `chat_task`: the agent check, the settings and the first message. The
   scheduler starts a step when the previous one ends; there is no second launch path. A step
   that passes closes its chat at once, like a `done` job run. A failed or waiting step keeps it
   open for the user until the run moves on to another step; a run that stops on a failure keeps
@@ -184,23 +179,26 @@ projects. A prototype of the UI is the artifact "worki jobs and workflows protot
 - **Workflows** below Jobs is one screen: a list of the workflows beside
   their runs, or beside the open workflow's graph, YAML and step settings. A workflow can also be
   run in a worktree from the sidebar.
-- **Experts** lists all experts with their agent, model, effort and permission, which can be
+- **Experts** lists all experts with their agent, model and effort, which can be
   changed in place, and the SKILL.md.
+
+## Changed
+
+- Experts had a `permission` (`edit files` or `read only`). `read only` was Claude's `plan` mode, which
+  stopped steps to have a plan approved, and no other agent could run it. Files that still have the
+  key are read, and lose it when they are saved.
 
 ## Consequences
 
 - Workflows run only while worki is open, like jobs.
 - An expert or workflow can't be shared with a team yet; a teammate needs their own copy.
 - Deleting an expert that a workflow uses is refused.
-- `read only` relies on the agent's own mode; a shell command can still write (see "Open").
+- Nothing stops a reviewing expert from changing files, except its instructions.
 - A step can't hand structured data to the next one except through the worktree and its final
   message.
 
 ## Open
 
-- **Hard read-only.** Options: mount the worktree read-only for that step where the isolation
-  allows it, and fail a read-only step whose worktree changed (HEAD and `git status` through
-  `Host`). A read-only expert then needs a place for its output outside the worktree.
 - **Typed inputs and outputs** for steps, if the final message proves too loose.
 - **A repo source** for team workflows, which must bring their experts with them.
 - **`/expert` and `/workflow` in agents' terminals**, through each agent's own skills or commands.

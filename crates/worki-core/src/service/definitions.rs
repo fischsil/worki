@@ -1,10 +1,7 @@
-use std::collections::HashMap;
 use std::path::Path;
 
 use super::ProjectService;
-use crate::definitions::{
-    workflow, Expert, ExpertSpec, Kind, Permission, Step, Workflow, WorkflowSpec,
-};
+use crate::definitions::{workflow, Expert, ExpertSpec, Kind, Workflow, WorkflowSpec};
 use crate::prompt::Part;
 use crate::{Error, Result, Writer};
 
@@ -78,33 +75,14 @@ impl ProjectService {
         self.definitions.get(id)
     }
 
-    /// The workflow's experts and agents exist, and at most one step of a parallel step edits
-    /// files, so a run can start it.
+    /// The workflow's experts and agents exist, so a run can start it.
     pub fn check_workflow(&self, spec: &WorkflowSpec) -> Result<()> {
         workflow::validate(spec)?;
         let (experts, agents) = workflow::references(spec);
-        let experts: HashMap<&str, Expert> = experts
-            .into_iter()
-            .map(|id| Ok((id, self.definitions.get(id)?)))
-            .collect::<Result<_>>()?;
-        self.check_agents(agents)?;
-        let edits_files = |step: &Step| match step {
-            Step::Expert { expert, .. } => {
-                experts[expert.as_str()].spec.permission != Permission::ReadOnly
-            }
-            _ => true,
-        };
-        for (i, step) in spec.steps.iter().enumerate() {
-            if let Step::Parallel { steps, .. } = step {
-                if steps.iter().filter(|s| edits_files(s)).count() > 1 {
-                    return Err(Error::Definition(format!(
-                        "step {}: at most one parallel step may edit files; a prompt step does, so make the others read-only experts",
-                        i + 1
-                    )));
-                }
-            }
+        for id in experts {
+            self.expert(id)?;
         }
-        Ok(())
+        self.check_agents(agents)
     }
 
     pub fn save_workflow(&self, id: Option<&str>, spec: &WorkflowSpec) -> Result<Workflow> {

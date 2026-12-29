@@ -4,7 +4,7 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use worki_core::definitions::{Permission, Step};
+use worki_core::definitions::Step;
 use worki_core::jobs::RunStatus;
 use worki_core::launch::DELEGATE_MAX_RUN_SECS;
 use worki_core::workflow_runs::WorkflowRun;
@@ -22,18 +22,7 @@ pub fn list_experts(state: &AppState) -> String {
     }
     experts
         .iter()
-        .map(|e| {
-            format!(
-                "- `{}`: {}. {} ({})",
-                e.id,
-                e.spec.name,
-                e.spec.description,
-                match e.spec.permission {
-                    Permission::ReadOnly => "read only",
-                    Permission::EditFiles => "edits files",
-                }
-            )
-        })
+        .map(|e| format!("- `{}`: {}. {}", e.id, e.spec.name, e.spec.description))
         .collect::<Vec<_>>()
         .join("\n")
 }

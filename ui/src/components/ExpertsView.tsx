@@ -8,7 +8,7 @@ import { keys, useAgentNameOf, useExperts } from "../lib/queries";
 import { plural } from "../lib/text";
 import { toast } from "../lib/toast";
 import { useAct } from "../lib/useAct";
-import { ExpertRunsWith } from "./AgentChips";
+import { type AgentChoice, ExpertRunsWith } from "./AgentChips";
 import { ChangeWithPrompt, useDraft } from "./ChangeWithPrompt";
 import { NewExpert } from "./NewExpert";
 import { LibraryList, NewRow, useHeaderActions, ViewHeader } from "./ViewHeader";
@@ -17,8 +17,8 @@ import { Button, IconButton, Input, Textarea } from "./ui";
 
 export function useExpertLine() {
   const agentName = useAgentNameOf();
-  return (e: Pick<Expert, "agent" | "model" | "effort" | "permission">) =>
-    `${agentName(e.agent)} · ${e.model} · ${e.effort} · ${e.permission}`;
+  return (e: Pick<Expert, "agent" | "model" | "effort">) =>
+    `${agentName(e.agent)} · ${e.model} · ${e.effort}`;
 }
 
 function useSaveExpert() {
@@ -99,7 +99,7 @@ export function ExpertsView() {
         </LibraryList>
         <div className="pane flex min-w-0 flex-1 flex-col gap-3 overflow-y-auto px-5 py-4">
           <p className="max-w-[720px] text-xs text-muted">
-            An expert is one skill with its own agent, model and permissions. A workflow step runs it in a new session, and any agent can
+            An expert is one skill with its own agent, model and effort. A workflow step runs it in a new session, and any agent can
             call it with <code>/expert</code>.
           </p>
           {creating ? (
@@ -124,15 +124,13 @@ function ExpertDetail({ expert, headerActions }: { expert: Expert; headerActions
   const { data: text } = useQuery({ queryKey: keys.expertText(id), queryFn: () => api.expertText(id) });
   const [draft, setDraft] = useState<string | null>(null);
   useEffect(() => setDraft(null), [text]);
-  const [runsWith, setRunsWith] = useState<Partial<ExpertSpec>>({});
+  const [runsWith, setRunsWith] = useState<Partial<AgentChoice>>({});
   useEffect(() => setRunsWith({}), [expert.hash]);
 
   const save = (change: Partial<ExpertSpec>) => saveExpert(id, () => api.saveExpert(id, { ...spec, ...change }));
-  const changeRunsWith = (change: Partial<ExpertSpec>) => {
-    const next = { ...runsWith, ...change };
+  const changeRunsWith = (next: AgentChoice) => {
     setRunsWith(next);
-    const { model, effort } = { ...spec, ...next };
-    if (model && effort) save(next);
+    if (next.model && next.effort) save(next);
   };
   const saveText = async () => {
     if (draft !== null && (await saveExpert(id, () => api.saveExpertText(id, draft)))) toast(`Saved ${expert.name}`, "info");

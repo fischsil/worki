@@ -20,8 +20,6 @@ pub(crate) struct Settings {
     pub model: Option<String>,
     pub effort: Option<String>,
     pub permission_mode: Option<String>,
-    /// Only reading: the agent's read-only mode, and a task for an agent without one fails.
-    pub read_only: bool,
     /// A chat to resume instead of a new one.
     pub resume: Option<String>,
 }
@@ -56,19 +54,6 @@ pub(crate) async fn start(
     settings: Settings,
     message: &str,
 ) -> Result<Started, String> {
-    let read_only = match settings.read_only {
-        true => Some(
-            ChatAgent::of(profile)
-                .and_then(ChatAgent::read_only_mode)
-                .ok_or_else(|| {
-                    format!(
-                        "{} has no read-only mode worki can set, so it can't run a read-only task",
-                        profile.name
-                    )
-                })?,
-        ),
-        false => None,
-    };
     let info = start_chat(
         state,
         project_id.to_owned(),
@@ -77,13 +62,6 @@ pub(crate) async fn start(
         settings.resume,
     )
     .await?;
-    if let Some(mode) = read_only {
-        let mode = ChatSetting::PermissionMode(mode.into());
-        if let Err(e) = state.sessions.change_setting(&info.id, &mode) {
-            state.close_sessions(|s| s.id == info.id);
-            return Err(format!("The read-only mode was not set: {e}"));
-        }
-    }
     let warnings = [
         ("Model", settings.model.map(ChatSetting::Model)),
         ("Effort", settings.effort.map(ChatSetting::Effort)),

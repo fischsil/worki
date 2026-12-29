@@ -1,19 +1,11 @@
 //! An expert: one skill with its own agent settings, kept as `<id>/SKILL.md` (ADR 0024).
 
-use serde::{Deserialize, Serialize};
+use serde::{de::IgnoredAny, Deserialize, Serialize};
 
 use super::Kind;
 use crate::{Error, Result};
 
 const VERSION: u32 = 1;
-
-#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
-pub enum Permission {
-    #[serde(rename = "edit files")]
-    EditFiles,
-    #[serde(rename = "read only")]
-    ReadOnly,
-}
 
 /// What the SKILL.md says; [`Expert`] adds where it was found.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -25,7 +17,6 @@ pub struct ExpertSpec {
     pub agent: String,
     pub model: String,
     pub effort: String,
-    pub permission: Permission,
     pub instructions: String,
 }
 
@@ -39,7 +30,9 @@ struct Frontmatter {
     agent: String,
     model: String,
     effort: String,
-    permission: Permission,
+    /// Older files have it. Accepted so they still load; it does nothing.
+    #[serde(default, rename = "permission", skip_serializing)]
+    _permission: Option<IgnoredAny>,
 }
 
 fn parse(text: &str) -> Result<ExpertSpec> {
@@ -62,7 +55,6 @@ fn parse(text: &str) -> Result<ExpertSpec> {
         agent: meta.agent,
         model: meta.model,
         effort: meta.effort,
-        permission: meta.permission,
         instructions: body.trim().to_owned(),
     };
     validate(&spec)?;
@@ -77,7 +69,7 @@ fn render(spec: &ExpertSpec) -> Result<String> {
         agent: spec.agent.clone(),
         model: spec.model.trim().into(),
         effort: spec.effort.trim().into(),
-        permission: spec.permission,
+        _permission: None,
     };
     let front = serde_norway::to_string(&meta).map_err(|e| Error::Definition(e.to_string()))?;
     Ok(format!("---\n{front}---\n\n{}\n", spec.instructions.trim()))
@@ -127,7 +119,6 @@ mod tests {
             agent: "claude".into(),
             model: "opus".into(),
             effort: "high".into(),
-            permission: Permission::ReadOnly,
             instructions: "# Reviewer\n\nRead the diff.".into(),
         }
     }
@@ -139,22 +130,30 @@ mod tests {
             text.starts_with("---\nversion: 1\nname: Reviewer\n"),
             "{text}"
         );
-        assert!(text.contains("permission: read only\n"), "{text}");
         assert_eq!(parse(&text).unwrap(), spec());
     }
 
     #[test]
     fn a_file_without_a_version_is_read() {
-        let text = "---\nname: a\ndescription: b\nagent: codex\nmodel: m\neffort: low\npermission: edit files\n---\nDo it.\n";
+        let text =
+            "---\nname: a\ndescription: b\nagent: codex\nmodel: m\neffort: low\n---\nDo it.\n";
         let parsed = parse(text).unwrap();
-        assert_eq!(parsed.permission, Permission::EditFiles);
         assert_eq!(parsed.instructions, "Do it.");
     }
 
     #[test]
+    fn an_older_file_with_a_permission_is_read_and_loses_it() {
+        let text = render(&spec())
+            .unwrap()
+            .replace("effort: high\n", "effort: high\npermission: read only\n");
+        let parsed = parse(&text).unwrap();
+        assert_eq!(parsed, spec());
+        assert!(!render(&parsed).unwrap().contains("permission"));
+    }
+
+    #[test]
     fn missing_settings_are_refused() {
-        let text =
-            "---\nname: a\ndescription: b\nagent: codex\npermission: edit files\n---\nDo it.\n";
+        let text = "---\nname: a\ndescription: b\nagent: codex\n---\nDo it.\n";
         assert!(parse(text).is_err());
         let blank = ExpertSpec {
             model: " ".into(),

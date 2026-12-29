@@ -26,7 +26,6 @@ export function NewExpert({
     agent: agents?.defaultProfile ?? "claude",
     model: "",
     effort: "high",
-    permission: "edit files",
     instructions: "",
   });
   const set = (change: Partial<ExpertSpec>) => setSpec((s) => ({ ...s, ...change }));

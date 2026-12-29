@@ -83,16 +83,13 @@ export function StepInspector({
   }
 
   if (step.kind === "parallel") {
-    const editors = step.steps.filter((s) => s.kind === "prompt" || experts.find((e) => e.id === s.expert)?.permission === "edit files");
     return (
       <div className="flex flex-col gap-3">
         <h2 className="font-semibold">Step {index + 1} · in parallel</h2>
         <p className="text-xs text-muted">
           These steps run at the same time in the worktree. The next step starts when all have ended, and gets their final messages.
+          Take care that they don't change the same files.
         </p>
-        {editors.length > 1 && (
-          <p className="text-xs text-removed">At most one of them may edit files. Make the others read-only experts.</p>
-        )}
         <FailureField step={step} index={index} onChange={(onFailure) => set({ ...step, onFailure })} />
         {actions}
       </div>

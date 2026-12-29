@@ -97,8 +97,8 @@ tailnet. To install worki as an app, the page needs HTTPS: `tailscale serve --bg
   <img src="docs/screenshots/workflows.png" alt="A workflow with five steps: a planner, an implementer, a reviewer that goes back to step 2 when it fails, a wait for your OK, and a merger" width="900">
 </p>
 
-- **Experts.** An expert is one skill with its own agent, model, effort and permission, such as
-  a read-only reviewer on Opus. Any agent can ask an expert for help.
+- **Experts.** An expert is one skill with its own agent, model and effort, such as
+  a reviewer on Opus. Any agent can ask an expert for help.
 - **Workflows.** Chain experts and prompts into steps: run some in parallel, wait for your OK,
   and on a failure stop, continue or go back to an earlier step. Draw it, write it in YAML, or
   let an agent write it. Start one from any chat with `/workflow:<id>`.

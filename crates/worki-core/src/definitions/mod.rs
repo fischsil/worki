@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 
 use crate::{Error, Result};
-pub use expert::{ExpertSpec, Permission};
+pub use expert::ExpertSpec;
 pub use workflow::{OnFailure, Step, WorkflowSpec};
 
 pub const PERSONAL: &str = "personal";
@@ -210,7 +210,6 @@ mod tests {
             agent: "claude".into(),
             model: "m".into(),
             effort: "high".into(),
-            permission: Permission::EditFiles,
             instructions: "Do it.".into(),
         }
     }

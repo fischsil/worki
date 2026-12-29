@@ -49,7 +49,7 @@ pub enum Step {
         on_failure: OnFailure,
     },
     WaitForMe,
-    /// Expert and prompt steps that run at the same time in the worktree; at most one edits files.
+    /// Expert and prompt steps that run at the same time in the worktree.
     Parallel {
         steps: Vec<Step>,
         #[serde(default)]
