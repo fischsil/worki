@@ -12,8 +12,9 @@ import { ResizablePane } from "./ResizeHandle";
 import { Segmented } from "./Segmented";
 import { StepInspector } from "./StepInspector";
 import { type NewStep, type Selection, WHOLE_WORKFLOW, WorkflowGraph } from "./WorkflowGraph";
-import { Button, Textarea } from "./ui";
+import { Button } from "./ui";
 import { ViewHeader } from "./ViewHeader";
+import { YamlEditor } from "./YamlEditor";
 
 type Mode = "visual" | "yaml" | "both";
 
@@ -114,13 +115,7 @@ function Editor({ id, start, list }: { id: string | null; start: WorkflowSpec } 
           {yamlError ?? "valid"}
         </span>
       </div>
-      <Textarea
-        aria-label="Workflow YAML"
-        spellCheck={false}
-        className="min-h-0 flex-1 resize-none rounded-none border-0 font-mono text-[12px]"
-        value={yaml}
-        onChange={(e) => typeYaml(e.target.value)}
-      />
+      <YamlEditor label="Workflow YAML" value={yaml} onChange={typeYaml} />
     </>
   );
 

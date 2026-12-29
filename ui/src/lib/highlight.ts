@@ -40,6 +40,12 @@ async function languageOf(file: string): Promise<BundledLanguage | null> {
   return (lang?.id as BundledLanguage | undefined) ?? null;
 }
 
+/** Loads `lang` and returns what splits a text into tokens per line, at once, so typed text never shows old colors. */
+export async function tokenizer(lang: BundledLanguage): Promise<(text: string) => ThemedToken[][]> {
+  const { h, theme } = await load(lang);
+  return (text) => h.codeToTokensBase(text, { lang, theme });
+}
+
 /**
  * Tokens for each code line of a diff, by line index; empty when the file can't be highlighted.
  * The old and new sides are highlighted as whole texts, so strings and comments spanning lines
