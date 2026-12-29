@@ -47,6 +47,14 @@ and Docker Sandboxes (`sbx`, microVMs). The sbx spike is recorded in
   engines); removing a project calls `forget_project` for everything under its repo/worktree root.
 - **Snapshots**: sbx `template save`, others `commit`; the result becomes the isolation's
   image/template for new worktrees. An optional cleanup script runs before saving.
+- **Unused snapshots are deleted** (`abandoned_snapshots`, run at start and after commands that
+  can end a use): ones worki saved (`snapshots`), a setting or job once started from
+  (`usedSnapshots`), and none does now. A snapshot never used stays, since it was saved to be
+  picked later. An engine that is off, or refuses because a container still uses the image, is
+  tried again next time.
+- sbx caches every template a sandbox starts from as `sandbox-kit-assembled:<hash>`. Removing
+  only the template frees no space, so deleting a snapshot, or saving over it, also removes the
+  copies with its old image ID. Existing sandboxes keep working without them (sbx 0.51).
 - **Shared project folder** (opt-in): `projects/<slug>/shared` mounted at `/worki/project`
   (`$WORKI_PROJECT_DIR`).
 - **Resources**: `--cpus`, `-m Ng`; project overrides global; Apple defaults to 4 GB.
@@ -70,6 +78,9 @@ and Docker Sandboxes (`sbx`, microVMs). The sbx spike is recorded in
 
 - Only environments named `worki-` (and `worki_account-` throwaways) are ever listed, stopped or
   removed. Everything else belongs to the user.
+- Only delete a snapshot automatically if worki recorded saving it. A `worki-` name isn't proof: a
+  debug build and a release share the engines but not their settings.
+- Of sbx's cache, only remove copies of a snapshot being deleted; the user's own sandboxes use it too.
 - `.git` config, hooks and pointer files stay read-only inside; keep the mount order and its test.
 - Mount at the same path, or at its `container_path` on Windows.
 - Secret values never in argv.

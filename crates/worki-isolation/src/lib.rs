@@ -29,8 +29,9 @@ use anyhow::{bail, Context};
 use serde::{Deserialize, Serialize};
 
 pub use container::{
-    account_launch, account_login_dir, agent_login_launch, sandbox_name, AccountRun, Container,
-    Engine, CLAUDE_INSTALLER, DEFAULT_CONTAINER_IMAGE, LOGIN_FILE, SANDBOX_KIT,
+    account_launch, account_login_dir, agent_login_launch, sandbox_name, short_image_name,
+    AccountRun, Container, Engine, CLAUDE_INSTALLER, DEFAULT_CONTAINER_IMAGE, LOGIN_FILE,
+    SANDBOX_KIT,
 };
 pub use mac_user::MacUser;
 

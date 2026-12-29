@@ -179,17 +179,14 @@ impl SnapshotEngine {
     /// The snapshot new environments of `isolation` start from, if any.
     pub fn snapshot_of(isolation: &Isolation) -> Option<(Self, String)> {
         let custom = |image: &str| image != worki_isolation::DEFAULT_CONTAINER_IMAGE;
-        match isolation {
-            Isolation::DockerSandbox { template: Some(t) } => {
-                Some((Self::DockerSandbox, t.clone()))
-            }
-            Isolation::Docker { image } if custom(image) => Some((Self::Docker, image.clone())),
-            Isolation::Podman { image } if custom(image) => Some((Self::Podman, image.clone())),
-            Isolation::AppleContainer { image } if custom(image) => {
-                Some((Self::AppleContainer, image.clone()))
-            }
-            _ => None,
-        }
+        let (engine, name) = match isolation {
+            Isolation::DockerSandbox { template: Some(t) } => (Self::DockerSandbox, t),
+            Isolation::Docker { image } if custom(image) => (Self::Docker, image),
+            Isolation::Podman { image } if custom(image) => (Self::Podman, image),
+            Isolation::AppleContainer { image } if custom(image) => (Self::AppleContainer, image),
+            _ => return None,
+        };
+        Some((engine, worki_isolation::short_image_name(name)))
     }
 }
 
@@ -203,7 +200,7 @@ pub struct Snapshot {
     pub created: Option<i64>,
     /// Bytes, when the engine says.
     pub size: Option<u64>,
-    /// "The default isolation", project names, or "project › worktree".
+    /// "The default isolation", project names, "project › worktree" or "project › job …".
     pub used_by: Vec<String>,
 }
 

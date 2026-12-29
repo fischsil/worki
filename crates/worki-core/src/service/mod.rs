@@ -23,6 +23,7 @@ mod environments;
 mod git_ops;
 mod new_project;
 mod settings;
+mod snapshots;
 mod worktrees;
 
 pub use definitions::Draft;
@@ -36,6 +37,8 @@ const SAVED_SESSIONS_KEY: &str = "agentSessions";
 /// Per-worktree isolation choices, keyed by worktree path.
 const WORKTREE_ISOLATION_KEY: &str = "worktreeIsolation";
 const SNAPSHOTS_KEY: &str = "snapshots";
+/// The ones of them that a setting starts, or once started, environments from.
+const USED_SNAPSHOTS_KEY: &str = "usedSnapshots";
 const KEEP_AWAKE_KEY: &str = "keepAwake";
 const BROWSER_ACCESS_KEY: &str = "browserAccess";
 const BROWSER_REMOTE_KEY: &str = "browserRemote";
@@ -393,7 +396,7 @@ pub(crate) async fn blocking<T: Send + 'static>(
         .map_err(Error::isolation)
 }
 
-fn push_unique(all: &mut Vec<Isolation>, more: impl IntoIterator<Item = Isolation>) {
+fn push_unique<T: PartialEq>(all: &mut Vec<T>, more: impl IntoIterator<Item = T>) {
     for i in more {
         if !all.contains(&i) {
             all.push(i);

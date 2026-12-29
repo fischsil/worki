@@ -346,6 +346,28 @@ fn hides_what_sbx_keeps_for_itself() {
 }
 
 #[test]
+fn finds_the_copies_sbx_cached_of_a_snapshot() {
+    let image = |id: &str, name: &str, tag: &str| serde_json::json!({ "id": id, "repository": format!("docker.io/{name}"), "tag": tag });
+    let mut listed = vec![
+        image("a", "library/worki-sam", "1"),
+        image("a", "library/sandbox-kit-assembled", "03ae"),
+        image("a", "library/sandbox-kit-assembled", "0d85"),
+        image("b", "library/sandbox-kit-assembled", "5e1f"),
+        image("c", "docker/sandbox-templates", "shell-docker"),
+    ];
+    let copies = |listed: &[serde_json::Value], tag: &str| {
+        sbx_cached_copies(&serde_json::to_string(listed).unwrap(), tag)
+    };
+    assert_eq!(
+        copies(&listed, "worki-sam:1"),
+        ["sandbox-kit-assembled:03ae", "sandbox-kit-assembled:0d85"]
+    );
+    assert!(copies(&listed, "worki-gone:1").is_empty());
+    listed.push(image("a", "library/worki-sam", "2"));
+    assert!(copies(&listed, "worki-sam:1").is_empty());
+}
+
+#[test]
 fn shortens_image_names() {
     assert_eq!(
         short_image_name("docker.io/library/worki-sam:1"),

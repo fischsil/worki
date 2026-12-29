@@ -37,6 +37,7 @@ use doctor::*;
 pub(crate) use mounts::container_path;
 pub use mounts::sandbox_name;
 use mounts::*;
+pub use parse::short_image_name;
 use parse::*;
 
 /// sbx's kit for every sandbox: agents are installed on first use, not taken from sbx's agent

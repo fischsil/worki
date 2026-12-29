@@ -45,7 +45,7 @@ export function SnapshotSettings() {
   return (
     <SettingsSection
       title="Snapshots"
-      info="Sandboxes and containers saved with Save snapshot in a worktree's Isolation dialog, newest first. Delete the ones no project or worktree starts from anymore to free disk space. Engines that aren't running aren't listed."
+      info="Sandboxes and containers saved with Save snapshot in a worktree's Isolation dialog, newest first. worki deletes a snapshot once the last project, worktree or job that started from it stops using it. Ones you never used stay until you delete them. Engines that aren't running aren't listed."
     >
       <div className="flex flex-col gap-4">
         <div className="flex items-center justify-end gap-3">

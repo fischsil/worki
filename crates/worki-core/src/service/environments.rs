@@ -35,13 +35,7 @@ impl ProjectService {
         let worktree = worktree.to_path_buf();
         let tag = tag.trim().to_owned();
         let saved = blocking(move || backend.save_template(&worktree, &tag)).await?;
-        if let Some(snapshot) = SnapshotEngine::snapshot_of(&saved) {
-            let mut recorded: Vec<(SnapshotEngine, String)> = self.setting(SNAPSHOTS_KEY)?;
-            if !recorded.contains(&snapshot) {
-                recorded.push(snapshot);
-                self.store.set_setting(SNAPSHOTS_KEY, &recorded)?;
-            }
-        }
+        self.record_snapshot(&saved)?;
         if !use_for_project {
             return Ok(project);
         }
@@ -68,112 +62,6 @@ impl ProjectService {
 
     pub async fn environment_templates(&self, isolation: Isolation) -> Result<Vec<String>> {
         blocking(move || isolation.backend().templates()).await
-    }
-
-    /// Snapshots on this machine: ones worki saved or named `worki-…`, and ones a setting starts
-    /// environments from, newest first. Engines that aren't running are left out.
-    pub async fn snapshots(&self) -> Result<Vec<Snapshot>> {
-        let users = self.snapshot_users()?;
-        let recorded: Vec<(SnapshotEngine, String)> = self.setting(SNAPSHOTS_KEY)?;
-        let found = blocking(|| {
-            Ok(SnapshotEngine::ALL
-                .into_iter()
-                .flat_map(|engine| {
-                    let templates = engine
-                        .isolation()
-                        .backend()
-                        .template_details()
-                        .unwrap_or_default();
-                    templates.into_iter().map(move |t| (engine, t))
-                })
-                .collect::<Vec<_>>())
-        })
-        .await?;
-        let mut snapshots: Vec<Snapshot> = found
-            .into_iter()
-            .filter(|(engine, t)| {
-                let key = (*engine, t.name.clone());
-                (t.name.starts_with("worki-") && t.name != worki_isolation::DEFAULT_CONTAINER_IMAGE)
-                    || recorded.contains(&key)
-                    || users.iter().any(|(used, _)| *used == key)
-            })
-            .map(|(engine, t)| Snapshot {
-                used_by: users
-                    .iter()
-                    .filter(|((e, n), _)| *e == engine && *n == t.name)
-                    .map(|(_, by)| by.clone())
-                    .collect(),
-                engine,
-                name: t.name,
-                created: t.created,
-                size: t.size,
-            })
-            .collect();
-        snapshots
-            .sort_by(|a, b| (b.created, &b.name, b.engine).cmp(&(a.created, &a.name, a.engine)));
-        snapshots.dedup_by(|a, b| a.engine == b.engine && a.name == b.name);
-        Ok(snapshots)
-    }
-
-    /// Removes a snapshot no setting starts environments from anymore.
-    pub async fn delete_snapshot(&self, engine: SnapshotEngine, name: &str) -> Result<()> {
-        let key = (engine, name.to_owned());
-        let users: Vec<String> = self
-            .snapshot_users()?
-            .into_iter()
-            .filter(|(used, _)| *used == key)
-            .map(|(_, by)| by)
-            .collect();
-        if !users.is_empty() {
-            return Err(Error::Isolation(format!(
-                "{name} is still used by {}; pick another isolation there first",
-                users.join(", ")
-            )));
-        }
-        let tag = name.to_owned();
-        blocking(move || engine.isolation().backend().delete_template(&tag)).await?;
-        let mut recorded: Vec<(SnapshotEngine, String)> = self.setting(SNAPSHOTS_KEY)?;
-        recorded.retain(|r| *r != key);
-        self.store.set_setting(SNAPSHOTS_KEY, &recorded)
-    }
-
-    /// Every setting that starts new environments from a snapshot, with who it belongs to.
-    pub(super) fn snapshot_users(&self) -> Result<Vec<((SnapshotEngine, String), String)>> {
-        let global = self.isolation_settings()?.default;
-        let projects: Vec<Project> = self
-            .list_projects()?
-            .into_iter()
-            .filter(|p| p.remote.is_none())
-            .collect();
-        let mut users = Vec::new();
-        users.extend(
-            SnapshotEngine::snapshot_of(&global).map(|s| (s, "The default isolation".to_owned())),
-        );
-        for p in &projects {
-            if p.isolation != ProjectIsolation::Inherit {
-                users.extend(
-                    SnapshotEngine::snapshot_of(&p.isolation.resolve(&global))
-                        .map(|s| (s, p.name.clone())),
-                );
-            }
-        }
-        for (path, choice) in self.worktree_choices()? {
-            let path = Path::new(&path);
-            let Some(project) = projects.iter().find(|p| p.contains(path)) else {
-                continue;
-            };
-            if choice != ProjectIsolation::Inherit {
-                let worktree = path
-                    .file_name()
-                    .map(|n| n.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                users.extend(
-                    SnapshotEngine::snapshot_of(&choice.resolve(&global))
-                        .map(|s| (s, format!("{} › {worktree}", project.name))),
-                );
-            }
-        }
-        Ok(users)
     }
 
     /// Isolation a worktree runs in: its own choice, else the project default, else the global
