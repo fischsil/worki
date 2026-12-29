@@ -1,4 +1,5 @@
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::Duration;
 
 use crate::activity::{track, Scope};
 use crate::rpc::{changed, Data};
@@ -37,13 +38,39 @@ pub fn clean(app: App) {
             Err(e) => return tracing::warn!("looking for unused snapshots: {e}"),
         };
         changed(&app, &[Data::EnvironmentTemplates]);
-        let title = "Clean up unused snapshots";
-        let shown = track(app, title, Scope::default(), |log| async move {
-            for name in deleted {
-                log.step(format!("Deleted {name}."));
-            }
-            Ok::<_, String>(())
-        });
-        shown.await.ok();
+        let steps = deleted.iter().map(|name| format!("Deleted {name}."));
+        show(app.clone(), "Clean up unused snapshots", steps.collect()).await;
     });
+}
+
+pub fn start_cleaning(app: App) {
+    const EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+    crate::runtime::spawn(async move {
+        loop {
+            clean(app.clone());
+            remove_leftovers(&app).await;
+            tokio::time::sleep(EVERY).await;
+        }
+    });
+}
+
+async fn remove_leftovers(app: &App) {
+    let projects = &app.state::<AppState>().projects;
+    match projects.release_missing_worktrees().await {
+        Ok(removed) if removed.is_empty() => {}
+        Ok(removed) => {
+            let steps = removed.iter().map(|name| format!("Removed {name}."));
+            show(app.clone(), "Remove leftover environments", steps.collect()).await;
+            clean(app.clone());
+        }
+        Err(e) => tracing::warn!("looking for leftover environments: {e}"),
+    }
+}
+
+async fn show(app: App, title: &str, steps: Vec<String>) {
+    let shown = track(app, title, Scope::default(), |log| async move {
+        steps.into_iter().for_each(|step| log.step(step));
+        Ok::<_, String>(())
+    });
+    shown.await.ok();
 }

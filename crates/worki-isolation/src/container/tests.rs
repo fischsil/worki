@@ -357,10 +357,25 @@ fn finds_the_copies_sbx_cached_of_a_snapshot() {
         ]"#,
     );
     assert_eq!(
-        sbx_cached_copies(&listed, "worki-sam:1"),
+        sbx_cached_copies(&listed, "a3f4"),
         ["sandbox-kit-assembled:03ae", "sandbox-kit-assembled:0d85"]
     );
-    assert!(sbx_cached_copies(&listed, "worki-gone:1").is_empty());
+    assert!(sbx_cached_copies(&listed, "c").is_empty());
+}
+
+#[test]
+fn reads_the_base_of_a_sandbox() {
+    let inspected = |digest: &str| {
+        format!(
+            r#"{{"kits":["docker.io/sbx/shell@sha256:3f46"],"image_digest":"sha256:{digest}"}}"#
+        )
+    };
+    assert_eq!(
+        parse_sbx_base(&inspected("3f46")).as_deref(),
+        Some("docker.io/sbx/shell@sha256:3f46")
+    );
+    assert_eq!(parse_sbx_base(&inspected("a8ad")), None);
+    assert_eq!(parse_sbx_base("not json"), None);
 }
 
 #[test]

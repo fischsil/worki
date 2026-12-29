@@ -158,9 +158,9 @@ impl Container {
                 ]);
             }
         }
-        let from_template = self.template.as_deref();
-        // Removing the copies while another sandbox is made from one could break that one.
-        let _creating = from_template.map(|_| CREATING.lock().unwrap_or_else(|e| e.into_inner()));
+        // Tidying up while another sandbox is made from the same image could break that one.
+        let _creating = (self.engine == Engine::Sbx)
+            .then(|| CREATING.lock().unwrap_or_else(|e| e.into_inner()));
         let created = self.checked(&args, &format!("creating the {}", self.engine.noun()));
         if created.is_err() {
             self.clear_pins(name);
@@ -168,9 +168,7 @@ impl Container {
         match created {
             Ok(_) if self.engine == Engine::Sbx => {
                 self.start(name)?;
-                if let Some(template) = from_template {
-                    self.remove_sbx_copies(template).ok();
-                }
+                self.tidy_after_create(name).ok();
                 Ok(())
             }
             Ok(_) => Ok(()),
@@ -192,9 +190,14 @@ impl Container {
         }
         args.push(self.image.clone());
         args.extend(claude.iter().map(|(mount, _)| mount.sbx_arg()));
+        let _creating = CREATING.lock().unwrap_or_else(|e| e.into_inner());
         match self.checked(&args, "creating the sign-in sandbox") {
             Err(e) if policy_missing(&format!("{e:#}")) => Err(no_policy()),
-            created => created.map(drop),
+            Err(e) => Err(e),
+            Ok(_) => {
+                self.tidy_after_create(name).ok();
+                Ok(())
+            }
         }
     }
 

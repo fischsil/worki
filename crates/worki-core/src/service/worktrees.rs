@@ -271,4 +271,58 @@ impl ProjectService {
         }
         Ok(())
     }
+
+    /// Removes the containers and sandboxes of worktrees and projects deleted outside worki, and
+    /// returns their names.
+    pub async fn release_missing_worktrees(&self) -> Result<Vec<String>> {
+        let projects = self.list_projects()?;
+        blocking(move || {
+            let (removed, problems) =
+                worki_isolation::Container::release_missing(|path| deleted(path, &projects));
+            for problem in problems {
+                tracing::warn!("removing leftover environments: {problem}");
+            }
+            Ok(removed)
+        })
+        .await
+    }
+
+    pub(super) fn forget_missing_worktrees(&self) -> Result<()> {
+        let projects = self.list_projects()?;
+        let mut choices = self.worktree_choices()?;
+        let before = choices.len();
+        choices.retain(|path, _| !deleted(Path::new(path), &projects));
+        if choices.len() != before {
+            self.save_worktree_choices(&choices)?;
+        }
+        Ok(())
+    }
+}
+
+/// Whether the worktree at `path` is gone for good. A missing parent folder means a drive that
+/// isn't mounted, say, and a project worki still lists may come back.
+fn deleted(path: &Path, projects: &[Project]) -> bool {
+    let kept = projects
+        .iter()
+        .any(|p| p.repo_path == path || (p.remote.is_some() && p.contains(path)));
+    !kept && !path.exists() && path.parent().is_some_and(Path::exists)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_worktree_removed_from_an_existing_folder_is_deleted() {
+        let tmp = tempfile::tempdir().unwrap();
+        let project = Project {
+            repo_path: tmp.path().join("app"),
+            ..crate::store::tests::project("p", "")
+        };
+        let projects = [project];
+        assert!(deleted(&tmp.path().join("w"), &projects));
+        assert!(!deleted(tmp.path(), &projects));
+        assert!(!deleted(&tmp.path().join("app"), &projects));
+        assert!(!deleted(&tmp.path().join("unmounted/w"), &projects));
+    }
 }

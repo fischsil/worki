@@ -47,16 +47,6 @@ impl Container {
             },
         }
     }
-
-    /// Existing sandboxes don't need the copies, and new ones start as fast without them.
-    pub(super) fn remove_sbx_copies(&self, tag: &str) -> Result<()> {
-        let listed = self.checked(["template", "ls", "--json"], "listing templates")?;
-        for copy in sbx_cached_copies(&parse_template_listing(&listed), tag) {
-            let args = ["template", "rm", "--force", copy.as_str()];
-            self.checked(args, &format!("removing the cached {copy}"))?;
-        }
-        Ok(())
-    }
 }
 
 impl Backend for Container {

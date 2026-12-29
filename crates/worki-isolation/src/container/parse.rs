@@ -186,19 +186,29 @@ pub(super) fn parse_apple_image_listing(text: &str) -> Vec<Template> {
 
 const SBX_ASSEMBLED: &str = "sandbox-kit-assembled:";
 
-/// sbx's cached copies of the template `tag`: what it made sandboxes from. Nothing needs them
-/// afterwards, and they keep the disk space in use when the template is removed.
-pub(super) fn sbx_cached_copies(listed: &[Template], tag: &str) -> Vec<String> {
-    let tag = short_image_name(tag);
-    let Some(template) = listed.iter().find(|t| short_image_name(&t.name) == tag) else {
-        return Vec::new();
-    };
+/// sbx's cached copies of the image `id`, which can be longer than the ids sbx lists.
+pub(super) fn sbx_cached_copies(listed: &[Template], id: &str) -> Vec<String> {
     listed
         .iter()
-        .filter(|t| t.id.is_some() && t.id == template.id)
+        .filter(|t| {
+            t.id.as_deref()
+                .is_some_and(|i| !i.is_empty() && id.starts_with(i))
+        })
         .map(|t| short_image_name(&t.name))
         .filter(|name| name.starts_with(SBX_ASSEMBLED))
         .collect()
+}
+
+/// The base image from `sbx inspect --json`; `None` for a sandbox made from a template.
+pub(super) fn parse_sbx_base(json: &str) -> Option<String> {
+    let value: Value = serde_json::from_str(json).ok()?;
+    let digest = value["image_digest"].as_str()?;
+    value["kits"]
+        .as_array()?
+        .iter()
+        .filter_map(Value::as_str)
+        .find(|kit| kit.ends_with(&format!("@{digest}")))
+        .map(str::to_owned)
 }
 
 /// Images sbx keeps for itself in its template list: kits assembled onto a base or snapshot (a

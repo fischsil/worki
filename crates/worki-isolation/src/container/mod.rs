@@ -28,6 +28,7 @@ mod doctor;
 mod lifecycle;
 mod mounts;
 mod parse;
+mod sbx;
 #[cfg(test)]
 mod tests;
 
@@ -246,6 +247,33 @@ impl Container {
                     .map(|e| format!("{}: {e:#}", c.engine.display()))
             })
             .collect()
+    }
+
+    /// Removes the environments whose worktree folder is `missing`, from every installed, running
+    /// engine. Returns the removed ones, and one message per engine that failed.
+    pub fn release_missing(missing: impl Fn(&Path) -> bool) -> (Vec<String>, Vec<String>) {
+        let mut removed = Vec::new();
+        let mut problems = Vec::new();
+        for engine in Engine::ALL {
+            let c = Self::new(engine, String::new());
+            if c.engine.binary().is_err() || !c.engine_running() {
+                continue;
+            }
+            let released = c.list().and_then(|listed| {
+                let names: Vec<String> = listed
+                    .into_iter()
+                    .filter(|l| l.workdir.as_deref().is_some_and(&missing))
+                    .map(|l| l.name)
+                    .collect();
+                c.remove_all(&names, &format!("removing {}s", engine.noun()))?;
+                Ok(names)
+            });
+            match released {
+                Ok(names) => removed.extend(names),
+                Err(e) => problems.push(format!("{}: {e:#}", engine.display())),
+            }
+        }
+        (removed, problems)
     }
 
     fn bound_to(&self, listed: &Listed) -> Self {

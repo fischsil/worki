@@ -175,25 +175,6 @@ impl ProjectService {
         Ok(used)
     }
 
-    /// Forgets the isolation choices of worktrees deleted outside worki. A missing parent folder
-    /// means a drive that isn't mounted, say, so those stay.
-    fn forget_missing_worktrees(&self) -> Result<()> {
-        let projects = self.list_projects()?;
-        let mut choices = self.worktree_choices()?;
-        let before = choices.len();
-        choices.retain(|path, _| {
-            let path = Path::new(path);
-            let kept = projects
-                .iter()
-                .any(|p| p.repo_path == path || (p.remote.is_some() && p.contains(path)));
-            kept || path.exists() || !path.parent().is_some_and(Path::exists)
-        });
-        if choices.len() != before {
-            self.save_worktree_choices(&choices)?;
-        }
-        Ok(())
-    }
-
     fn snapshot_keys(&self, setting: &str) -> Result<Vec<SnapshotKey>> {
         let keys: Vec<SnapshotKey> = self.setting(setting)?;
         Ok(keys

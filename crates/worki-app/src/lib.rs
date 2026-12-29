@@ -6,6 +6,7 @@ mod activity;
 mod agents;
 mod awake;
 mod chat_task;
+mod cleanup;
 mod commands;
 mod delegate;
 mod isolation;
@@ -16,7 +17,6 @@ mod risk;
 pub mod rpc;
 pub mod runtime;
 mod sessions;
-mod snapshots;
 mod snippets;
 mod workflows;
 pub mod ws;
@@ -166,7 +166,7 @@ pub fn start() -> anyhow::Result<App> {
         app: app.clone(),
     });
     jobs::start_scheduler(app.clone());
-    snapshots::clean(app.clone());
+    cleanup::start_cleaning(app.clone());
     Ok(app)
 }
 

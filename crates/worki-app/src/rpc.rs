@@ -45,7 +45,7 @@ pub fn then_changed(app: Ctx, reply: Reply, data: &'static [Data]) -> Reply {
     Box::pin(async move {
         let reply = reply.await;
         changed(&app, data);
-        crate::snapshots::clean_after(&app, data);
+        crate::cleanup::clean_after(&app, data);
         reply
     })
 }
