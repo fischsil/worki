@@ -1,3 +1,4 @@
+use super::git_ops::hook_env;
 use super::*;
 
 impl ProjectService {
@@ -108,7 +109,9 @@ impl ProjectService {
             "Creating worktree {} on new branch {branch} from {base}",
             path.display()
         )));
-        git::add_worktree(host, repo, &path, branch, base).await?;
+        let isolation = self.isolation_with_choice(&project, &req.isolation)?;
+        let env = hook_env(host, repo, &isolation).await?;
+        git::add_worktree(host, repo, &path, branch, base, env).await?;
         git::set_branch_base(host, repo, branch, base).await?;
 
         let worktree = Worktree {
@@ -153,9 +156,10 @@ impl ProjectService {
                 req.branch
             )));
         }
-        git::add_detached_worktree(host, repo, &path).await?;
+        let env = hook_env(host, repo, &self.isolation_for(&project)?).await?;
+        git::add_detached_worktree(host, repo, &path, env).await?;
         if let Err(e) =
-            github::checkout_pull_request(host, &path, req.number, backup.is_some()).await
+            github::checkout_pull_request(host, &path, req.number, backup.is_some(), env).await
         {
             git::remove_worktree(host, repo, &path, true).await.ok();
             return Err(e);

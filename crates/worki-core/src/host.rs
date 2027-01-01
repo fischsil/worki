@@ -14,6 +14,8 @@ use worki_isolation::ssh::{remote_sh, shell_quote, ssh_command, SshTarget};
 use crate::model::Project;
 use crate::{Error, Result};
 
+pub type Env<'a> = &'a [(&'a str, &'a str)];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Host {
     Local,
@@ -40,7 +42,7 @@ impl Host {
     }
 
     /// Runs `program args…` on the host with `env` set.
-    async fn output(&self, program: &str, args: &[String], env: &[(&str, &str)]) -> Result<Output> {
+    async fn output(&self, program: &str, args: &[String], env: Env<'_>) -> Result<Output> {
         match self {
             Self::Local => {
                 let mut cmd = Command::from(worki_isolation::os::command(program, args));
@@ -48,11 +50,7 @@ impl Host {
                 run(cmd).await
             }
             Self::Ssh(host) => {
-                let mut script = String::new();
-                for (k, v) in env {
-                    script.push_str(&format!("{k}={}; export {k}; ", shell_quote(v)));
-                }
-                script.push_str(&format!("exec {program} \"$@\""));
+                let script = format!("{}exec {program} \"$@\"", exports(env));
                 let args: Vec<&str> = args.iter().map(String::as_str).collect();
                 ssh_output(host, &script, &args).await
             }
@@ -60,7 +58,12 @@ impl Host {
     }
 
     /// `git -C dir args…` with prompts disabled, untranslated output and no optional locks.
-    pub async fn git_output<I, S>(&self, dir: &Path, args: I) -> Result<(Vec<String>, Output)>
+    pub async fn git_output<I, S>(
+        &self,
+        dir: &Path,
+        args: I,
+        env: Env<'_>,
+    ) -> Result<(Vec<String>, Output)>
     where
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
@@ -76,12 +79,16 @@ impl Host {
                 "git",
                 &full,
                 &[
-                    ("GIT_TERMINAL_PROMPT", "0"),
-                    ("LC_ALL", "C"),
-                    // Status polls would otherwise take index.lock to refresh the index,
-                    // failing a commit that runs at the same moment.
-                    ("GIT_OPTIONAL_LOCKS", "0"),
-                ],
+                    &[
+                        ("GIT_TERMINAL_PROMPT", "0"),
+                        ("LC_ALL", "C"),
+                        // Status polls would otherwise take index.lock to refresh the index,
+                        // failing a commit that runs at the same moment.
+                        ("GIT_OPTIONAL_LOCKS", "0"),
+                    ],
+                    env,
+                ]
+                .concat(),
             )
             .await;
         match out {
@@ -96,7 +103,15 @@ impl Host {
         I: IntoIterator<Item = S>,
         S: AsRef<OsStr>,
     {
-        let (args, out) = self.git_output(dir, args).await?;
+        self.git_with(dir, args, &[]).await
+    }
+
+    pub async fn git_with<I, S>(&self, dir: &Path, args: I, env: Env<'_>) -> Result<String>
+    where
+        I: IntoIterator<Item = S>,
+        S: AsRef<OsStr>,
+    {
+        let (args, out) = self.git_output(dir, args, env).await?;
         if out.status.success() {
             Ok(String::from_utf8_lossy(&out.stdout).into_owned())
         } else {
@@ -106,7 +121,13 @@ impl Host {
 
     /// Runs `program args…` in `dir`. Locally, `program` is found the way the user's own terminal
     /// finds it (`host_which`), since worki started from the Dock has only the system PATH.
-    pub async fn tool_output(&self, dir: &Path, program: &str, args: &[&str]) -> Result<Output> {
+    pub async fn tool_output(
+        &self,
+        dir: &Path,
+        program: &str,
+        args: &[&str],
+        env: Env<'_>,
+    ) -> Result<Output> {
         let script = "cd \"$1\" && shift && exec \"$@\"";
         let dir_text = dir.to_string_lossy();
         let mut full: Vec<&str> = vec![&dir_text, program];
@@ -115,18 +136,20 @@ impl Host {
             Self::Local => {
                 if let Some(path) = local_tool(program).await {
                     let mut cmd = Command::new(path);
-                    cmd.args(args).current_dir(dir);
+                    cmd.args(args).current_dir(dir).envs(env.iter().copied());
                     return run(cmd).await;
                 }
-                let cmd = Command::from(worki_isolation::os::command(
+                let mut cmd = Command::from(worki_isolation::os::command(
                     &worki_isolation::os::user_shell(),
                     ["-lc", script, "_"].iter().chain(&full),
                 ));
+                cmd.envs(env.iter().copied());
                 run(cmd).await
             }
             Self::Ssh(host) => {
                 let login = format!(
-                    "exec \"${{SHELL:-/bin/sh}}\" -lc {} _ \"$@\"",
+                    "{}exec \"${{SHELL:-/bin/sh}}\" -lc {} _ \"$@\"",
+                    exports(env),
                     shell_quote(script)
                 );
                 ssh_output(host, &login, &full).await
@@ -249,6 +272,12 @@ impl Host {
     }
 }
 
+fn exports(env: Env<'_>) -> String {
+    env.iter()
+        .map(|(k, v)| format!("{k}={}; export {k}; ", shell_quote(v)))
+        .collect()
+}
+
 /// Runs `script` with `args` through `sh` on `host`. Exit code 255 is ssh's own failure.
 async fn ssh_output(host: &SshTarget, script: &str, args: &[&str]) -> Result<Output> {
     let mut cmd = Command::from(ssh_command(host, false).std());
@@ -275,7 +304,7 @@ async fn local_tool(program: &str) -> Option<PathBuf> {
     Some(path)
 }
 
-async fn run(mut cmd: Command) -> Result<Output> {
+pub(crate) async fn run(mut cmd: Command) -> Result<Output> {
     crate::trace::report(&cmd);
     Ok(cmd
         .kill_on_drop(true)

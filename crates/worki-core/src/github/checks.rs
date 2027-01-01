@@ -26,7 +26,7 @@ pub async fn failed_checks(host: &Host, worktree: &Path, number: u64) -> Result<
         "--json",
         "name,bucket,link,description",
     ];
-    let out = host.tool_output(worktree, "gh", &args).await?;
+    let out = host.tool_output(worktree, "gh", &args, &[]).await?;
     // `gh pr checks` exits 1 when a check failed and 8 while some are pending.
     if !matches!(out.status.code(), Some(0 | 1 | 8)) {
         return Err(gh_error(&out, &args));

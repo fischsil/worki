@@ -44,6 +44,7 @@ pub async fn file_diff(
             "--no-color",
             "--no-ext-diff",
             "--no-textconv",
+            SKIP_NESTED,
             "-M",
             "--",
             file,
@@ -60,7 +61,7 @@ pub async fn file_diff(
             file,
         ]
     };
-    let (_, out) = host.git_output(worktree, &args).await?;
+    let (_, out) = host.git_output(worktree, &args, &[]).await?;
     // `--no-index` exits 1 when the files differ, which is the expected case here.
     if !out.status.success() && !(out.status.code() == Some(1) && !tracked) {
         return Err(Error::git(args.join(" "), &out));
@@ -88,7 +89,15 @@ pub async fn branch_changes(host: &Host, worktree: &Path, base: &str) -> Result<
     let names = host
         .git(
             worktree,
-            ["diff", &from, "--name-status", "-z", "-M", "--no-ext-diff"],
+            [
+                "diff",
+                &from,
+                "--name-status",
+                "-z",
+                "-M",
+                "--no-ext-diff",
+                SKIP_NESTED,
+            ],
         )
         .await?;
     let mut files = parse_name_status(&names);
@@ -152,6 +161,7 @@ pub(super) async fn count_lines(
                     "-z",
                     if renames { "-M" } else { "--no-renames" },
                     "--no-ext-diff",
+                    SKIP_NESTED,
                 ],
             )
             .await?,

@@ -1,9 +1,12 @@
+use super::commands_from::config;
 use super::*;
 
 /// Commits `files` (adding, removing or renaming them as they are in the worktree) with
-/// `message`, leaving any other changes uncommitted. Returns the new commit's id.
+/// `message`, leaving any other changes uncommitted. With `isolated`, git runs there and the host
+/// only signs, which needs the user's key. Returns the new commit's id.
 pub async fn commit(
     host: &Host,
+    isolated: Option<&IsolatedGit>,
     worktree: &Path,
     files: &[String],
     message: &str,
@@ -14,32 +17,52 @@ pub async fn commit(
             stderr: "pick at least one file and write a message".into(),
         });
     }
-    // A deletion staged already (`git rm`) is in neither the index nor the worktree, so
-    // `git add` rejects its path; `git commit -- <path>` still records it.
-    let mut known = vec![
-        "ls-files",
-        "-z",
-        "--cached",
-        "--others",
-        "--exclude-standard",
-        "--",
-    ];
-    known.extend(files.iter().map(String::as_str));
-    let known = host.git(worktree, &known).await?;
-    let known: Vec<&str> = known.split('\0').filter(|f| !f.is_empty()).collect();
-    if !known.is_empty() {
-        let mut add = vec!["add", "-A", "--"];
-        add.extend(known);
-        host.git(worktree, &add).await?;
+    if let Some(isolated) = isolated {
+        isolated.check_filters(worktree, files).await?;
     }
-    let mut commit = vec!["commit", "-q", "-m", message.trim(), "--"];
-    commit.extend(files.iter().map(String::as_str));
-    host.git(worktree, &commit).await?;
+    let git = |args: Vec<String>| async move {
+        let args: Vec<&str> = args.iter().map(String::as_str).collect();
+        match isolated {
+            Some(isolated) => isolated.git(worktree, &args).await,
+            None => host.git(worktree, &args).await,
+        }
+    };
+    let with_files = |args: &[&str], files: &[String]| -> Vec<String> {
+        let args = args.iter().map(|a| a.to_string());
+        args.chain(files.iter().cloned()).collect()
+    };
+    let list = ["ls-files", "-z", "--others", "--exclude-standard", "--"];
+    let new = host.git(worktree, with_files(&list, files)).await?;
+    let new: Vec<String> = new.split_terminator('\0').map(String::from).collect();
+    if !new.is_empty() {
+        git(with_files(&["add", "--"], &new)).await?;
+    }
+    git(with_files(
+        &["commit", "-q", "-m", message.trim(), "--"],
+        files,
+    ))
+    .await?;
+    let sign = ["--type=bool", "--get", "commit.gpgsign"];
+    if isolated.is_some() && config(host, worktree, &sign).await?.trim() == "true" {
+        let amend = ["commit", "-q", "--amend", "--only", "--no-edit", "-S"];
+        host.git_with(worktree, amend, HOOKS_OFF).await?;
+    }
     Ok(host
         .git(worktree, ["rev-parse", "HEAD"])
         .await?
         .trim()
         .to_owned())
+}
+
+/// Whether a repository nested in `worktree` is in its last commit or staged, so that stashing
+/// would run git in it.
+pub async fn has_nested(host: &Host, worktree: &Path) -> Result<bool> {
+    let (staged, committed) = tokio::try_join!(
+        host.git(worktree, ["ls-files", "--stage"]),
+        host.git(worktree, ["ls-tree", "-r", "HEAD"])
+    )?;
+    let mut entries = staged.lines().chain(committed.lines());
+    Ok(entries.any(|entry| entry.starts_with("160000 ")))
 }
 
 /// The worktree's commits since it left `base`, newest first; without a base, the latest 30.
@@ -113,17 +136,38 @@ pub(super) async fn upstream_gone(host: &Host, worktree: &Path, branch: &str) ->
 
 /// Fetches all remotes, dropping branches deleted there.
 pub async fn fetch(host: &Host, worktree: &Path) -> Result<()> {
-    host.git(worktree, ["fetch", "--all", "--prune", "--quiet"])
-        .await
-        .map(drop)
+    host.git(
+        worktree,
+        [
+            "fetch",
+            "--all",
+            "--prune",
+            "--quiet",
+            "--no-recurse-submodules",
+        ],
+    )
+    .await
+    .map(drop)
 }
 
 /// Rebases the worktree's branch onto `base` (uncommitted changes are stashed and put back). On
-/// conflicts the rebase is undone and the conflicting files are reported.
-pub async fn update_from_base(host: &Host, worktree: &Path, base: &str) -> Result<BaseUpdate> {
+/// conflicts the rebase is undone and the conflicting files are reported. Without `autostash`, git
+/// refuses when there are uncommitted changes.
+pub async fn update_from_base(
+    host: &Host,
+    worktree: &Path,
+    base: &str,
+    autostash: bool,
+    env: Env<'_>,
+) -> Result<BaseUpdate> {
+    let stash = if autostash {
+        "--autostash"
+    } else {
+        "--no-autostash"
+    };
     let before = host.git(worktree, ["rev-parse", "HEAD"]).await?;
     let (_, out) = host
-        .git_output(worktree, ["rebase", "--autostash", base])
+        .git_output(worktree, ["rebase", stash, base], env)
         .await?;
     if out.status.success() {
         let after = host.git(worktree, ["rev-parse", "HEAD"]).await?;
@@ -134,10 +178,15 @@ pub async fn update_from_base(host: &Host, worktree: &Path, base: &str) -> Resul
         });
     }
     let conflicts = host
-        .git(worktree, ["diff", "--name-only", "--diff-filter=U", "-z"])
+        .git(
+            worktree,
+            ["diff", "--name-only", "--diff-filter=U", SKIP_NESTED, "-z"],
+        )
         .await
         .unwrap_or_default();
-    host.git(worktree, ["rebase", "--abort"]).await.ok();
+    host.git_with(worktree, ["rebase", "--abort"], env)
+        .await
+        .ok();
     let files: Vec<String> = conflicts
         .split('\0')
         .filter(|f| !f.is_empty())

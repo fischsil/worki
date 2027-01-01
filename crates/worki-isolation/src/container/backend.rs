@@ -397,8 +397,9 @@ impl Backend for Container {
         Some(Box::new(self.bound_to(&listed)))
     }
 
-    fn instance_exists(&self, ws: &Workspace) -> bool {
-        ws.worktree.is_none() || self.listed(ws).is_some()
+    fn may_have_run_in(&self, ws: &Workspace) -> Result<bool> {
+        let name = ws.worktree.as_deref().map(sandbox_name);
+        Ok(self.list()?.into_iter().any(|l| Some(l.name) == name))
     }
 
     fn instance_stopped(&self, ws: &Workspace) -> bool {

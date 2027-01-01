@@ -47,7 +47,15 @@ pub async fn commit_context(host: &Host, worktree: &Path, files: &[String]) -> R
         .git(worktree, ["log", "-10", "--format=- %s"])
         .await
         .unwrap_or_default();
-    let mut args = vec!["diff", "HEAD", "--no-ext-diff", "--no-color", "-M", "--"];
+    let mut args = vec![
+        "diff",
+        "HEAD",
+        "--no-ext-diff",
+        "--no-color",
+        SKIP_NESTED,
+        "-M",
+        "--",
+    ];
     args.extend(files.iter().map(String::as_str));
     let mut diff = host.git(worktree, &args).await?;
     let mut args = vec!["ls-files", "--others", "--exclude-standard", "-z", "--"];
@@ -66,6 +74,7 @@ pub async fn commit_context(host: &Host, worktree: &Path, files: &[String]) -> R
                     "/dev/null",
                     file,
                 ],
+                &[],
             )
             .await?;
         diff.push_str(&String::from_utf8_lossy(&out.stdout));

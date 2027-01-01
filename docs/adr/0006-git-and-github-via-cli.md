@@ -23,6 +23,20 @@ apply. The same code must work locally and on an SSH host.
   - rebase onto target: `rebase --autostash`; on conflict `rebase --abort` and return the
     conflicting files (the agent can be asked to resolve them).
 - **Commit** commits only the picked files: `ls-files` → `add -A -- <known>` → `commit -- <files>`.
+- **Code an agent can change never runs as the user.** Hooks, and the config of repositories nested
+  in a worktree, start programs. In a worktree with an isolated agent:
+  - **commit** runs in its isolation (`IsolatedGit`), hooks included, once an agent may have worked
+    there (`Backend::may_have_run_in`); without the engine it fails rather than run on the host.
+    Name, email and `core.autocrlf` are carried over, a filter only the host has (Git LFS) is
+    refused, and the host signs afterwards when `commit.gpgsign` is set;
+  - **everything else** runs on the host without hooks when `core.hooksPath` is in the checkout
+    (`hook_env`). `.git/hooks` is read-only for agents and still runs. Rebase isn't done inside,
+    since the base may change the hooks, which are read-only there;
+  - **nested repositories** are never entered: `SKIP_NESTED` on every `status` and `diff` of the
+    files (`.gitmodules` overrides the setting), no autostash when there is one, and
+    `gh pr create` runs in the git folder, since it calls `git status`.
+  The user's own terminal and editor only have the read-only files
+  ([0004](0004-container-isolation.md)).
 - **PR worktrees**: a diverged local branch is backed up first, then `gh pr checkout` in a new
   worktree; forks included.
 - The branch's base/target is stored in the repo's git config as `branch.<b>.workibase`, so it
@@ -31,7 +45,8 @@ apply. The same code must work locally and on an SSH host.
 
 ## Don't break
 
-- Never run git outside `Host`.
+- Never run git outside `Host`, or `IsolatedGit` for commits.
+- Every host-side `status` or `diff` that looks at a worktree's files passes `SKIP_NESTED`.
 - Never run git in a plain-folder project ([0019](0019-plain-folder-projects.md)).
 - Pushes keep `--force-with-lease --force-if-includes`.
 - A failed rebase leaves the worktree as it was.

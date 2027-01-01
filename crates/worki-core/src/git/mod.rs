@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
-use crate::host::Host;
+use crate::host::{Env, Host};
 use crate::model::{
     BaseUpdate, BranchChanges, ChangedFile, CommitDraft, CommitInfo, GitOperation, LineCounts,
     Worktree, WorktreeStatus,
@@ -13,6 +13,7 @@ mod commands_from;
 mod diff;
 mod drafts;
 mod history;
+mod isolated;
 mod status;
 #[cfg(test)]
 mod tests;
@@ -21,7 +22,19 @@ pub use commands_from::*;
 pub use diff::*;
 pub use drafts::*;
 pub use history::*;
+pub use isolated::*;
 pub use status::*;
+
+/// For git that runs as the user in a checkout whose hooks an agent can change.
+pub const HOOKS_OFF: Env<'static> = &[
+    ("GIT_CONFIG_COUNT", "1"),
+    ("GIT_CONFIG_KEY_0", "core.hooksPath"),
+    ("GIT_CONFIG_VALUE_0", "/dev/null"),
+];
+
+/// Keeps git out of repositories nested in a worktree: an agent can put one there, and git would
+/// run commands from its config. `.gitmodules` can't override it, unlike a setting.
+pub(crate) const SKIP_NESTED: &str = "--ignore-submodules=dirty";
 
 /// Resolves any path inside a repository or one of its worktrees to the main checkout, or
 /// `None` when git reports that `path` is in no repository, or the host has no git to ask. Other
@@ -32,6 +45,7 @@ pub async fn main_checkout(host: &Host, path: &Path) -> Result<Option<PathBuf>> 
         .git_output(
             path,
             ["rev-parse", "--path-format=absolute", "--git-common-dir"],
+            &[],
         )
         .await
     {
@@ -255,7 +269,16 @@ pub async fn back_up_diverged_pr_branch(
     let local = format!("refs/heads/{branch}");
     let pull = format!("refs/pull/{number}/head");
     if host
-        .git(repo, ["fetch", "--quiet", "origin", &pull])
+        .git(
+            repo,
+            [
+                "fetch",
+                "--quiet",
+                "--no-recurse-submodules",
+                "origin",
+                &pull,
+            ],
+        )
         .await
         .is_err()
     {
@@ -314,9 +337,10 @@ pub async fn add_worktree(
     path: &Path,
     new_branch: &str,
     base: &str,
+    env: Env<'_>,
 ) -> Result<()> {
     let path = path.to_string_lossy();
-    host.git(
+    host.git_with(
         repo,
         [
             "worktree",
@@ -327,6 +351,7 @@ pub async fn add_worktree(
             &path,
             base,
         ],
+        env,
     )
     .await
     .map(drop)
@@ -338,9 +363,14 @@ pub async fn add_worktree(
     })
 }
 
-pub async fn add_detached_worktree(host: &Host, repo: &Path, path: &Path) -> Result<()> {
+pub async fn add_detached_worktree(
+    host: &Host,
+    repo: &Path,
+    path: &Path,
+    env: Env<'_>,
+) -> Result<()> {
     let path = path.to_string_lossy();
-    host.git(repo, ["worktree", "add", "--detach", &path, "HEAD"])
+    host.git_with(repo, ["worktree", "add", "--detach", &path, "HEAD"], env)
         .await
         .map(drop)
 }

@@ -139,9 +139,9 @@ pub trait Backend: Send + Sync {
         None
     }
 
-    /// Whether `ws` already has its environment (so `grant_access` will not create a new one).
-    fn instance_exists(&self, _ws: &Workspace) -> bool {
-        true
+    /// Whether an agent may have worked in `ws`'s worktree in this isolation.
+    fn may_have_run_in(&self, _ws: &Workspace) -> anyhow::Result<bool> {
+        Ok(true)
     }
 
     /// Whether `ws`'s worktree has its environment but it isn't running.

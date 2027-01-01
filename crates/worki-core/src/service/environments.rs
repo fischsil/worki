@@ -67,11 +67,17 @@ impl ProjectService {
     /// Isolation a worktree runs in: its own choice, else the project default, else the global
     /// default. Remote projects always use their SSH connection.
     pub fn isolation_for_worktree(&self, project: &Project, worktree: &Path) -> Result<Isolation> {
-        if project.remote.is_some() {
-            return self.isolation_for(project);
-        }
-        match self.worktree_isolation_choice(worktree)? {
+        self.isolation_with_choice(project, &self.worktree_isolation_choice(worktree)?)
+    }
+
+    pub(super) fn isolation_with_choice(
+        &self,
+        project: &Project,
+        choice: &ProjectIsolation,
+    ) -> Result<Isolation> {
+        match choice {
             ProjectIsolation::Inherit => self.isolation_for(project),
+            _ if project.remote.is_some() => self.isolation_for(project),
             choice => Ok(choice.resolve(&self.isolation_settings()?.default)),
         }
     }

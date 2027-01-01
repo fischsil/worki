@@ -38,6 +38,7 @@ async fn commits_only_the_picked_files() {
 
     git::commit(
         &host,
+        None,
         dir,
         &["a.txt".into(), "new.txt".into()],
         "Change a, add new",
@@ -58,7 +59,7 @@ async fn commits_only_the_picked_files() {
     );
     let left = host.git(dir, ["status", "--porcelain"]).await.unwrap();
     assert_eq!(left.trim(), "?? keep.txt");
-    assert!(git::commit(&host, dir, &[], "nothing").await.is_err());
+    assert!(git::commit(&host, None, dir, &[], "nothing").await.is_err());
     assert_eq!(git::compare_base(&host, dir, "main").await, "main");
 }
 
@@ -68,7 +69,7 @@ async fn commits_a_deletion_that_is_already_staged() {
     let dir = tmp.path();
     let host = Host::Local;
     std::fs::write(dir.join("b.txt"), "b\n").unwrap();
-    git::commit(&host, dir, &["b.txt".into()], "Add b")
+    git::commit(&host, None, dir, &["b.txt".into()], "Add b")
         .await
         .unwrap();
     sh(dir, &["rm", "-q", "a.txt"]);
@@ -76,6 +77,7 @@ async fn commits_a_deletion_that_is_already_staged() {
 
     git::commit(
         &host,
+        None,
         dir,
         &["a.txt".into(), "b.txt".into()],
         "Remove a and b",
@@ -104,9 +106,15 @@ async fn a_staged_rename_lists_and_commits_both_paths() {
         .collect();
     assert_eq!(files, [("D ", "a.txt"), ("A ", "b.txt")]);
 
-    git::commit(&host, dir, &["a.txt".into(), "b.txt".into()], "Rename a")
-        .await
-        .unwrap();
+    git::commit(
+        &host,
+        None,
+        dir,
+        &["a.txt".into(), "b.txt".into()],
+        "Rename a",
+    )
+    .await
+    .unwrap();
     let left = host.git(dir, ["status", "--porcelain"]).await.unwrap();
     assert_eq!(left.trim(), "");
 }
@@ -168,12 +176,14 @@ async fn update_from_base_rebases_or_reports_conflicts() {
     let dir = tmp.path();
     let host = Host::Local;
     assert_eq!(
-        git::update_from_base(&host, dir, "main").await.unwrap(),
+        git::update_from_base(&host, dir, "main", true, &[])
+            .await
+            .unwrap(),
         BaseUpdate::UpToDate
     );
 
     std::fs::write(dir.join("b.txt"), "mine\n").unwrap();
-    git::commit(&host, dir, &["b.txt".into()], "Add b")
+    git::commit(&host, None, dir, &["b.txt".into()], "Add b")
         .await
         .unwrap();
     sh(dir, &["checkout", "-q", "main"]);
@@ -182,7 +192,9 @@ async fn update_from_base_rebases_or_reports_conflicts() {
     sh(dir, &["commit", "-q", "-m", "Add c"]);
     sh(dir, &["checkout", "-q", "work"]);
     assert_eq!(
-        git::update_from_base(&host, dir, "main").await.unwrap(),
+        git::update_from_base(&host, dir, "main", true, &[])
+            .await
+            .unwrap(),
         BaseUpdate::Updated
     );
     assert!(dir.join("c.txt").exists());
@@ -192,12 +204,14 @@ async fn update_from_base_rebases_or_reports_conflicts() {
     sh(dir, &["commit", "-q", "-am", "main edits a"]);
     sh(dir, &["checkout", "-q", "work"]);
     std::fs::write(dir.join("a.txt"), "work\n").unwrap();
-    git::commit(&host, dir, &["a.txt".into()], "work edits a")
+    git::commit(&host, None, dir, &["a.txt".into()], "work edits a")
         .await
         .unwrap();
     let before = host.git(dir, ["rev-parse", "HEAD"]).await.unwrap();
     assert_eq!(
-        git::update_from_base(&host, dir, "main").await.unwrap(),
+        git::update_from_base(&host, dir, "main", true, &[])
+            .await
+            .unwrap(),
         BaseUpdate::Conflicts {
             files: vec!["a.txt".into()]
         }
@@ -231,7 +245,9 @@ async fn a_new_target_shows_and_rebases_everything_it_lacks() {
         ["mine", "main only"]
     );
     assert_eq!(
-        git::update_from_base(&host, dir, "release").await.unwrap(),
+        git::update_from_base(&host, dir, "release", true, &[])
+            .await
+            .unwrap(),
         BaseUpdate::Updated
     );
     let log = Command::new("git")
@@ -315,7 +331,7 @@ async fn push_replaces_the_branch_after_a_rebase() {
     std::fs::write(dir.join("b.txt"), "b\n").unwrap();
     sh(dir, &["add", "."]);
     sh(dir, &["commit", "-q", "-m", "feature"]);
-    github::push(&host, dir).await.unwrap();
+    github::push(&host, dir, &[]).await.unwrap();
 
     sh(dir, &["checkout", "-q", "main"]);
     std::fs::write(dir.join("c.txt"), "c\n").unwrap();
@@ -324,7 +340,7 @@ async fn push_replaces_the_branch_after_a_rebase() {
     sh(dir, &["checkout", "-q", "work"]);
     sh(dir, &["rebase", "-q", "main"]);
 
-    github::push(&host, dir).await.unwrap();
+    github::push(&host, dir, &[]).await.unwrap();
     let local = host.git(dir, ["rev-parse", "HEAD"]).await.unwrap();
     let remote = host.git(dir, ["rev-parse", "origin/work"]).await.unwrap();
     assert_eq!(local, remote);
@@ -338,7 +354,7 @@ async fn push_keeps_commits_someone_else_pushed() {
     std::fs::write(dir.join("b.txt"), "b\n").unwrap();
     sh(dir, &["add", "."]);
     sh(dir, &["commit", "-q", "-m", "feature"]);
-    github::push(&host, dir).await.unwrap();
+    github::push(&host, dir, &[]).await.unwrap();
 
     let other = tempfile::tempdir().unwrap();
     let clone = other.path().join("clone");
@@ -363,7 +379,7 @@ async fn push_keeps_commits_someone_else_pushed() {
     sh(dir, &["fetch", "-q", "origin"]);
     sh(dir, &["commit", "-q", "--amend", "-m", "feature, reworded"]);
 
-    assert!(github::push(&host, dir).await.is_err());
+    assert!(github::push(&host, dir, &[]).await.is_err());
     let theirs = host.git(&clone, ["rev-parse", "HEAD"]).await.unwrap();
     let remote_tip = host.git(dir, ["rev-parse", "origin/work"]).await.unwrap();
     assert_eq!(theirs, remote_tip);

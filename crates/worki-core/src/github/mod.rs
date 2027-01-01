@@ -4,7 +4,8 @@ use std::path::Path;
 
 use serde::Deserialize;
 
-use crate::host::Host;
+use crate::git::git_dir;
+use crate::host::{Env, Host};
 use crate::model::{FailedCheck, OpenPullRequest, PrComment, PrDraft, PullRequest};
 use crate::{Error, Result};
 
@@ -17,7 +18,11 @@ pub use checks::*;
 pub use images::*;
 
 async fn gh(host: &Host, worktree: &Path, args: &[&str]) -> Result<String> {
-    let out = host.tool_output(worktree, "gh", args).await?;
+    gh_with(host, worktree, args, &[]).await
+}
+
+async fn gh_with(host: &Host, worktree: &Path, args: &[&str], env: Env<'_>) -> Result<String> {
+    let out = host.tool_output(worktree, "gh", args, env).await?;
     if out.status.success() {
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     } else {
@@ -73,7 +78,7 @@ pub async fn pull_request(host: &Host, worktree: &Path) -> Result<Option<PullReq
         "--json",
         "number,title,url,state,isDraft,baseRefName,statusCheckRollup",
     ];
-    let out = host.tool_output(worktree, "gh", &args).await?;
+    let out = host.tool_output(worktree, "gh", &args, &[]).await?;
     if !out.status.success() {
         let stderr = String::from_utf8_lossy(&out.stderr);
         if stderr.contains("no pull requests found") {
@@ -203,13 +208,14 @@ pub async fn checkout_pull_request(
     worktree: &Path,
     number: u64,
     reset: bool,
+    env: Env<'_>,
 ) -> Result<()> {
     let number = number.to_string();
     let mut args = vec!["pr", "checkout", &number];
     if reset {
         args.push("--force");
     }
-    gh(host, worktree, &args).await.map(drop)
+    gh_with(host, worktree, &args, env).await.map(drop)
 }
 
 /// Makes the pull request merge into `base`.
@@ -236,15 +242,18 @@ pub async fn create_pull_request(
     title: &str,
     body: &str,
     draft: bool,
+    env: Env<'_>,
 ) -> Result<PullRequest> {
-    push(host, worktree).await?;
+    push(host, worktree, env).await?;
     let mut args = vec![
         "pr", "create", "--base", base, "--title", title, "--body", body,
     ];
     if draft {
         args.push("--draft");
     }
-    gh(host, worktree, &args).await?;
+    // `gh` runs `git status` to count uncommitted changes, which enters nested repositories. In the
+    // git folder that fails and gh goes on without the count.
+    gh(host, &git_dir(host, worktree).await?, &args).await?;
     pull_request(host, worktree)
         .await?
         .ok_or_else(|| Error::Git {
@@ -255,8 +264,8 @@ pub async fn create_pull_request(
 
 /// Pushes the worktree's branch to `origin`. A rebased branch replaces the one there, but only
 /// when the commits there are ones this branch was rebased from, not ones pushed since.
-pub async fn push(host: &Host, worktree: &Path) -> Result<()> {
-    host.git(
+pub async fn push(host: &Host, worktree: &Path, env: Env<'_>) -> Result<()> {
+    host.git_with(
         worktree,
         [
             "push",
@@ -266,6 +275,7 @@ pub async fn push(host: &Host, worktree: &Path) -> Result<()> {
             "origin",
             "HEAD",
         ],
+        env,
     )
     .await
     .map(drop)

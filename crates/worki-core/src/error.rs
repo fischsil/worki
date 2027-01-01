@@ -36,6 +36,8 @@ pub enum Error {
     PathExists(PathBuf),
     #[error("{0} has git settings that git doesn't use yet, so an agent may have left them there. Check the file and delete it, then try again")]
     PlantedGitConfig(PathBuf),
+    #[error("files here use the git filter “{0}”, which isn't set up in this worktree's environment. Set it up there, then try again")]
+    MissingGitFilter(String),
     #[error("git {args}: {stderr}")]
     Git { args: String, stderr: String },
     #[error("{host}: {message}")]

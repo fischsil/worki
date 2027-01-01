@@ -187,6 +187,14 @@ impl Backend for MacUser {
         Ok(())
     }
 
+    fn may_have_run_in(&self, ws: &Workspace) -> Result<bool> {
+        let main_checkout = ws
+            .worktree
+            .as_ref()
+            .is_some_and(|w| crate::same_dir(w, &ws.repo));
+        Ok(self.user_exists() && (ws.is_folder() || !main_checkout))
+    }
+
     fn exists(&self) -> bool {
         self.user_exists()
     }

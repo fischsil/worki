@@ -50,17 +50,16 @@ pub async fn runs_commands_from(host: &Host, worktree: &Path) -> Result<Vec<Prot
     Ok(found)
 }
 
+pub async fn hooks_in_checkout(host: &Host, worktree: &Path) -> Result<bool> {
+    let found = runs_commands_from(host, worktree).await?;
+    Ok(found.iter().any(|p| p.is_dir))
+}
+
 /// Fails when `worktree` has a `config.worktree` that git ignores for now: git itself writes one
 /// only after turning `extensions.worktreeConfig` on, so an agent may have left it there for when
 /// that happens.
 pub async fn refuse_planted_config(host: &Host, worktree: &Path) -> Result<()> {
-    let dir = host
-        .git(
-            worktree,
-            ["rev-parse", "--path-format=absolute", "--git-dir"],
-        )
-        .await?;
-    let file = Path::new(dir.trim_end_matches(['\n', '\r'])).join("config.worktree");
+    let file = git_dir(host, worktree).await?.join("config.worktree");
     let text = host.read_to_string(&file).await?.unwrap_or_default();
     if text.trim().is_empty() {
         return Ok(());
@@ -72,9 +71,15 @@ pub async fn refuse_planted_config(host: &Host, worktree: &Path) -> Result<()> {
     }
 }
 
-async fn config(host: &Host, worktree: &Path, args: &[&str]) -> Result<String> {
+pub async fn git_dir(host: &Host, worktree: &Path) -> Result<PathBuf> {
+    let args = ["rev-parse", "--path-format=absolute", "--git-dir"];
+    let dir = host.git(worktree, args).await?;
+    Ok(dir.trim_end_matches(['\n', '\r']).into())
+}
+
+pub(super) async fn config(host: &Host, worktree: &Path, args: &[&str]) -> Result<String> {
     let (_, out) = host
-        .git_output(worktree, ["config"].iter().chain(args))
+        .git_output(worktree, ["config"].iter().chain(args), &[])
         .await?;
     match out.status.code() {
         Some(0) => Ok(String::from_utf8_lossy(&out.stdout).into_owned()),

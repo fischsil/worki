@@ -1,4 +1,15 @@
 use super::*;
+use crate::host::Env;
+
+/// Turns hooks off that are part of a checkout isolated agents work in.
+pub(super) async fn hook_env(
+    host: &Host,
+    checkout: &Path,
+    isolation: &Isolation,
+) -> Result<Env<'static>> {
+    let untrusted = isolation.is_confined() && git::hooks_in_checkout(host, checkout).await?;
+    Ok(if untrusted { git::HOOKS_OFF } else { &[] })
+}
 
 impl ProjectService {
     pub async fn open_pull_requests(
@@ -32,7 +43,39 @@ impl ProjectService {
     }
 
     pub async fn commit(&self, worktree: &Path, files: &[String], message: &str) -> Result<String> {
-        git::commit(&self.git_host(worktree)?, worktree, files, message).await
+        let host = self.git_host(worktree)?;
+        let isolated = self.isolated_git(worktree).await?;
+        git::commit(&host, isolated.as_ref(), worktree, files, message).await
+    }
+
+    /// Git in `worktree`'s isolation, once an agent may have worked there in it.
+    async fn isolated_git(&self, worktree: &Path) -> Result<Option<git::IsolatedGit>> {
+        let isolation = self.isolation_at(worktree)?;
+        if !isolation.is_confined() {
+            return Ok(None);
+        }
+        let project = self.project_at(worktree)?;
+        let (backend, ws) = (
+            isolation.backend(),
+            Self::workspace(&project, Some(worktree)),
+        );
+        if !blocking(move || backend.may_have_run_in(&ws)).await? {
+            return Ok(None);
+        }
+        let isolation = self.grant_access(&project, Some(worktree)).await?;
+        let env = self.secret_env(Some(&project.id), &isolation)?;
+        Ok(Some(git::IsolatedGit { isolation, env }))
+    }
+
+    fn isolation_at(&self, worktree: &Path) -> Result<Isolation> {
+        match self.project_for_path(worktree)? {
+            Some(project) => self.isolation_for_worktree(&project, worktree),
+            None => Ok(Isolation::None),
+        }
+    }
+
+    async fn hook_env(&self, host: &Host, worktree: &Path) -> Result<Env<'static>> {
+        hook_env(host, worktree, &self.isolation_at(worktree)?).await
     }
 
     pub async fn branch_log(&self, worktree: &Path, base: Option<&str>) -> Result<Vec<CommitInfo>> {
@@ -59,7 +102,10 @@ impl ProjectService {
     pub async fn update_from_base(&self, worktree: &Path, base: &str) -> Result<BaseUpdate> {
         let host = self.git_host(worktree)?;
         let base = git::compare_base(&host, worktree, base).await;
-        git::update_from_base(&host, worktree, &base).await
+        let confined = self.isolation_at(worktree)?.is_confined();
+        let autostash = !confined || !git::has_nested(&host, worktree).await?;
+        let env = self.hook_env(&host, worktree).await?;
+        git::update_from_base(&host, worktree, &base, autostash, env).await
     }
 
     pub async fn pull_request(&self, worktree: &Path) -> Result<Option<PullRequest>> {
@@ -84,11 +130,14 @@ impl ProjectService {
         draft: bool,
     ) -> Result<PullRequest> {
         let host = self.git_host(worktree)?;
-        github::create_pull_request(&host, worktree, base, title, body, draft).await
+        let env = self.hook_env(&host, worktree).await?;
+        github::create_pull_request(&host, worktree, base, title, body, draft, env).await
     }
 
     pub async fn push(&self, worktree: &Path) -> Result<()> {
-        github::push(&self.git_host(worktree)?, worktree).await
+        let host = self.git_host(worktree)?;
+        let env = self.hook_env(&host, worktree).await?;
+        github::push(&host, worktree, env).await
     }
 
     pub async fn pr_review_comments(&self, worktree: &Path, number: u64) -> Result<Vec<PrComment>> {

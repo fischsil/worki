@@ -10,6 +10,7 @@ pub async fn status(host: &Host, worktree: &Path) -> Result<WorktreeStatus> {
                 "--branch",
                 "--untracked-files=all",
                 "--no-renames",
+                SKIP_NESTED,
                 "-z",
             ],
         )

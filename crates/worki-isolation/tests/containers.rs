@@ -164,7 +164,7 @@ fn lifecycle(isolation: Isolation) {
     let (ok, out) = run(backend.launch(&req("echo x > tools/mine")).unwrap());
     assert!(ok, "the rest of the folder stays writable: {out}");
 
-    assert!(backend.instance_exists(&ws));
+    assert!(backend.may_have_run_in(&ws).unwrap());
     let instance = backend.instance_for(&ws).expect("bound instance");
     assert!(instance.which("git").is_some_and(|p| p.starts_with('/')));
     assert!(instance.which("definitely-not-installed").is_none());
@@ -208,17 +208,17 @@ fn lifecycle(isolation: Isolation) {
     assert!(ok, "exec after restart: {out}");
 
     backend.release(&ws).expect("environment removed");
-    assert!(!backend.instance_exists(&ws));
+    assert!(!backend.may_have_run_in(&ws).unwrap());
 
     backend.grant_access(&ws).expect("environment recreated");
     assert_eq!(Container::release_everywhere(&ws), Vec::<String>::new());
     assert!(
-        !backend.instance_exists(&ws),
+        !backend.may_have_run_in(&ws).unwrap(),
         "the sweep must remove the worktree's environment"
     );
 
     backend.grant_access(&ws).expect("environment recreated");
-    assert!(backend.instance_exists(&ws));
+    assert!(backend.may_have_run_in(&ws).unwrap());
     backend
         .forget_project(&Workspace {
             worktree: None,
@@ -226,7 +226,7 @@ fn lifecycle(isolation: Isolation) {
         })
         .expect("project forgotten");
     assert!(
-        !backend.instance_exists(&ws),
+        !backend.may_have_run_in(&ws).unwrap(),
         "project removal must delete the worktree's environment"
     );
     git(
