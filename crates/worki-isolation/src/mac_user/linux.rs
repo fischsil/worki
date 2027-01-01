@@ -9,6 +9,7 @@ use std::process::Command;
 use anyhow::{bail, Context, Result};
 
 use super::{admin_dir, worktree_admin_dir, write_private, MacUser};
+use crate::protected::{linked_git_files, Protected};
 use crate::trace::Traced;
 use crate::{Check, Fix, Workspace};
 
@@ -27,6 +28,7 @@ pub(super) fn sandbox(user: &str, cwd: &Path) -> Vec<String> {
         home.as_deref(),
         &read_record(&shared_record(user)),
         &read_record(&folders_record(user)),
+        &read_record(&protected_record(user)),
     ));
     args
 }
@@ -39,6 +41,7 @@ pub(super) fn remove_account(user: &str, _exists: impl Fn() -> bool) -> Result<(
     run_admin(&["remove", user], "")?;
     std::fs::remove_file(shared_record(user)).ok();
     std::fs::remove_file(folders_record(user)).ok();
+    std::fs::remove_file(protected_record(user)).ok();
     Ok(())
 }
 
@@ -99,11 +102,13 @@ fn linked_worktree_of(cwd: &Path) -> Option<(PathBuf, PathBuf, PathBuf)> {
 
 /// `folders` are the plain-folder projects granted to the agent. A launch in one binds that
 /// folder, decided from the record rather than from a `.git` the agent could have planted there.
+/// `protected` are the [`Protected`] paths of every worktree granted to the agent.
 fn bwrap_args(
     cwd: &Path,
     human_home: Option<&Path>,
     shared: &[PathBuf],
     folders: &[PathBuf],
+    protected: &[PathBuf],
 ) -> Vec<String> {
     let mut args: Vec<String> = ["--die-with-parent", "--dev-bind", "/", "/"]
         .map(String::from)
@@ -127,12 +132,15 @@ fn bwrap_args(
     } else if let Some((worktree, admin, git_dir)) = linked_worktree_of(cwd) {
         bind("--bind", &git_dir);
         bind("--bind", &worktree);
-        read_only.extend([
-            worktree.join(".git"),
-            admin.join("gitdir"),
-            admin.join("commondir"),
-            git_dir.join("config"),
-        ]);
+        read_only.extend(linked_git_files(&worktree, &admin));
+        read_only.push(git_dir.join("config"));
+        let worktree = worktree.canonicalize().unwrap_or(worktree);
+        let here = protected.iter().filter(|p| p.starts_with(&worktree));
+        let here = Protected::below(&worktree, here.cloned());
+        for dir in here.parents.iter().filter(|d| d.exists()) {
+            bind("--bind", dir);
+        }
+        read_only.extend(here.paths);
     }
     for path in shared {
         bind("--ro-bind-try", path);
@@ -155,6 +163,29 @@ fn folders_record(user: &str) -> PathBuf {
     crate::data_dir()
         .join("user-isolation")
         .join(format!("{user}.folders"))
+}
+
+/// The [`Protected`] paths of the worktrees granted to `user`, bound read-only into launches there.
+fn protected_record(user: &str) -> PathBuf {
+    crate::data_dir()
+        .join("user-isolation")
+        .join(format!("{user}.protected"))
+}
+
+/// Only matters where protection is by entries on the files, which their owner can remove.
+pub(super) fn own(_path: &Path) -> Result<()> {
+    Ok(())
+}
+
+pub(super) fn protect(user: &str, worktree: &Path, protected: &Protected) -> Result<()> {
+    let record = protected_record(user);
+    let mut all = read_record(&record);
+    if all.is_empty() && protected.paths.is_empty() {
+        return Ok(());
+    }
+    all.retain(|p| !p.starts_with(worktree) && p.exists());
+    all.extend(protected.paths.iter().cloned());
+    write_record(&record, &all)
 }
 
 fn read_record(record: &Path) -> Vec<PathBuf> {
@@ -234,8 +265,16 @@ mod tests {
         let wt = home.join("wt");
         let sub = wt.join("src");
         std::fs::create_dir_all(&sub).unwrap();
+        std::fs::create_dir_all(wt.join("tools/hooks")).unwrap();
+        std::fs::create_dir_all(home.join("other/hooks")).unwrap();
 
-        let args = bwrap_args(&sub, Some(&home), &[PathBuf::from("/opt/tool")], &[]);
+        let args = bwrap_args(
+            &sub,
+            Some(&home),
+            &[PathBuf::from("/opt/tool")],
+            &[],
+            &[wt.join("tools/hooks"), home.join("other/hooks")],
+        );
         let s = |p: &Path| p.display().to_string();
         let pos = |a: &[&str]| {
             args.windows(a.len())
@@ -249,6 +288,10 @@ mod tests {
         let commondir = s(&repo.join(".git/worktrees/wt/commondir"));
         let common = pos(&["--ro-bind", &commondir, &commondir]);
         assert!(tmpfs < bound && bound < pointer && bound < common);
+        let tools = s(&wt.join("tools"));
+        let hooks = s(&wt.join("tools/hooks"));
+        assert!(pos(&["--bind", &tools, &tools]) < pos(&["--ro-bind", &hooks, &hooks]));
+        assert!(!args.contains(&s(&home.join("other/hooks"))));
         pos(&["--ro-bind-try", "/opt/tool", "/opt/tool"]);
         assert_eq!(
             args[args.len() - 3..],
@@ -271,7 +314,7 @@ mod tests {
         .unwrap();
         let folders = [folder.clone()];
 
-        let args = bwrap_args(&folder.join("x"), Some(&home), &[], &folders);
+        let args = bwrap_args(&folder.join("x"), Some(&home), &[], &folders, &[]);
         let s = folder.display().to_string();
         let binds: Vec<&[String]> = args.windows(3).filter(|w| w[0] == "--bind").collect();
         assert_eq!(binds, [[String::from("--bind"), s.clone(), s.clone()]]);
@@ -279,9 +322,9 @@ mod tests {
         let bound = args.iter().position(|a| a == "--bind").unwrap();
         assert!(tmpfs < bound);
 
-        let elsewhere = bwrap_args(&home, Some(&home), &[], &folders);
+        let elsewhere = bwrap_args(&home, Some(&home), &[], &folders, &[]);
         assert!(!elsewhere.iter().any(|a| a == "--bind"));
-        let around_home = bwrap_args(&home, Some(&home), &[], &[PathBuf::from("/")]);
+        let around_home = bwrap_args(&home, Some(&home), &[], &[PathBuf::from("/")], &[]);
         assert!(!around_home.iter().any(|a| a == "--bind"));
     }
 

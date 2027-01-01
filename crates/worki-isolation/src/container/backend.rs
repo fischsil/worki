@@ -96,8 +96,8 @@ impl Backend for Container {
                 Outdated::Keep => return Ok(()),
                 _ if !outdated() => return Ok(()),
                 Outdated::Refuse => bail!(
-                    "this worktree's {} was set up for other Claude Code sign-in, folders or \
-                     resources than the project's now, and sessions still run in it. Close them, \
+                    "this worktree's {} was set up with other sign-ins, folders, resources or \
+                     protected git files than it needs now, and sessions still run in it. Close them, \
                      then start again",
                     self.engine.noun()
                 ),
@@ -114,7 +114,7 @@ impl Backend for Container {
                 self.image
             );
         }
-        let mounts = workspace_mounts(ws, worktree);
+        let mounts = workspace_mounts(ws, worktree)?;
         self.create(&name, worktree, &mounts, ws)
     }
 

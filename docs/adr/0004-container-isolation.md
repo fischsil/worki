@@ -31,19 +31,31 @@ and Docker Sandboxes (`sbx`, microVMs). The sbx spike is recorded in
   (`os::DOCKER_SANDBOXES`).
 - **`.git` layering for a linked worktree** (order is load-bearing, covered by a test):
   1. worktree rw; 2. `.git` ro; 3. rw on top: `.git/{objects,refs,logs}` and the worktree's admin
-  dir; 4. ro pinned on top: `<wt>/.git`, `admin/gitdir`, `admin/commondir`.
-  For the main checkout, `.git` stays writable but `hooks`, `info`, `modules`, `worktrees` and
-  `config` are ro (pre-created so the agent can't create them). A plain-folder project is one rw
+  dir; 4. ro pinned on top: `<wt>/.git`, `admin/gitdir`, `admin/commondir`,
+  `admin/config.worktree`; 5. the protected paths, below.
+  For the main checkout, `.git` stays writable but `hooks`, `info`, `modules`, `worktrees`,
+  `config`, `config.worktree` and `commondir` are ro (pre-created so the agent can't create them).
+  `commondir` holds `.`, which git treats like having none; another path there would make your own
+  git read its config and hooks from that folder, so anything else is reset. `.git` is its own
+  mount, so it can't be renamed. A plain-folder project is one rw
   mount, with nothing created in it (`workspace_mounts`, [0019](0019-plain-folder-projects.md)).
   Apple `container` can't mount a ro file over a rw folder, so it gets pinned copies under
   `<data>/pins/<name>`, like rewritten pointers on Windows. Missing mount sources are re-created before start (git deletes
   `.git/worktrees` with the last linked worktree).
+- **Protected paths** (`git::runs_commands_from`, `Workspace::protected`): the folder of
+  `core.hooksPath` (for husky's `.husky/_`, all of `.husky`) and included config files, when they
+  are in the checkout. Your own git runs commands from them, so they are ro in every isolation,
+  created when missing, and refused when they go through a link. The folders on the way to them are
+  mounts of their own, so they can't be renamed. A hook can still run project files the agent
+  writes (`lint-staged`), and repositories nested in the checkout aren't covered.
+- **Planted config** (`git::refuse_planted_config`): a `config.worktree` with content while
+  `extensions.worktreeConfig` is off stops the start, since git would use it once that is on.
 - **Launch**: `<engine> exec [-it|-i] -w <cwd> -e IS_SANDBOX=1 -e KEY… <name> bash -l[c] <cmd>`.
   Values stay in the CLI's own environment (`-e KEY` without value). `IS_SANDBOX=1` lets Claude
   Code skip permission prompts as root. Engines are found in `/opt/homebrew/bin`, `/usr/local/bin`,
   then the login-shell PATH.
 - **Drift**: path-only env set at create (agent folders such as `CLAUDE_CONFIG_DIR`/`CODEX_HOME`, login dirs, `WORKI_PROJECT_DIR`,
-  `WORKI_RESOURCES`) is read back (`made_with`) and compared with `MadeWith::of(ws)`; a mismatch is
+  `WORKI_RESOURCES`, and `WORKI_PROTECTED`, a hash of the protected paths and the main checkout's layout) is read back (`made_with`) and compared with `MadeWith::of(ws)`; a mismatch is
   handled per `Outdated` ([0002](0002-pluggable-isolation-backends.md)).
 - **Lifecycle**: environments keep running when worki quits unless `stop_on_quit`
   (`shutdown` → `stop`), and then only the ones this process created or started, so a debug build
@@ -94,6 +106,6 @@ and Docker Sandboxes (`sbx`, microVMs). The sbx spike is recorded in
   debug build and a release share the engines but not their settings.
 - Of sbx's cache, only remove copies of the snapshot at hand and the base worki recorded; other
   entries can be the user's.
-- `.git` config, hooks and pointer files stay read-only inside; keep the mount order and its test.
+- `.git` config, hooks, pointer files and protected paths stay read-only inside; keep the mount order and its test.
 - Mount at the same path, or at its `container_path` on Windows.
 - Secret values never in argv.

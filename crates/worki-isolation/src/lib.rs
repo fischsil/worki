@@ -12,6 +12,7 @@ mod exec;
 mod mac_user;
 mod none;
 pub mod os;
+mod protected;
 pub mod ssh;
 #[cfg(test)]
 mod tests;
@@ -41,6 +42,7 @@ pub use agents::*;
 pub use backend::*;
 pub use exec::*;
 pub use none::{host_which, mac_agent_home, NoIsolation};
+pub use protected::ProtectedPath;
 pub use ssh::Ssh;
 
 /// A concrete isolation mechanism and its parameters. New mechanisms are new variants.
@@ -431,6 +433,8 @@ pub struct Workspace {
     pub shared_folder: Option<PathBuf>,
     /// CPUs and memory for a new container or sandbox; unset ones are the engine's default.
     pub resources: Resources,
+    /// Paths in the worktree your own git runs commands from; read-only for the agent.
+    pub protected: Vec<ProtectedPath>,
     /// What to do with an existing environment made with other Claude Code folders, project
     /// folder or resources than `ws` asks for.
     pub outdated: Outdated,

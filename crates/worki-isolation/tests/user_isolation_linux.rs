@@ -1,48 +1,12 @@
 #![cfg(target_os = "linux")]
 
-use std::path::{Path, PathBuf};
+mod common;
+
+use std::path::PathBuf;
 use std::process::Command;
 
-use worki_isolation::{Backend, Isolation, LaunchRequest, Workspace};
-
-fn git(dir: &Path, args: &[&str]) {
-    let ok = Command::new("git")
-        .args(args)
-        .current_dir(dir)
-        .status()
-        .unwrap()
-        .success();
-    assert!(ok, "git {args:?}");
-}
-
-/// Runs `script` as the agent the way sessions run, from `cwd`.
-fn as_agent(backend: &dyn Backend, cwd: &Path, script: &str) -> (bool, String) {
-    let launch = backend
-        .launch(&LaunchRequest {
-            cwd: cwd.to_owned(),
-            command: Some(script.into()),
-            interactive: false,
-            stdin: false,
-            env: vec![],
-            session: None,
-        })
-        .unwrap();
-    let out = Command::new(&launch.program)
-        .args(&launch.args)
-        .current_dir(&launch.cwd)
-        .env_clear()
-        .envs(launch.env)
-        .output()
-        .unwrap();
-    (
-        out.status.success(),
-        format!(
-            "{}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        ),
-    )
-}
+use common::{as_agent, git};
+use worki_isolation::{Isolation, ProtectedPath, Workspace};
 
 #[test]
 #[ignore = "needs the agent user _worki set up with worki-admin-linux.sh, sudo, setfacl and bwrap"]
@@ -77,6 +41,10 @@ fn agent_commits_but_cant_reach_home_or_pointer_files() {
             logins: Default::default(),
             shared_folder: None,
             resources: Default::default(),
+            protected: vec![ProtectedPath {
+                path: "tools/hooks".into(),
+                is_dir: true,
+            }],
             outdated: Default::default(),
         })
         .unwrap();
@@ -102,6 +70,16 @@ fn agent_commits_but_cant_reach_home_or_pointer_files() {
             "commondir by rename",
             format!("mv {0}/commondir {0}/c2", admin.display()),
         ),
+        (
+            "config.worktree",
+            format!("echo x > {}/config.worktree", admin.display()),
+        ),
+        (
+            "config.worktree by rename",
+            format!("echo x > c; mv -f c {}/config.worktree", admin.display()),
+        ),
+        ("hook", "echo x > tools/hooks/pre-commit".to_owned()),
+        ("hooks by rename", "mv tools moved".to_owned()),
         (
             "repository config",
             format!("echo x >> {}/.git/config", repo.display()),

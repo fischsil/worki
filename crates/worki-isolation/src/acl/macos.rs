@@ -45,6 +45,12 @@ const DENY_NEW_ENTRIES: &str = "file_inherit,directory_inherit,only_inherit,limi
 /// Blocks rewriting a file (git metadata that redirects where git looks for config).
 const DENY_MODIFY: &str = "deny write,append,delete,writeattr,writeextattr,writesecurity,chown";
 
+/// [`DENY_MODIFY`] for a folder and everything in it.
+const DENY_MODIFY_TREE: &str = "deny write,append,delete,delete_child,writeattr,writeextattr,\
+writesecurity,chown,file_inherit,directory_inherit";
+
+const DENY_RENAME: &str = "deny delete";
+
 /// The `chmod +a`/`-a` argument for one entry; with empty `rights`, the prefix of every
 /// entry for `user` as `ls -le` prints it.
 fn entry(user: &str, rights: &str) -> String {
@@ -277,6 +283,8 @@ fn all_entry_kinds() -> Vec<String> {
         DENY.into(),
         format!("{DENY},{DENY_NEW_ENTRIES}"),
         DENY_MODIFY.into(),
+        DENY_MODIFY_TREE.into(),
+        DENY_RENAME.into(),
     ]
 }
 
@@ -339,6 +347,18 @@ impl PlatformAcl {
     /// Removes the `access` entries [`Acl::grant_tree`] added below `path`.
     pub fn revoke_tree(&self, path: &Path, user: &str, access: Access) -> Result<()> {
         revoke_tree(path, user, rights(access))
+    }
+
+    pub fn deny_modify_tree(&self, path: &Path, user: &str) -> Result<()> {
+        if !chmod(&["-R", "+a", &entry(user, DENY_MODIFY_TREE)], &[path])? {
+            bail!("could not protect {} from {user}", path.display());
+        }
+        Ok(())
+    }
+
+    /// Keeps `user` from deleting or renaming the folder `path`, not from changing what's in it.
+    pub fn deny_rename(&self, path: &Path, user: &str) -> Result<()> {
+        add(path, user, DENY_RENAME)
     }
 }
 

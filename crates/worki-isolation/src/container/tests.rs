@@ -1,6 +1,7 @@
 use super::account::*;
 use super::*;
 use crate::ProjectKind;
+use crate::ProtectedPath;
 
 #[test]
 fn host_sign_in_keeps_the_login_in_its_folder() {
@@ -57,6 +58,7 @@ fn environments_are_replaced_when_what_they_were_made_with_changes() {
         .into(),
         shared_folder: Some("/shared".into()),
         resources: Resources::default(),
+        protected: Vec::new(),
         outdated: Outdated::Replace,
     };
     let made = MadeWith::of(&ws);
@@ -168,7 +170,7 @@ fn mounts_keep_git_metadata_read_only() {
     ] {
         std::fs::write(f, "x").unwrap();
     }
-    let m = mounts(&repo, &wt, Some(&admin));
+    let m = mounts(&repo, &wt, Some(&admin)).unwrap();
     assert_eq!(
         m[0],
         Mount {
@@ -200,6 +202,7 @@ fn mounts_keep_git_metadata_read_only() {
         wt.join(".git"),
         admin.join("gitdir"),
         admin.join("commondir"),
+        admin.join("config.worktree"),
     ] {
         let at = m.iter().position(|x| x.path == ro);
         assert!(
@@ -276,6 +279,7 @@ fn windows_paths_are_mapped_into_containers() {
         logins: BTreeMap::new(),
         shared_folder: None,
         resources: Resources::default(),
+        protected: Vec::new(),
         outdated: Outdated::Replace,
     };
     assert_eq!(
@@ -296,10 +300,11 @@ fn a_plain_folder_is_mounted_as_it_is() {
         logins: Default::default(),
         shared_folder: None,
         resources: Default::default(),
+        protected: Vec::new(),
         outdated: Outdated::Keep,
     };
     assert_eq!(
-        workspace_mounts(&ws, &folder),
+        workspace_mounts(&ws, &folder).unwrap(),
         [Mount {
             path: folder.clone(),
             read_only: false
@@ -314,7 +319,7 @@ fn main_checkout_mounts_protect_what_git_runs_from() {
     std::fs::create_dir_all(repo.join(".git")).unwrap();
     std::fs::write(repo.join(".git/config"), "x").unwrap();
 
-    let m = mounts(&repo, &repo, None);
+    let m = mounts(&repo, &repo, None).unwrap();
     assert_eq!(
         m[0],
         Mount {
@@ -322,7 +327,22 @@ fn main_checkout_mounts_protect_what_git_runs_from() {
             read_only: false
         }
     );
-    for ro in ["hooks", "config", "info", "modules", "worktrees"] {
+    assert_eq!(
+        m[1],
+        Mount {
+            path: repo.join(".git"),
+            read_only: false
+        }
+    );
+    for ro in [
+        "hooks",
+        "config",
+        "info",
+        "modules",
+        "worktrees",
+        "commondir",
+        "config.worktree",
+    ] {
         let path = repo.join(".git").join(ro);
         assert!(path.exists(), "{ro} is created so it can be mounted");
         assert!(
@@ -333,6 +353,103 @@ fn main_checkout_mounts_protect_what_git_runs_from() {
             "{ro} not read-only in {m:?}"
         );
     }
+}
+
+#[test]
+fn main_checkout_mounts_reset_a_planted_commondir() {
+    let root = tempfile::tempdir().unwrap();
+    let repo = root.path().join("repo");
+    let commondir = repo.join(".git/commondir");
+    std::fs::create_dir_all(repo.join(".git")).unwrap();
+    let text = |path: &Path| std::fs::read_to_string(path).unwrap();
+
+    std::fs::write(&commondir, "../evil\n").unwrap();
+    mounts(&repo, &repo, None).unwrap();
+    assert_eq!(text(&commondir), ".\n");
+
+    std::fs::remove_file(&commondir).unwrap();
+    std::fs::create_dir(&commondir).unwrap();
+    mounts(&repo, &repo, None).unwrap();
+    assert_eq!(text(&commondir), ".\n");
+
+    #[cfg(unix)]
+    {
+        let mine = root.path().join("mine");
+        std::fs::write(&mine, "keep").unwrap();
+        std::fs::remove_file(&commondir).unwrap();
+        std::os::unix::fs::symlink(&mine, &commondir).unwrap();
+        mounts(&repo, &repo, None).unwrap();
+        assert!(!commondir.is_symlink());
+        assert_eq!(text(&commondir), ".\n");
+        assert_eq!(text(&mine), "keep");
+    }
+}
+
+fn workspace(repo: &Path, worktree: &Path) -> Workspace {
+    Workspace {
+        repo: repo.into(),
+        kind: ProjectKind::Git,
+        worktree_root: "/w".into(),
+        worktree: Some(worktree.into()),
+        agent_dirs: BTreeMap::new(),
+        logins: BTreeMap::new(),
+        shared_folder: None,
+        resources: Resources::default(),
+        protected: Vec::new(),
+        outdated: Outdated::Keep,
+    }
+}
+
+#[test]
+fn marks_what_an_environment_protects() {
+    let root = tempfile::tempdir().unwrap();
+    let ws = workspace(root.path(), root.path());
+    assert_ne!(MadeWith::of(&ws).protected, "");
+    let linked = Workspace {
+        worktree: Some("/w/a".into()),
+        ..ws.clone()
+    };
+    assert_eq!(MadeWith::of(&linked).protected, "");
+    let husky = |ws: &Workspace| Workspace {
+        protected: vec![ProtectedPath {
+            path: ".husky".into(),
+            is_dir: true,
+        }],
+        ..ws.clone()
+    };
+    assert_ne!(MadeWith::of(&husky(&linked)).protected, "");
+    assert_ne!(
+        MadeWith::of(&husky(&ws)).protected,
+        MadeWith::of(&ws).protected
+    );
+    let folder = Workspace {
+        kind: ProjectKind::Folder,
+        ..ws
+    };
+    assert_eq!(MadeWith::of(&folder).protected, "");
+}
+
+#[test]
+fn hooks_in_the_checkout_are_read_only_over_it() {
+    let root = tempfile::tempdir().unwrap();
+    let wt = root.path().join("wt");
+    std::fs::create_dir_all(&wt).unwrap();
+    let ws = Workspace {
+        protected: vec![ProtectedPath {
+            path: "tools/hooks".into(),
+            is_dir: true,
+        }],
+        ..workspace(&root.path().join("repo"), &wt)
+    };
+    let m = workspace_mounts(&ws, &wt).unwrap();
+    let at = |path: &str, read_only| {
+        let path = wt.join(path);
+        m.iter()
+            .position(|m| m.path == path && m.read_only == read_only)
+            .unwrap()
+    };
+    assert!(at("", false) < at("tools", false));
+    assert!(at("tools", false) < at("tools/hooks", true));
 }
 
 #[test]

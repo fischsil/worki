@@ -1,4 +1,5 @@
 use super::*;
+use crate::protected::{linked_git_files, own_common_dir, worktree_config, Protected};
 
 /// Stable environment name for a worktree: readable part from the folder name, uniqueness from
 /// a hash of the full path. Valid for every engine (letters, digits, `-`).
@@ -32,6 +33,20 @@ pub(super) struct Mount {
 }
 
 impl Mount {
+    pub(super) fn writable(path: impl Into<PathBuf>) -> Self {
+        Self {
+            path: path.into(),
+            read_only: false,
+        }
+    }
+
+    pub(super) fn read_only(path: impl Into<PathBuf>) -> Self {
+        Self {
+            path: path.into(),
+            read_only: true,
+        }
+    }
+
     pub(super) fn sbx_arg(&self) -> String {
         format!(
             "{}{}",
@@ -54,6 +69,29 @@ impl Mount {
 pub(super) const SHARED_FOLDER_ENV: &str = "WORKI_PROJECT_DIR";
 /// The CPUs and memory worki asked for when creating the environment.
 pub(super) const RESOURCES_ENV: &str = "WORKI_RESOURCES";
+/// What the environment keeps read-only beyond what every one does, so that it is replaced when
+/// that changes. Raise [`MAIN_CHECKOUT_LAYOUT`] when [`main_checkout_mounts`] protect more.
+pub(super) const PROTECTED_ENV: &str = "WORKI_PROTECTED";
+const MAIN_CHECKOUT_LAYOUT: &str = "main-checkout-2";
+
+/// Empty when that is nothing, as in environments from before this was recorded.
+pub(super) fn protected_mark(ws: &Workspace) -> String {
+    let Some(worktree) = ws.worktree.as_deref().filter(|_| !ws.is_folder()) else {
+        return String::new();
+    };
+    let mut parts: Vec<String> = ws
+        .protected
+        .iter()
+        .map(|p| p.path.to_string_lossy().into_owned())
+        .collect();
+    if crate::same_dir(worktree, &ws.repo) {
+        parts.push(MAIN_CHECKOUT_LAYOUT.into());
+    }
+    if parts.is_empty() {
+        return String::new();
+    }
+    format!("{:x}", crate::fnv1a(Path::new(&parts.join("\n"))))
+}
 
 /// `dirs`, made if missing, as writable mounts with the variable that tells each; unset ones
 /// left out.
@@ -80,6 +118,7 @@ pub(super) struct MadeWith {
     pub(super) shared_folder: bool,
     pub(super) resources: Resources,
     pub(super) logins: BTreeMap<String, PathBuf>,
+    pub(super) protected: String,
 }
 
 impl MadeWith {
@@ -95,6 +134,7 @@ impl MadeWith {
             shared_folder: ws.shared_folder.is_some(),
             resources: ws.resources,
             logins: inside(&ws.logins),
+            protected: protected_mark(ws),
         }
     }
 }
@@ -122,23 +162,23 @@ pub(super) fn parse_resources_mark(mark: &str) -> Resources {
 
 /// A plain folder has no git data to protect: it is mounted writable as it is, and nothing is
 /// created in it.
-pub(super) fn workspace_mounts(ws: &Workspace, worktree: &Path) -> Vec<Mount> {
+pub(super) fn workspace_mounts(ws: &Workspace, worktree: &Path) -> Result<Vec<Mount>> {
     if ws.is_folder() {
-        return vec![Mount {
-            path: worktree.to_path_buf(),
-            read_only: false,
-        }];
+        return Ok(vec![Mount::writable(worktree)]);
     }
-    mounts(&ws.repo, worktree, admin_dir(worktree).as_deref())
+    let Protected { parents, paths } = Protected::of(worktree, &ws.protected)?;
+    let mut all = mounts(&ws.repo, worktree, admin_dir(worktree).as_deref())?;
+    all.extend(parents.into_iter().map(Mount::writable));
+    all.extend(paths.into_iter().map(Mount::read_only));
+    Ok(all)
 }
 
 /// The worktree writable, and of the repository's `.git` only what committing and fetching
 /// write: objects, refs, reflogs and the worktree's own admin folder (HEAD, index, FETCH_HEAD).
 /// Everything else in `.git` is read-only, above all config files (including
 /// submodules' and other worktrees') that your own git would run commands from.
-pub(super) fn mounts(repo: &Path, worktree: &Path, admin_dir: Option<&Path>) -> Vec<Mount> {
+pub(super) fn mounts(repo: &Path, worktree: &Path, admin_dir: Option<&Path>) -> Result<Vec<Mount>> {
     let git = repo.join(".git");
-    let mount = |path: PathBuf, read_only| Mount { path, read_only };
     if crate::same_dir(worktree, repo) {
         return main_checkout_mounts(repo);
     }
@@ -147,44 +187,49 @@ pub(super) fn mounts(repo: &Path, worktree: &Path, admin_dir: Option<&Path>) -> 
     for dir in &writable {
         std::fs::create_dir_all(dir).ok();
     }
-    let mut pinned = vec![worktree.join(".git")];
-    if let Some(admin) = admin_dir {
-        pinned.extend([admin.join("gitdir"), admin.join("commondir")]);
-    }
-    [mount(worktree.to_path_buf(), false), mount(git, true)]
+    let pinned = match admin_dir {
+        Some(admin) => {
+            if admin.is_dir() {
+                worktree_config(admin)?;
+            }
+            linked_git_files(worktree, admin).to_vec()
+        }
+        None => vec![worktree.join(".git")],
+    };
+    Ok([Mount::writable(worktree), Mount::read_only(git)]
         .into_iter()
-        .chain(writable.into_iter().map(|p| mount(p, false)))
-        .chain(pinned.into_iter().map(|p| mount(p, true)))
+        .chain(writable.into_iter().map(Mount::writable))
+        .chain(pinned.into_iter().map(Mount::read_only))
         .filter(|m| m.path.exists())
-        .collect()
+        .collect())
 }
 
 /// In the main checkout git writes HEAD and the index into `.git` itself, so `.git` stays
-/// writable; what your own git runs commands from is read-only on top of it: hooks, config, and
-/// the folders holding submodules' and other worktrees' config. The folders are created first,
-/// since an agent could otherwise create one itself, hooks included.
-pub(super) fn main_checkout_mounts(repo: &Path) -> Vec<Mount> {
+/// writable; what your own git runs commands from is read-only on top of it: hooks, config, the
+/// folders holding submodules' and other worktrees' config, and `commondir`, which makes git read
+/// all of that from another folder. They are created first, since an agent could otherwise create
+/// one itself, hooks included. `.git` is its own mount so that it can't be renamed.
+pub(super) fn main_checkout_mounts(repo: &Path) -> Result<Vec<Mount>> {
     let git = repo.join(".git");
-    let protected = ["hooks", "info", "modules", "worktrees"].map(|d| git.join(d));
-    for dir in &protected {
-        std::fs::create_dir_all(dir).ok();
+    if git.is_file() {
+        return Ok(vec![Mount::writable(repo), Mount::read_only(git)]);
     }
-    [Mount {
-        path: repo.to_path_buf(),
-        read_only: false,
-    }]
-    .into_iter()
-    .chain(
-        protected
-            .into_iter()
-            .chain([git.join("config")])
-            .filter(|p| p.exists())
-            .map(|path| Mount {
-                path,
-                read_only: true,
-            }),
-    )
-    .collect()
+    let mut protected = ["hooks", "info", "modules", "worktrees"]
+        .map(|d| git.join(d))
+        .to_vec();
+    for dir in &protected {
+        std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
+    }
+    protected.extend([
+        git.join("config"),
+        worktree_config(&git)?,
+        own_common_dir(&git)?,
+    ]);
+    Ok([Mount::writable(repo), Mount::writable(git)]
+        .into_iter()
+        .chain(protected.into_iter().map(Mount::read_only))
+        .filter(|m| m.path.exists())
+        .collect())
 }
 
 pub(super) fn pin_dir(container: &str) -> PathBuf {

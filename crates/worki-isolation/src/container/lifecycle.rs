@@ -107,6 +107,7 @@ impl Container {
             env.push(format!("{SHARED_FOLDER_ENV}={PROJECT_FOLDER}"));
         }
         env.push(format!("{RESOURCES_ENV}={}", resources_mark(ws.resources)));
+        env.push(format!("{PROTECTED_ENV}={}", protected_mark(ws)));
         let resource_args = self.resource_args(ws.resources);
         let mut args: Vec<String> = Vec::new();
         match self.engine {
@@ -218,7 +219,7 @@ impl Container {
     pub(super) fn ensure_running(&self, listed: &Listed, ws: Option<&Workspace>) -> Result<()> {
         mark_in_use(&listed.name);
         if let Some((ws, worktree)) = ws.and_then(|ws| Some((ws, ws.worktree.as_deref()?))) {
-            workspace_mounts(ws, worktree);
+            workspace_mounts(ws, worktree)?;
         }
         if !listed.running {
             self.start(&listed.name)?;
@@ -256,7 +257,7 @@ impl Container {
             .collect();
         let fields = "\\t%s".repeat(others.len() * 2);
         let script = format!(
-            r#"bash -lc 'printf "\n{MARK}%s\t%s\t%s\t%s{fields}\n" "${}" "${}" "${SHARED_FOLDER_ENV}" "${RESOURCES_ENV}"{vars}'"#,
+            r#"bash -lc 'printf "\n{MARK}%s\t%s\t%s\t%s\t%s{fields}\n" "${}" "${}" "${SHARED_FOLDER_ENV}" "${RESOURCES_ENV}" "${PROTECTED_ENV}"{vars}'"#,
             claude.dir_env.name(),
             claude.env
         );
@@ -274,6 +275,7 @@ impl Container {
         let claude_login = path(fields.next());
         let shared_folder = path(fields.next()).is_some();
         let resources = parse_resources_mark(fields.next().unwrap_or_default());
+        let protected = fields.next().unwrap_or_default().to_owned();
         let mut by_agent = |first: Option<PathBuf>| -> BTreeMap<String, PathBuf> {
             std::iter::once((claude, first))
                 .chain(others.iter().map(|l| (l, path(fields.next()))))
@@ -287,6 +289,7 @@ impl Container {
             shared_folder,
             resources,
             logins,
+            protected,
         })
     }
 

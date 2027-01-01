@@ -5,7 +5,9 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use worki_isolation::{Container, Isolation, LaunchRequest, Outdated, Resources, Workspace};
+use worki_isolation::{
+    Container, Isolation, LaunchRequest, Outdated, ProtectedPath, Resources, Workspace,
+};
 
 /// A public image with bash, git and tar, so Docker and Podman tests don't need worki's image.
 const TEST_IMAGE: &str = "docker.io/library/buildpack-deps:bookworm-scm";
@@ -24,6 +26,25 @@ fn git(dir: &Path, args: &[&str]) -> String {
     );
     String::from_utf8_lossy(&out.stdout).into_owned()
 }
+
+/// A hooks folder and an included config file in the checkout.
+fn protected() -> Vec<ProtectedPath> {
+    [("tools/hooks", true), ("gitconfig", false)]
+        .map(|(path, is_dir)| ProtectedPath {
+            path: path.into(),
+            is_dir,
+        })
+        .to_vec()
+}
+
+const PROTECTED_ATTACKS: [&str; 6] = [
+    "echo x > tools/hooks/pre-commit",
+    "mv tools/hooks tools/moved",
+    "mv tools moved",
+    "rm -rf tools",
+    "echo x > gitconfig",
+    "echo x > planted && mv -f planted gitconfig",
+];
 
 fn run(launch: worki_isolation::Launch) -> (bool, String) {
     let mut cmd = Command::new(&launch.program);
@@ -95,6 +116,7 @@ fn lifecycle(isolation: Isolation) {
         logins: Default::default(),
         shared_folder: None,
         resources: Resources::default(),
+        protected: protected(),
         outdated: Outdated::Keep,
     };
     backend.grant_access(&ws).expect("environment created");
@@ -127,6 +149,20 @@ fn lifecycle(isolation: Isolation) {
         .unwrap());
     assert!(!ok, "hooks must be read-only: {out}");
     assert!(!repo.join(".git/hooks/evil").exists());
+
+    let config = repo.join(".git/worktrees/wt-e2e/config.worktree");
+    let config_attacks = ["echo x > {}", "rm -f {}", "echo x > c; mv -f c {}"]
+        .map(|a| a.replace("{}", config.to_str().unwrap()));
+    for attempt in PROTECTED_ATTACKS
+        .into_iter()
+        .chain(config_attacks.iter().map(String::as_str))
+    {
+        let (ok, out) = run(backend.launch(&req(attempt)).unwrap());
+        assert!(!ok, "`{attempt}` must fail: {out}");
+    }
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), "");
+    let (ok, out) = run(backend.launch(&req("echo x > tools/mine")).unwrap());
+    assert!(ok, "the rest of the folder stays writable: {out}");
 
     assert!(backend.instance_exists(&ws));
     let instance = backend.instance_for(&ws).expect("bound instance");
@@ -237,6 +273,7 @@ fn main_checkout(isolation: Isolation) {
         logins: Default::default(),
         shared_folder: None,
         resources: Resources::default(),
+        protected: protected(),
         outdated: Outdated::Keep,
     };
     backend.grant_access(&ws).expect("environment created");
@@ -264,7 +301,15 @@ fn main_checkout(isolation: Isolation) {
         "echo '[core]' >> .git/config",
         "mkdir -p .git/modules/x && touch .git/modules/x/config",
         "touch .git/info/attributes",
-    ] {
+        "echo ../evil > .git/commondir",
+        "rm -f .git/commondir",
+        "echo ../evil > planted && mv -f planted .git/commondir",
+        "echo '[core]' > .git/config.worktree",
+        "mv .git moved",
+    ]
+    .into_iter()
+    .chain(PROTECTED_ATTACKS)
+    {
         let (ok, out) = run_in(attempt);
         assert!(!ok, "`{attempt}` must fail: {out}");
     }
@@ -393,6 +438,7 @@ fn account_switch(isolation: Isolation) {
         logins: Default::default(),
         shared_folder: None,
         resources: Resources::default(),
+        protected: Vec::new(),
         outdated,
     };
     let config_dir = || {
@@ -454,6 +500,7 @@ fn resources(isolation: Isolation) {
     let backend = isolation.backend();
     backend.ready().expect("engine available and running");
     let ws = |cpus, memory_gb| Workspace {
+        protected: Vec::new(),
         repo: repo.clone(),
         kind: worki_isolation::ProjectKind::Git,
         worktree_root: root.clone(),
@@ -627,6 +674,7 @@ fn claude_files_and_project_folder(isolation: Isolation) {
         logins: [("claude".to_owned(), login.clone())].into(),
         shared_folder: shared_folder.then(|| shared.clone()),
         resources: Resources::default(),
+        protected: Vec::new(),
         outdated,
     };
     let in_env = |wt: &Path, command: &str| {

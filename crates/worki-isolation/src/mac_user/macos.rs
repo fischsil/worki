@@ -6,6 +6,7 @@ use anyhow::{bail, Result};
 
 use super::{admin_dir, write_private, MacUser};
 use crate::acl::{Access, ACL};
+use crate::protected::{remove_any, Protected};
 use crate::ssh::shell_quote;
 use crate::trace::Traced;
 use crate::{Check, Workspace};
@@ -28,6 +29,68 @@ pub(super) fn record_folder(_user: &str, _folder: &Path) -> Result<()> {
 }
 
 pub(super) fn forget_folders_in(_user: &str, _dir: &Path) -> Result<()> {
+    Ok(())
+}
+
+pub(super) fn protect(user: &str, _worktree: &Path, protected: &Protected) -> Result<()> {
+    for dir in &protected.parents {
+        if !owned_by_you(dir, false)? {
+            replace_with_copy(dir)?;
+        }
+        ACL.deny_rename(dir, user)?;
+    }
+    for path in &protected.paths {
+        own(path)?;
+        ACL.deny_modify_tree(path, user)?;
+    }
+    Ok(())
+}
+
+/// The owner of a file can remove the entries on it, so what the agent owns is replaced with a
+/// copy of yours.
+pub(super) fn own(path: &Path) -> Result<()> {
+    if !owned_by_you(path, true)? {
+        replace_with_copy(path)?;
+    }
+    Ok(())
+}
+
+fn owned_by_you(path: &Path, recursive: bool) -> Result<bool> {
+    let mut find = Command::new("/usr/bin/find");
+    find.arg(path);
+    if !recursive {
+        find.args(["-maxdepth", "0"]);
+    }
+    let out = find
+        .args(["!", "-user", &crate::current_user(), "-print"])
+        .traced()
+        .output()?;
+    Ok(out.status.success() && out.stdout.is_empty())
+}
+
+fn replace_with_copy(path: &Path) -> Result<()> {
+    let beside = |suffix: &str| {
+        let name = path.file_name().unwrap_or_default().to_string_lossy();
+        path.with_file_name(format!(".{name}.worki-{suffix}"))
+    };
+    let (copy, old) = (beside("copy"), beside("old"));
+    for leftover in [&copy, &old] {
+        if leftover.symlink_metadata().is_ok() {
+            bail!(
+                "{} is in the way; remove it and try again",
+                leftover.display()
+            );
+        }
+    }
+    let out = Command::new("/bin/cp")
+        .arg("-RP")
+        .args([path, &copy])
+        .traced()
+        .output()?;
+    crate::check_output(out, &format!("copying {}", path.display()))?;
+    std::fs::rename(path, &old)?;
+    std::fs::rename(&copy, path)?;
+    remove_any(&old)?;
     Ok(())
 }
 

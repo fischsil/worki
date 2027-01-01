@@ -34,6 +34,8 @@ pub enum Error {
     UnknownRef(String),
     #[error("path already exists: {0}")]
     PathExists(PathBuf),
+    #[error("{0} has git settings that git doesn't use yet, so an agent may have left them there. Check the file and delete it, then try again")]
+    PlantedGitConfig(PathBuf),
     #[error("git {args}: {stderr}")]
     Git { args: String, stderr: String },
     #[error("{host}: {message}")]

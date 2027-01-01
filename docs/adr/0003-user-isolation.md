@@ -26,6 +26,9 @@ later run as the human.
   - full for agent and human: the worktree, its admin dir under `.git/worktrees/`, `.git/objects`,
     `.git/refs`, `.git/logs`; read-write `FETCH_HEAD`;
   - read-only: the rest of `.git`; deny-modify on pointer files;
+  - deny-modify on `config.worktree` in the admin dir and on the worktree's protected paths
+    (see [0004](0004-container-isolation.md)). An owner can remove the entries on a file, so
+    protected files the agent owns are first replaced with a copy of the human's;
   - the human gets full access too, so agent-created files stay deletable;
   - `acl::confine` builds traverse-only routes from the first ancestor others can't enter, denies
     siblings, and adds an inherit-only deny so new entries start denied. On world-open paths it
@@ -60,7 +63,7 @@ through one interface, `acl::Acl`, implemented with `chmod +a` (`acl/macos.rs`) 
   /bin/bash -l…` (`mac_user/linux.rs`). Read-only bind mounts can't be written, renamed or deleted.
   The tmpfs hides your home except what is bound back in, which replaces the macOS sibling-deny
   entries (POSIX ACLs have no deny entries and no inherit-only defaults). Shared installs are
-  recorded in `<data>/user-isolation/<user>.shared`. `continue_command` is built from `Backend::launch`, so it uses the same sandbox.
+  recorded in `<data>/user-isolation/<user>.shared`, protected paths in `<user>.protected`. `continue_command` is built from `Backend::launch`, so it uses the same sandbox.
 - **ACLs** (`setfacl -P`, never following symlinks): `u:agent:--x` on every folder of yours on the
   way to the targets (a named entry wins over "other", so they can't be listed); `rX`/`rwX` plus
   default entries on granted trees; no default entries on route folders.
@@ -87,6 +90,7 @@ through one interface, `acl::Acl`, implemented with `chmod +a` (`acl/macos.rs`) 
 ## Don't break
 
 - The agent's primary group is never staff.
-- `.git/config`, `.git/hooks` and pointer files are never writable by the agent.
+- `.git/config`, `config.worktree`, `.git/hooks`, pointer files and protected paths are never
+  writable by the agent.
 - Never run User Isolation in the main checkout of a git project (plain folders: ADR 0019).
 - Secrets only via `--preserve-env`.

@@ -261,6 +261,7 @@ mod tests {
                 .into(),
             shared_folder: None,
             resources: Default::default(),
+            protected: Vec::new(),
             outdated: crate::Outdated::Keep,
         };
         record_mac_agents(store.path(), &ws).unwrap();

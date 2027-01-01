@@ -1,4 +1,5 @@
 use super::*;
+use crate::protected::{linked_git_files, worktree_config, Protected};
 
 impl Backend for MacUser {
     fn isolation(&self) -> Isolation {
@@ -75,17 +76,14 @@ impl Backend for MacUser {
             for dir in [&worktree, &admin] {
                 ACL.grant_tree(dir, &[user, &self.human], Access::Full)?;
             }
-            // These files tell git where the repository lives; rewriting them could point your
-            // own git at config the agent controls.
-            for pointer in [
-                worktree.join(".git"),
-                admin.join("gitdir"),
-                admin.join("commondir"),
-            ] {
-                if pointer.exists() {
-                    ACL.deny_modify(&pointer, user)?;
+            platform::own(&worktree_config(&admin)?)?;
+            for file in linked_git_files(&worktree, &admin) {
+                if file.exists() {
+                    ACL.deny_modify(&file, user)?;
                 }
             }
+            let protected = Protected::of(&worktree, &ws.protected)?;
+            platform::protect(user, &worktree, &protected)?;
         }
         Ok(())
     }

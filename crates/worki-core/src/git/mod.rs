@@ -9,6 +9,7 @@ use crate::model::{
 use crate::prompt::Part;
 use crate::{Error, Result};
 
+mod commands_from;
 mod diff;
 mod drafts;
 mod history;
@@ -16,6 +17,7 @@ mod status;
 #[cfg(test)]
 mod tests;
 
+pub use commands_from::*;
 pub use diff::*;
 pub use drafts::*;
 pub use history::*;

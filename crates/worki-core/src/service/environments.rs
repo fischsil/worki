@@ -183,6 +183,7 @@ impl ProjectService {
             logins: Default::default(),
             shared_folder: None,
             resources: Default::default(),
+            protected: Vec::new(),
             outdated: Outdated::Keep,
         }
     }
@@ -231,8 +232,20 @@ impl ProjectService {
             if let Some(dir) = &shared_folder {
                 std::fs::create_dir_all(dir)?;
             }
+            let protected = match worktree {
+                Some(w) if isolation.is_confined() && !project.is_folder() => {
+                    let host = Host::of(project);
+                    tokio::try_join!(
+                        git::refuse_planted_config(&host, w),
+                        git::runs_commands_from(&host, w)
+                    )?
+                    .1
+                }
+                _ => Vec::new(),
+            };
             let mut ws = Workspace {
                 outdated,
+                protected,
                 shared_folder,
                 resources,
                 ..Self::workspace(project, worktree)
