@@ -397,8 +397,122 @@ fn starts_the_mac_codex_folder_from_the_home_config_with_a_file_login() {
 }
 
 #[test]
+fn starting_the_mac_codex_folder_replaces_planted_links() {
+    let tmp = tempfile::tempdir().unwrap();
+    let (home, mine) = (tmp.path().join("home"), tmp.path().join("mine"));
+    std::fs::create_dir_all(home.join(".codex")).unwrap();
+    std::fs::write(home.join(".codex/config.toml"), "model = \"o4\"\n").unwrap();
+    std::fs::write(&mine, "mine").unwrap();
+    let codex = BuiltInAgent::of("codex").unwrap();
+    let missing = tmp.path().join("missing");
+    for (name, target) in [("a", &mine), ("b", &missing)] {
+        let dir = tmp.path().join(name);
+        std::fs::create_dir_all(&dir).unwrap();
+        worki_isolation::os::link(target, &dir.join("config.toml")).unwrap();
+        start_mac_agent_dir(codex, &dir, &home).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dir.join("config.toml")).unwrap(),
+            "cli_auth_credentials_store = \"file\"\nmodel = \"o4\"\n"
+        );
+    }
+    assert_eq!(std::fs::read_to_string(&mine).unwrap(), "mine");
+    assert!(!missing.exists());
+}
+
+#[test]
+fn history_behind_a_planted_link_is_not_copied() {
+    let root = tempfile::tempdir().unwrap();
+    let at = |p: &str| root.path().join(p);
+    let worktree = Path::new("/wt");
+    std::fs::create_dir_all(at("mine").join(claude_project_key(worktree))).unwrap();
+    std::fs::create_dir_all(at("from")).unwrap();
+    worki_isolation::os::link(&at("mine"), &at("from/projects")).unwrap();
+    start_claude_dir(&at("own"), Some(&at("from")), &[worktree]).unwrap();
+    assert!(at("own").join(STARTED).is_file());
+    assert!(!at("own/projects").exists());
+}
+
+#[test]
 fn only_claude_code_signs_in_with_a_token_worki_creates() {
     assert_eq!(claude_sign_in_secret(), Some("CLAUDE_CODE_OAUTH_TOKEN"));
     assert!(is_sign_in_secret("CLAUDE_CODE_OAUTH_TOKEN"));
     assert!(!is_sign_in_secret("OPENAI_API_KEY"));
+}
+
+#[test]
+fn a_planted_link_is_replaced_and_its_target_left_alone() {
+    let root = tempfile::tempdir().unwrap();
+    let mine = root.path().join("mine");
+    let secret = r#"{"oauthAccount":{"emailAddress":"me"},"token":"secret"}"#;
+    let (repo, worktree) = (Path::new("/repo"), Path::new("/repo-wt"));
+    for agent in BUILT_IN_AGENTS {
+        let Some(trust) = &agent.trust else { continue };
+        let dir = root.path().join(agent.executable);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(&mine, secret).unwrap();
+        let file = dir.join(trust.in_dir);
+        worki_isolation::os::link(&mine, &file).unwrap();
+
+        trust_in_agent_dir(agent.executable, &dir, repo, worktree).unwrap();
+
+        assert_eq!(std::fs::read_to_string(&mine).unwrap(), secret);
+        assert!(!file.is_symlink(), "{}", agent.executable);
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.contains("/repo-wt") && !text.contains("secret"));
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 1);
+    }
+}
+
+#[test]
+fn a_planted_link_is_no_identity() {
+    let root = tempfile::tempdir().unwrap();
+    let (login, mine) = (root.path().join("login"), root.path().join("mine"));
+    std::fs::create_dir_all(&login).unwrap();
+    std::fs::write(&mine, r#"{"userID":"me"}"#).unwrap();
+    worki_isolation::os::link(&mine, &login.join(IDENTITY)).unwrap();
+    assert_eq!(stored_identity(&login), None);
+
+    let identity = Identity::from_iter([("userID".to_owned(), Value::from("u1"))]);
+    store_identity(&login, &identity).unwrap();
+    assert_eq!(stored_identity(&login), Some(identity));
+    assert_eq!(
+        std::fs::read_to_string(&mine).unwrap(),
+        r#"{"userID":"me"}"#
+    );
+}
+
+#[test]
+fn starting_a_folder_writes_nothing_through_planted_links() {
+    let root = tempfile::tempdir().unwrap();
+    let at = |p: &str| root.path().join(p);
+    let worktree = Path::new("/wt");
+    let key = claude_project_key(worktree);
+    for dir in ["from/projects", "linked", "entry/projects", "outside"] {
+        std::fs::create_dir_all(at(dir)).unwrap();
+    }
+    std::fs::write(at("from/projects").join(&key), "planted").unwrap();
+    let link = worki_isolation::os::link;
+    link(&at("outside"), &at("linked/projects")).unwrap();
+    link(&at("outside/marker"), &at("linked").join(STARTED)).unwrap();
+    link(&at("outside/entry"), &at("entry/projects").join(&key)).unwrap();
+
+    for own in ["linked", "entry"] {
+        start_claude_dir(&at(own), Some(&at("from")), &[worktree]).unwrap();
+        assert!(at(own).join(STARTED).is_file());
+    }
+    assert_eq!(std::fs::read_dir(at("outside")).unwrap().count(), 0);
+}
+
+#[cfg(unix)]
+#[test]
+fn an_update_keeps_the_files_mode() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("config.toml");
+    std::fs::write(&file, "model = \"o3\"\n").unwrap();
+    std::fs::set_permissions(&file, PermissionsExt::from_mode(0o600)).unwrap();
+    trust_in_agent_dir("codex", dir.path(), Path::new("/r"), Path::new("/w")).unwrap();
+    let text = std::fs::read_to_string(&file).unwrap();
+    assert!(text.contains("o3") && text.contains("/w"));
+    assert_eq!(file.metadata().unwrap().permissions().mode() & 0o777, 0o600);
 }

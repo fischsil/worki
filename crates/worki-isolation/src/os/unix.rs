@@ -67,6 +67,15 @@ pub fn unlink(link: &Path) -> std::io::Result<()> {
     std::fs::remove_file(link)
 }
 
+/// Opens `path` for reading; fails on a link, and never waits for a pipe's other end.
+pub fn open_no_link(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(path)
+}
+
 /// A system program, by its fixed path rather than through `PATH`.
 pub fn tool(name: &str) -> String {
     format!("/usr/bin/{name}")

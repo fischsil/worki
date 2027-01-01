@@ -17,7 +17,7 @@ pub fn account_login_dir(account: &Path) -> Result<PathBuf> {
 }
 
 pub(super) fn stored_identity(login: &Path) -> Option<Identity> {
-    let text = std::fs::read_to_string(login.join(IDENTITY)).ok()?;
+    let text = files::read(login, IDENTITY).ok()??;
     serde_json::from_str::<Value>(&text)
         .ok()?
         .as_object()
@@ -26,10 +26,8 @@ pub(super) fn stored_identity(login: &Path) -> Option<Identity> {
 }
 
 pub(super) fn store_identity(login: &Path, identity: &Identity) -> Result<()> {
-    std::fs::create_dir_all(login)?;
     let text = serde_json::to_string_pretty(&Value::Object(identity.clone()))?;
-    std::fs::write(login.join(IDENTITY), text)?;
-    Ok(())
+    files::write(login, IDENTITY, &text)
 }
 
 /// Keeps who `config` (the throwaway folder a sign-in through worki ran with) signed in as next

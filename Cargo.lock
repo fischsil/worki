@@ -6336,6 +6336,7 @@ dependencies = [
  "dbus-secret-service",
  "dirs",
  "junction",
+ "libc",
  "security-framework",
  "serde",
  "serde_json",

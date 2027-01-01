@@ -35,6 +35,7 @@ OS in several ways: `not(target_os = "macos")` meaning Linux, `cfg` blocks insid
   `mac_user/unavailable.rs` for User Isolation on Windows), so callers need no `cfg`.
 - **The concerns**:
   - `worki-isolation::os`: `user_shell`, `sh`, `set_mode(path, Mode)`, `link`/`unlink`,
+    `open_no_link`,
     `shell_path`/`native_path` (a path in Git Bash's spelling, `/c/x`, and back),
     `native_path_word` (the same inside a shell command), `log_dir`,
     `copy_to_clipboard`, `checks`

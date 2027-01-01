@@ -12,6 +12,7 @@ use worki_isolation::{
 
 use crate::model::JsonObject;
 
+mod files;
 mod identity;
 #[cfg(test)]
 mod tests;
@@ -181,12 +182,10 @@ pub fn start_claude_dir(own: &Path, from: Option<&Path>, paths: &[&Path]) -> Res
     if own.join(STARTED).exists() {
         return Ok(());
     }
-    match from {
-        Some(from) => take_claude_files(own, from, paths)?,
-        None => std::fs::create_dir_all(own)?,
+    if let Some(from) = from {
+        take_claude_files(own, from, paths)?;
     }
-    std::fs::write(own.join(STARTED), "")?;
-    Ok(())
+    files::write(own, STARTED, "")
 }
 
 /// Copies what `own` doesn't have yet from `from`: its settings, `CLAUDE.md`, skills, agents,
@@ -205,12 +204,20 @@ fn take_claude_files(own: &Path, from: &Path, paths: &[&Path]) -> Result<()> {
         keys.iter()
             .any(|k| name == k || name.starts_with(&format!("{k}-")))
     };
-    if let Ok(entries) = std::fs::read_dir(from.join("projects")) {
-        std::fs::create_dir_all(own.join("projects"))?;
+    let history = from.join("projects");
+    if history.is_symlink() {
+        return Ok(());
+    }
+    if let Ok(entries) = std::fs::read_dir(history) {
+        let projects = own.join("projects");
+        if projects.is_symlink() {
+            worki_isolation::os::unlink(&projects)?;
+        }
+        std::fs::create_dir_all(&projects)?;
         for entry in entries.flatten() {
             let name = entry.file_name();
-            let target = own.join("projects").join(&name);
-            if mine(&name.to_string_lossy()) && !target.exists() {
+            let target = projects.join(&name);
+            if mine(&name.to_string_lossy()) && target.symlink_metadata().is_err() {
                 copy_all(&entry.path(), &target)?;
             }
         }
@@ -232,7 +239,7 @@ pub fn tidy_account_dir(account: &Path, projects: &[(PathBuf, Vec<&Path>)]) -> R
     for (own, paths) in projects {
         take_claude_files(own, account, paths)?;
         if !own.join(STARTED).exists() {
-            std::fs::write(own.join(STARTED), "")?;
+            files::write(own, STARTED, "")?;
         }
     }
     for entry in std::fs::read_dir(account)?.flatten() {
@@ -300,6 +307,9 @@ pub fn start_mac_agent_dir(agent: &BuiltInAgent, dir: &Path, home: &Path) -> Res
         return Ok(());
     };
     let config = dir.join(trust.in_dir);
+    if config.is_symlink() {
+        worki_isolation::os::unlink(&config)?;
+    }
     if !config.exists() {
         match std::fs::copy(home.join(trust.file), &config) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e.into()),
@@ -307,10 +317,10 @@ pub fn start_mac_agent_dir(agent: &BuiltInAgent, dir: &Path, home: &Path) -> Res
         }
     }
     if let Some(FileLogin::Config(setting)) = agent.file_login {
-        let current = std::fs::read_to_string(&config).unwrap_or_default();
+        let current = files::read(dir, trust.in_dir)?.unwrap_or_default();
         let key = setting.split('=').next().unwrap_or(setting).trim();
         if !current.lines().any(|l| l.trim_start().starts_with(key)) {
-            std::fs::write(&config, format!("{setting}\n{current}"))?;
+            files::write(dir, trust.in_dir, &format!("{setting}\n{current}"))?;
         }
     }
     Ok(())
@@ -364,22 +374,20 @@ fn claude_project_key(path: &Path) -> String {
         .collect()
 }
 
+const CLAUDE_JSON: &str = ".claude.json";
+
 /// A config folder's `.claude.json`, or an empty object.
 fn read_claude_json(dir: &Path) -> Value {
-    std::fs::read_to_string(dir.join(".claude.json"))
+    files::read(dir, CLAUDE_JSON)
         .ok()
+        .flatten()
         .and_then(|s| serde_json::from_str(&s).ok())
         .filter(Value::is_object)
         .unwrap_or_else(|| Value::Object(Default::default()))
 }
 
 fn write_claude_json(dir: &Path, config: &Value) -> Result<()> {
-    std::fs::create_dir_all(dir)?;
-    std::fs::write(
-        dir.join(".claude.json"),
-        serde_json::to_string_pretty(config)?,
-    )?;
-    Ok(())
+    files::write(dir, CLAUDE_JSON, &serde_json::to_string_pretty(config)?)
 }
 
 fn copy_all(from: &Path, to: &Path) -> std::io::Result<()> {

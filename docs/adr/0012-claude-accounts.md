@@ -21,6 +21,10 @@ Users want a work and a personal Claude subscription at the same time, real subs
   `projects/<slug>/<agent>` (or per worktree, following the same `claude_files` setting; always
   per worktree without an account). Their login file is a host symlink into the account's login
   folder (`agents::link_login`), and trust is written into the folder on the host.
+- **worki never follows a link an agent left in these folders** (`agents/files.rs`). Agents can
+  write them, so a link in place of `.claude.json`, `config.toml` or `identity.json` could make
+  worki overwrite a file of the user's, or copy it to where the agent reads it. Such a link counts
+  as a missing file and is replaced.
 - **OpenCode has no accounts** (`sign_in: None`, `links_login: false`): its sign-in is an
   interactive provider picker worki can't drive. It uses the user's own login on the Mac and its
   folder inside an environment; in containers it signs in from provider keys in secrets.

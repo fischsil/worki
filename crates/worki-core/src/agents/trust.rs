@@ -11,11 +11,9 @@ pub fn trust_in_agent_dir(
     let Some(trust) = BuiltInAgent::of(executable).and_then(|a| a.trust.as_ref()) else {
         return Ok(());
     };
-    let file = dir.join(trust.in_dir);
-    let current = std::fs::read_to_string(&file).unwrap_or_default();
+    let current = files::read(dir, trust.in_dir)?.unwrap_or_default();
     if let Some(trusted) = trusted(&trust.format, &current, repo, worktree)? {
-        std::fs::create_dir_all(dir)?;
-        std::fs::write(&file, trusted)?;
+        files::write(dir, trust.in_dir, &trusted)?;
     }
     Ok(())
 }

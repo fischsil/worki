@@ -99,6 +99,16 @@ pub fn sh() -> String {
         .into_owned()
 }
 
+/// Opens `path` for reading, or the link itself when it's one.
+pub fn open_no_link(path: &Path) -> std::io::Result<std::fs::File> {
+    use std::os::windows::fs::OpenOptionsExt;
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+}
+
 /// A program of Git for Windows, which brings the Unix tools worki runs (`ssh`, `tar`, `id`,
 /// `curl`); else `name`, found on `PATH`.
 pub fn tool(name: &str) -> String {
