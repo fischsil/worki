@@ -176,7 +176,8 @@ impl ProjectService {
             }
             let login_dir = account.map(|a| Self::login_dir(a)).transpose()?;
             let scope = account.map_or(FilesScope::Worktree, |_| scope);
-            let dir = Self::agent_dir(project, ws.worktree.as_deref(), exe, scope);
+            let worktree = ws.worktree.as_deref();
+            let dir = paths::agent_dir(&project.id, worktree, exe, scope, home.is_some());
             if let Some(home) = &home {
                 agents::start_mac_agent_dir(agent, &dir, home).map_err(Error::isolation)?;
             }
@@ -189,22 +190,6 @@ impl ProjectService {
             ws.logins.extend(login_dir.map(|l| (exe.to_owned(), l)));
         }
         Ok(())
-    }
-
-    /// `exe`'s own folder for `project`'s sessions in `worktree`: the project's, or the
-    /// worktree's as `scope` says.
-    pub(super) fn agent_dir(
-        project: &Project,
-        worktree: Option<&Path>,
-        exe: &str,
-        scope: FilesScope,
-    ) -> PathBuf {
-        match (scope, worktree) {
-            (FilesScope::Worktree, Some(worktree)) => {
-                paths::worktree_dir(&project.id, worktree).join(exe)
-            }
-            _ => paths::project_agent_dir(&project.id, exe),
-        }
     }
 
     /// The account whose login `executable`, an agent whose login worki links, signs `project`'s

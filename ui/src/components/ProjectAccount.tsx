@@ -248,7 +248,8 @@ function AgentFilesScope({ projectId, place }: { projectId: string; place: Accou
             ) : (
               "kept by worki"
             )}
-            . No other project sees them. They link to the login of the account the project uses;{" "}
+            . No other project sees them, and sessions in containers never share them with those on
+            this {platform.host}. They link to the login of the account the project uses;{" "}
             {place === "mac"
               ? `on this ${platform.host} that's for Codex, Antigravity and Grok with an account, which start from your own settings. Without one, they use your own files and login.`
               : "an agent without one keeps its files and login to each worktree."}

@@ -21,6 +21,11 @@ Users want a work and a personal Claude subscription at the same time, real subs
   `projects/<slug>/<agent>` (or per worktree, following the same `claude_files` setting; always
   per worktree without an account). Their login file is a host symlink into the account's login
   folder (`agents::link_login`), and trust is written into the folder on the host.
+- **Agents running as you never use a folder a container can write** (`paths::agent_dir`): without
+  isolation the folder is `host/<agent>` next to the containers' `<agent>`. Agents run commands from
+  their config (MCP servers, hooks, `notify`), so an agent in a container could otherwise have one
+  run as you. The price is that history and settings aren't shared between the two. Folders from
+  before the split stay with the containers and are not copied, as they can hold such commands.
 - **worki never follows a link an agent left in these folders** (`agents/files.rs`). Agents can
   write them, so a link in place of `.claude.json`, `config.toml` or `identity.json` could make
   worki overwrite a file of the user's, or copy it to where the agent reads it. Such a link counts

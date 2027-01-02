@@ -1,5 +1,7 @@
 use std::path::{Path, PathBuf};
 
+use crate::FilesScope;
+
 /// The folder in [`worki_dir`] that holds the projects' worktrees.
 pub const WORKTREES: &str = "worktrees";
 
@@ -24,6 +26,26 @@ pub fn project_claude_dir(project_id: &str) -> PathBuf {
 /// keeps its own ([`crate::FilesScope`]).
 pub fn project_agent_dir(project_id: &str, executable: &str) -> PathBuf {
     project_dir(project_id).join(executable)
+}
+
+/// The folder of the agent `executable` for the project's sessions in `worktree`: the project's,
+/// or the worktree's as `scope` says. Agents running as you (`as_you`) get another one than those
+/// in containers, which could leave commands in its config for them to run.
+pub fn agent_dir(
+    project_id: &str,
+    worktree: Option<&Path>,
+    executable: &str,
+    scope: FilesScope,
+    as_you: bool,
+) -> PathBuf {
+    let mut dir = match (scope, worktree) {
+        (FilesScope::Worktree, Some(worktree)) => worktree_dir(project_id, worktree),
+        _ => project_dir(project_id),
+    };
+    if as_you {
+        dir.push("host");
+    }
+    dir.join(executable)
 }
 
 /// The folder all the project's worktrees share ([`crate::ProjectEnvironment::shared_folder`]).
@@ -119,6 +141,23 @@ mod tests {
             .unwrap()
             .to_string_lossy()
             .starts_with("login-"));
+    }
+
+    #[test]
+    fn agents_running_as_you_share_no_folder_with_containers() {
+        let worktree = Some(Path::new("/w/login"));
+        let mut dirs = Vec::new();
+        for scope in [FilesScope::Project, FilesScope::Worktree] {
+            for as_you in [true, false] {
+                dirs.push(agent_dir("p", worktree, "codex", scope, as_you));
+            }
+        }
+        for (i, a) in dirs.iter().enumerate() {
+            for (j, b) in dirs.iter().enumerate() {
+                assert!(i == j || !a.starts_with(b), "{a:?} is in {b:?}");
+            }
+        }
+        assert_eq!(dirs[1], project_agent_dir("p", "codex"));
     }
 
     #[test]
