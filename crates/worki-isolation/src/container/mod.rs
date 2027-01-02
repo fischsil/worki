@@ -299,8 +299,9 @@ impl Container {
     }
 
     fn command(&self) -> Result<Command> {
-        let mut cmd = Command::new(self.engine.binary()?);
-        cmd.stdin(Stdio::null());
+        let program = self.engine.binary()?;
+        let mut cmd = Command::new(&program);
+        cmd.stdin(Stdio::null()).env("PATH", path_for(&program)?);
         Ok(cmd)
     }
 
@@ -340,6 +341,19 @@ impl Container {
         drop(input);
         Ok(child.wait_with_output()?)
     }
+}
+
+/// The `PATH` for `program`, with the programs installed next to it: Docker finds its
+/// credential helpers there, and an app started from the Dock only gets the system's `PATH`.
+fn path_for(program: &Path) -> Result<String> {
+    let inherited = std::env::var_os("PATH").unwrap_or_default();
+    let dirs = program
+        .parent()
+        .map(Path::to_path_buf)
+        .into_iter()
+        .chain(std::env::split_paths(&inherited))
+        .chain(PROGRAM_DIRS.iter().map(PathBuf::from));
+    Ok(std::env::join_paths(dirs)?.to_string_lossy().into_owned())
 }
 
 /// Runs `cmd`, passing stdout and stderr lines to `log` as they arrive; fails with the last lines

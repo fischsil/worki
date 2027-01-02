@@ -767,3 +767,13 @@ fn parses_apple_image_listings() {
     assert_eq!(images[1].size, None);
     assert!(parse_apple_image_listing("not json").is_empty());
 }
+
+#[test]
+fn an_engine_finds_the_programs_installed_next_to_it() {
+    let path = path_for(Path::new("/engine/bin/docker")).unwrap();
+    let dirs: Vec<PathBuf> = std::env::split_paths(&path).collect();
+    assert_eq!(dirs[0], Path::new("/engine/bin"));
+    for dir in PROGRAM_DIRS {
+        assert!(dirs.contains(&PathBuf::from(dir)), "{dir}");
+    }
+}
