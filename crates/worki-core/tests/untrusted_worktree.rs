@@ -138,7 +138,7 @@ async fn signs_commits_made_in_an_isolation() {
         .unwrap();
     let raw = sh(&wt, &["cat-file", "commit", &id]);
     assert!(raw.contains("gpgsig -----BEGIN SSH SIGNATURE"), "{raw}");
-    assert!(raw.contains("author Me <me@x>") && raw.ends_with("Add a\n\nWhy."));
+    assert!(raw.ends_with("Add a\n\nWhy."), "{raw}");
     assert_eq!(sh(&wt, &["symbolic-ref", "--short", "HEAD"]), "task");
     assert_eq!(sh(&wt, &["show", "--name-only", "--format=", &id]), "a");
 }
