@@ -118,7 +118,7 @@ pub(super) fn throwaway_launch(
     let env = mount_env(mounts);
     static RUNS: AtomicU64 = AtomicU64::new(0);
     let name = format!(
-        "worki_account-{}-{}",
+        "workiaccount-{}-{}",
         std::process::id(),
         RUNS.fetch_add(1, Ordering::SeqCst)
     );

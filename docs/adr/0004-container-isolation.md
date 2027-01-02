@@ -82,7 +82,8 @@ and Docker Sandboxes (`sbx`, microVMs). The sbx spike is recorded in
 - **Resources**: `--cpus`, `-m Ng`; project overrides global; Apple defaults to 4 GB.
 - **Image**: `worki-agent.Containerfile` (Alpine, git, gh, ripgrep, Claude binary verified against
   the release manifest's sha256), tagged `worki-agent:1`.
-- Throwaway sign-in containers are named `worki_account-<pid>-<n>` and removed on drop. Off the
+- Throwaway sign-in containers are named `workiaccount-<pid>-<n>` (not `worki-`, so they aren't
+  listed as a worktree's; sbx allows no underscore) and removed on drop. Off the
   Mac, sign-ins run on the host instead ([0012](0012-claude-accounts.md)).
 - **Linux**: agents still run as root inside, so file ownership on the host depends on the
   engine. Rootless Docker and Podman (Podman's default) map container root to the user; Docker
@@ -100,7 +101,7 @@ and Docker Sandboxes (`sbx`, microVMs). The sbx spike is recorded in
 
 - Anything new that worki leaves on an engine needs a way to go away again. Check that the space
   is freed: sbx frees none when only the template is removed.
-- Only environments named `worki-` (and `worki_account-` throwaways) are ever listed, stopped or
+- Only environments named `worki-` (and `workiaccount-` throwaways) are ever listed, stopped or
   removed. Everything else belongs to the user.
 - Only delete a snapshot automatically if worki recorded saving it. A `worki-` name isn't proof: a
   debug build and a release share the engines but not their settings.
